@@ -97,6 +97,9 @@ const SideBarFriends = ({ user }) => {
             <li className="p-saved-posts">
               <Link to="/filter/saves">Saved posts</Link>
             </li>
+            <li className="p-articles">
+              <Link to="/articles">Articles</Link>
+            </li>
             <li className="p-best-of">
               <Link to="/summary/1">Best of the day</Link>
             </li>

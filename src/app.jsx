@@ -23,6 +23,7 @@ import SinglePost from './components/single-post';
 import User from './components/user';
 import SearchFeed from './components/search-feed';
 import PlainFeed from './components/plain-feed';
+import { articlesRoute } from './components/articles/routes';
 import { settingsRoute } from './components/settings/routes';
 import { CALENDAR_START_YEAR } from './utils/calendar-utils';
 
@@ -233,6 +234,7 @@ function App() {
                 path="reset"
                 component={lazyLoad(() => import('./components/reset-password'))}
               />
+              {articlesRoute('articles')}
               {settingsRoute('settings')}
               <Route
                 path="settings/archive"

@@ -52,6 +52,14 @@ export function getWhoAmI() {
   return fetch(`${apiPrefix}/users/whoami`, getRequestOptions());
 }
 
+export function getArticles({ published, limit = 100, offset = 0 } = {}) {
+  const query = new URLSearchParams({ limit: `${limit}`, offset: `${offset}` });
+  if (typeof published === 'boolean') {
+    query.set('published', `${published}`);
+  }
+  return fetch(`${apiPrefix}/articles?${query}`, getRequestOptions());
+}
+
 export function getHome({ feedId, ...params }) {
   return fetch(
     `${apiPrefix}/timelines/home${feedId ? `/${feedId}/posts` : ''}?${feedQueryString(params)}`,

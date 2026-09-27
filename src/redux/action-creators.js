@@ -164,6 +164,14 @@ export function getUserStats(username) {
   };
 }
 
+export function getArticles(published) {
+  return {
+    type: ActionTypes.GET_ARTICLES,
+    apiRequest: Api.getArticles,
+    payload: { published },
+  };
+}
+
 export function getNotifications(offset = 0, filter = '') {
   return {
     type: ActionTypes.GET_NOTIFICATIONS,
