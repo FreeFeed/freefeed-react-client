@@ -39,9 +39,14 @@ function getMarkupDecorations(view) {
             : node.name === 'Emphasis' || node.name === 'StrongEmphasis'
               ? 'EmphasisMark'
               : null;
+        let markers = inlineMarkerName ? node.node.getChildren(inlineMarkerName) : null;
 
-        if (inlineMarkerName) {
-          const markers = node.node.getChildren(inlineMarkerName);
+        if (node.name === 'Link') {
+          const linkMarks = node.node.getChildren('LinkMark');
+          markers = [linkMarks[0], { from: linkMarks[1].from, to: node.to }];
+        }
+
+        if (markers) {
           const isActive =
             view.hasFocus &&
             view.state.selection.ranges.some(

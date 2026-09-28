@@ -149,6 +149,31 @@ describe('Article editor page', () => {
     expect(body).not.toHaveTextContent('**Bold**');
   });
 
+  it('reveals link markup while the cursor is inside the link', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, '[[FreeFeed](https://freefeed.net) plain');
+
+    expect(body).toHaveTextContent('FreeFeed plain');
+    expect(body).not.toHaveTextContent('https://freefeed.net');
+    expect(
+      [...body.querySelectorAll('span')].find((node) => node.textContent === 'FreeFeed'),
+    ).toHaveStyle({ textDecoration: 'underline' });
+
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(body).toHaveTextContent('[FreeFeed](https://freefeed.net) plain');
+    expect([...body.querySelectorAll('.cm-markup')].map((node) => node.textContent).join('')).toBe(
+      '[](https://freefeed.net)',
+    );
+
+    await user.keyboard('{End}');
+    expect(body).toHaveTextContent('FreeFeed plain');
+    expect(body).not.toHaveTextContent('https://freefeed.net');
+  });
+
   it('creates a draft through Redux and returns to the article list', async () => {
     const user = userEvent.setup();
     createArticleRequest.mockResolvedValue({
