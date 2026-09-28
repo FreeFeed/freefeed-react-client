@@ -3,7 +3,13 @@ import { EditorView, minimalSetup } from 'codemirror';
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { createArticle, resetCreateArticle } from '../../redux/action-creators';
+import {
+  createArticle,
+  getArticle,
+  resetArticle,
+  resetSaveArticle,
+  updateArticle,
+} from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
 import styles from './new.module.scss';
 
@@ -40,10 +46,11 @@ const editorTheme = EditorView.theme({
 
 function ArticleEditor({ value, onChange }) {
   const editorRef = useRef(null);
+  const initialValue = useRef(value);
 
   useEffect(() => {
     const editor = new EditorView({
-      doc: '',
+      doc: initialValue.current,
       extensions: [
         minimalSetup,
         markdown(),
@@ -71,40 +78,74 @@ function ArticleEditor({ value, onChange }) {
   );
 }
 
-export default function NewArticlePage() {
+export default function ArticleEditorPage() {
   const dispatch = useDispatch();
-  const status = useSelector((state) => state.createArticleStatus);
-  const { navigate } = useNouter();
+  const loadedArticle = useSelector((state) => state.article);
+  const loadStatus = useSelector((state) => state.articleLoadStatus);
+  const saveStatus = useSelector((state) => state.articleSaveStatus);
+  const { navigate, params } = useNouter();
+  const { articleId } = params;
   const [digest, setDigest] = useState('');
   const [tags, setTags] = useState('');
   const [body, setBody] = useState('');
+  const [formArticleId, setFormArticleId] = useState(null);
 
-  useEffect(() => () => void dispatch(resetCreateArticle()), [dispatch]);
+  useEffect(() => {
+    if (articleId) {
+      dispatch(getArticle(articleId));
+    }
+
+    return () => {
+      dispatch(resetArticle());
+      dispatch(resetSaveArticle());
+    };
+  }, [articleId, dispatch]);
+
+  useEffect(() => {
+    if (articleId && loadedArticle?.requestId === articleId) {
+      setDigest(loadedArticle.data.digest);
+      setTags(loadedArticle.data.tags.join(', '));
+      setBody(loadedArticle.data.body);
+      setFormArticleId(articleId);
+    }
+  }, [articleId, loadedArticle]);
+
+  if (articleId && loadStatus.error) {
+    return <p className="alert alert-danger">Cannot load article: {loadStatus.errorText}</p>;
+  }
+
+  if (articleId && formArticleId !== articleId) {
+    return <p>Loading article...</p>;
+  }
 
   const onSubmit = (event) => {
     event.preventDefault();
-    if (!body.trim() || status.loading) {
+    if (!body.trim() || saveStatus.loading) {
       return;
     }
 
+    const content = {
+      digest,
+      body,
+      tags: tags
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    };
+    const onResponse = () => navigate('/articles');
+
     dispatch(
-      createArticle(
-        {
-          digest,
-          body,
-          tags: tags
-            .split(',')
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-        },
-        () => navigate('/articles'),
-      ),
+      articleId
+        ? updateArticle(articleId, loadedArticle.data.version, content, onResponse)
+        : createArticle(content, onResponse),
     );
   };
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
-      {status.error && <p className="alert alert-danger">Cannot save draft: {status.errorText}</p>}
+      {saveStatus.error && (
+        <p className="alert alert-danger">Cannot save article: {saveStatus.errorText}</p>
+      )}
       <div className={styles.field}>
         <strong>Body</strong>
         <ArticleEditor value={body} onChange={setBody} />
@@ -132,8 +173,12 @@ export default function NewArticlePage() {
         />
       </div>
       <div className={styles.actions}>
-        <button type="submit" className="btn btn-primary" disabled={!body.trim() || status.loading}>
-          {status.loading ? 'Saving…' : 'Save draft'}
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={!body.trim() || saveStatus.loading}
+        >
+          {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
         </button>
         <Link to="/articles" className="btn btn-default">
           Cancel

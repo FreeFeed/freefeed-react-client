@@ -57,7 +57,9 @@ function ArticleList({ title, emptyText, articles }) {
         <ul>
           {articles.map((article) => (
             <li key={article.id}>
-              <strong>{article.title}</strong>
+              <strong>
+                <Link to={`/articles/${article.id}/edit`}>{article.title}</Link>
+              </strong>
               {article.digest && <p>{article.digest}</p>}
               <TimeDisplay timeStamp={article.updatedAt} />
             </li>

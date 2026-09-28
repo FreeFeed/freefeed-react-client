@@ -64,6 +64,18 @@ export function createArticle(article) {
   return fetch(`${apiPrefix}/articles`, postRequestOptions('POST', article));
 }
 
+export function getArticle({ articleId }) {
+  return fetch(`${apiPrefix}/articles/${encodeURIComponent(articleId)}`, getRequestOptions());
+}
+
+export function updateArticle({ articleId, expectedVersion, ...article }) {
+  const query = new URLSearchParams({ expectedVersion: `${expectedVersion}` });
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}?${query}`,
+    postRequestOptions('PUT', article),
+  );
+}
+
 export function getHome({ feedId, ...params }) {
   return fetch(
     `${apiPrefix}/timelines/home${feedId ? `/${feedId}/posts` : ''}?${feedQueryString(params)}`,

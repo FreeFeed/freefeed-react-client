@@ -181,7 +181,28 @@ export function createArticle(article, onResponse) {
   };
 }
 
-export function resetCreateArticle() {
+export function getArticle(articleId) {
+  return {
+    type: ActionTypes.GET_ARTICLE,
+    apiRequest: Api.getArticle,
+    payload: { articleId },
+  };
+}
+
+export function updateArticle(articleId, expectedVersion, article, onResponse) {
+  return {
+    type: ActionTypes.UPDATE_ARTICLE,
+    apiRequest: Api.updateArticle,
+    payload: { articleId, expectedVersion, ...article },
+    extra: { onResponse },
+  };
+}
+
+export function resetArticle() {
+  return { type: reset(ActionTypes.GET_ARTICLE) };
+}
+
+export function resetSaveArticle() {
   return { type: reset(ActionTypes.CREATE_ARTICLE) };
 }
 

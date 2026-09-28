@@ -4,23 +4,29 @@ import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 
-import NewArticlePage from '../../src/components/articles/new';
+import ArticleEditorPage from '../../src/components/articles/new';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
-import { createArticleStatus } from '../../src/redux/reducers/articles';
-import { createArticle as createArticleRequest } from '../../src/services/api';
+import { article, articleLoadStatus, articleSaveStatus } from '../../src/redux/reducers/articles';
+import {
+  createArticle as createArticleRequest,
+  getArticle as getArticleRequest,
+  updateArticle as updateArticleRequest,
+} from '../../src/services/api';
 
-const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+const { navigate, routerParams } = vi.hoisted(() => ({ navigate: vi.fn(), routerParams: {} }));
 
 vi.mock('../../src/services/nouter', async (importOriginal) => ({
   ...(await importOriginal()),
   Link: ({ to, ...props }) => <a href={to} {...props} />,
-  useNouter: () => ({ navigate }),
+  useNouter: () => ({ navigate, params: routerParams }),
 }));
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   createArticle: vi.fn(),
+  getArticle: vi.fn(),
+  updateArticle: vi.fn(),
 }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
@@ -36,9 +42,11 @@ afterAll(() => {
   Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
 });
 
-describe('New article page', () => {
+describe('Article editor page', () => {
   const rootReducer = combineReducers({
-    createArticleStatus,
+    article,
+    articleLoadStatus,
+    articleSaveStatus,
     serverTimeAhead: (state = 0) => state,
   });
 
@@ -47,12 +55,15 @@ describe('New article page', () => {
 
     render(
       <Provider store={store}>
-        <NewArticlePage />
+        <ArticleEditorPage />
       </Provider>,
     );
   };
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    delete routerParams.articleId;
+  });
 
   it('renders fields and accepts Markdown in the Body textbox', async () => {
     const user = userEvent.setup();
@@ -115,7 +126,55 @@ describe('New article page', () => {
     await user.type(screen.getByRole('textbox', { name: 'Body' }), '# Hello');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    expect(await screen.findByText('Cannot save draft: Invalid article')).toBeInTheDocument();
+    expect(await screen.findByText('Cannot save article: Invalid article')).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('loads and updates an existing article', async () => {
+    const user = userEvent.setup();
+    routerParams.articleId = 'article-id';
+    getArticleRequest.mockResolvedValue({
+      status: 200,
+      headers: { has: () => false },
+      json: () =>
+        Promise.resolve({
+          article: {
+            id: 'article-id',
+            version: 3,
+            digest: 'Existing digest',
+            body: '# Existing article',
+            tags: ['first', 'second'],
+          },
+        }),
+    });
+    updateArticleRequest.mockResolvedValue({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ article: { id: 'article-id', version: 4 } }),
+    });
+    renderPage();
+
+    expect(screen.getByText('Loading article...')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('Existing digest')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('# Existing article');
+    expect(screen.getByLabelText('Tags')).toHaveValue('first, second');
+
+    await user.clear(screen.getByLabelText('Digest'));
+    await user.type(screen.getByLabelText('Digest'), 'Updated digest');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() =>
+      expect(updateArticleRequest).toHaveBeenCalledWith(
+        {
+          articleId: 'article-id',
+          expectedVersion: 3,
+          digest: 'Updated digest',
+          body: '# Existing article',
+          tags: ['first', 'second'],
+        },
+        undefined,
+      ),
+    );
+    expect(navigate).toHaveBeenCalledWith('/articles');
   });
 });

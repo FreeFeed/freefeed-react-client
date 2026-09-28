@@ -68,6 +68,10 @@ describe('Articles list', () => {
     expect(screen.getByText('Loading articles...')).toBeInTheDocument();
     expect(await screen.findByText('Published article')).toBeInTheDocument();
     expect(screen.getByText('Draft article')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Draft article' })).toHaveAttribute(
+      'href',
+      '/articles/draft-id/edit',
+    );
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
     ).toEqual([{ published: true }, { published: false }]);
