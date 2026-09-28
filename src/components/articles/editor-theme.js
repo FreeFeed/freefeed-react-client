@@ -29,6 +29,9 @@ export const editorTheme = EditorView.theme({
   '.cm-markup': {
     color: '#6aa9d8',
   },
+  '.cm-bare-link': {
+    textDecoration: 'underline',
+  },
   '.cm-scroller': {
     fontFamily: 'inherit',
     minHeight: '240px',

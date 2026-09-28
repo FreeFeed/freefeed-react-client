@@ -174,6 +174,19 @@ describe('Article editor page', () => {
     expect(body).not.toHaveTextContent('https://freefeed.net');
   });
 
+  it('underlines bare URLs without making them clickable', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, 'https://freefeed.net/guide plain');
+
+    expect(body).toHaveTextContent('https://freefeed.net/guide plain');
+    expect(body.querySelector('a')).not.toBeInTheDocument();
+    expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
+  });
+
   it('creates a draft through Redux and returns to the article list', async () => {
     const user = userEvent.setup();
     createArticleRequest.mockResolvedValue({

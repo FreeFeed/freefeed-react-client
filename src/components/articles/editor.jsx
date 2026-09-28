@@ -1,4 +1,4 @@
-import { markdown } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
@@ -24,6 +24,23 @@ class BulletListMarker extends WidgetType {
 }
 
 const listBullet = Decoration.replace({ widget: new BulletListMarker() });
+const bareLink = Decoration.mark({ class: 'cm-bare-link' });
+
+function selectionTouches(view, from, to) {
+  return (
+    view.hasFocus &&
+    view.state.selection.ranges.some((selection) => selection.from <= to && selection.to >= from)
+  );
+}
+
+function addBareLinkDecoration(node, decorations) {
+  if (node.name !== 'URL' || node.node.parent?.name !== 'Paragraph') {
+    return false;
+  }
+
+  decorations.push(bareLink.range(node.from, node.to));
+  return true;
+}
 
 function getMarkupDecorations(view) {
   const decorations = [];
@@ -33,6 +50,10 @@ function getMarkupDecorations(view) {
       from,
       to,
       enter(node) {
+        if (addBareLinkDecoration(node, decorations)) {
+          return;
+        }
+
         const inlineMarkerName =
           node.name === 'InlineCode'
             ? 'CodeMark'
@@ -47,11 +68,7 @@ function getMarkupDecorations(view) {
         }
 
         if (markers) {
-          const isActive =
-            view.hasFocus &&
-            view.state.selection.ranges.some(
-              (selection) => selection.from <= node.to && selection.to >= node.from,
-            );
+          const isActive = selectionTouches(view, node.from, node.to);
           const decoration = isActive ? visibleMarkup : hiddenMarkup;
 
           for (const marker of markers) {
@@ -81,11 +98,7 @@ function getMarkupDecorations(view) {
           return;
         }
 
-        const isActive =
-          view.hasFocus &&
-          view.state.selection.ranges.some(
-            (selection) => selection.from <= markupTo && selection.to >= node.from,
-          );
+        const isActive = selectionTouches(view, node.from, markupTo);
 
         if (isActive) {
           decorations.push(visibleMarkup.range(node.from, markupTo));
@@ -128,7 +141,7 @@ export default function ArticleEditor({ value, onChange }) {
       doc: initialValue.current,
       extensions: [
         minimalSetup,
-        markdown(),
+        markdown({ base: markdownLanguage }),
         syntaxHighlighting(markdownHighlightStyle),
         markupVisibility,
         EditorView.lineWrapping,
