@@ -83,7 +83,19 @@ describe('Article editor page', () => {
     await user.click(body);
     await user.type(body, '# Hello');
 
+    expect(body).toHaveTextContent('Hello');
+    expect(body).not.toHaveTextContent('# Hello');
+    expect(body.querySelector('.cm-line span:last-child')).toHaveStyle({
+      fontSize: '2em',
+      textDecoration: 'none',
+    });
+
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}');
     expect(body).toHaveTextContent('# Hello');
+    expect(body.querySelector('.cm-markup')).toHaveStyle({ color: '#6aa9d8' });
+
+    await user.keyboard('{ArrowRight}');
+    expect(body).not.toHaveTextContent('# Hello');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
@@ -156,7 +168,7 @@ describe('Article editor page', () => {
 
     expect(screen.getByText('Loading article...')).toBeInTheDocument();
     expect(await screen.findByDisplayValue('Existing digest')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('# Existing article');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('Existing article');
     expect(screen.getByLabelText('Tags')).toHaveValue('first, second');
 
     await user.clear(screen.getByLabelText('Digest'));

@@ -5,9 +5,12 @@
   "main": "index.js",
   "dependencies": {
     "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/language": "6.12.4",
+    "@codemirror/view": "6.43.13",
     "@fortawesome/free-brands-svg-icons": "~5.15.4",
     "@fortawesome/free-regular-svg-icons": "~5.15.4",
     "@fortawesome/free-solid-svg-icons": "~5.15.4",
+    "@lezer/highlight": "1.2.4",
     "@sentry/react": "~9.34.0",
     "autotrack": "~2.4.1",
     "bootstrap": "~3.4.1",

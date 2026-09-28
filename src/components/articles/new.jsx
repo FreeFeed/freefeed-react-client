@@ -1,4 +1,7 @@
 import { markdown } from '@codemirror/lang-markdown';
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { Decoration, ViewPlugin } from '@codemirror/view';
+import { tags as highlightTags } from '@lezer/highlight';
 import { EditorView, minimalSetup } from 'codemirror';
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -37,12 +40,101 @@ const editorTheme = EditorView.theme({
   '.cm-line': {
     padding: '0',
   },
+  '.cm-markup': {
+    color: '#6aa9d8',
+  },
   '.cm-scroller': {
     fontFamily: 'inherit',
     minHeight: '240px',
     overflow: 'auto',
   },
 });
+
+const markdownHighlightStyle = HighlightStyle.define([
+  {
+    tag: highlightTags.heading1,
+    fontSize: '2em',
+    fontWeight: '600',
+    textDecoration: 'none',
+  },
+  {
+    tag: highlightTags.heading2,
+    fontSize: '1.75em',
+    fontWeight: '600',
+    textDecoration: 'none',
+  },
+  {
+    tag: highlightTags.heading3,
+    fontSize: '1.5em',
+    fontWeight: '600',
+    textDecoration: 'none',
+  },
+  {
+    tag: [highlightTags.heading4, highlightTags.heading5, highlightTags.heading6],
+    fontSize: '1.25em',
+    fontWeight: '600',
+    textDecoration: 'none',
+  },
+]);
+
+const hiddenHeadingPrefix = Decoration.replace({});
+const visibleMarkup = Decoration.mark({ class: 'cm-markup' });
+
+function getHeadingPrefixDecorations(view) {
+  const decorations = [];
+
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(view.state).iterate({
+      from,
+      to,
+      enter(node) {
+        if (!/^ATXHeading[1-6]$/.test(node.name)) {
+          return;
+        }
+
+        const prefix = /^#{1,6}[\t ]+/.exec(view.state.doc.sliceString(node.from, node.to));
+        if (!prefix) {
+          return;
+        }
+
+        const prefixTo = node.from + prefix[0].length;
+        const isActive =
+          view.hasFocus &&
+          view.state.selection.ranges.some(
+            (selection) => selection.from <= prefixTo && selection.to >= node.from,
+          );
+
+        if (isActive) {
+          decorations.push(visibleMarkup.range(node.from, prefixTo));
+        } else {
+          decorations.push(hiddenHeadingPrefix.range(node.from, prefixTo));
+        }
+      },
+    });
+  }
+
+  return Decoration.set(decorations, true);
+}
+
+const headingPrefixVisibility = ViewPlugin.fromClass(
+  class {
+    constructor(view) {
+      this.decorations = getHeadingPrefixDecorations(view);
+    }
+
+    update(update) {
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.viewportChanged ||
+        update.focusChanged
+      ) {
+        this.decorations = getHeadingPrefixDecorations(update.view);
+      }
+    }
+  },
+  { decorations: (value) => value.decorations },
+);
 
 function ArticleEditor({ value, onChange }) {
   const editorRef = useRef(null);
@@ -54,6 +146,8 @@ function ArticleEditor({ value, onChange }) {
       extensions: [
         minimalSetup,
         markdown(),
+        syntaxHighlighting(markdownHighlightStyle),
+        headingPrefixVisibility,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Body' }),
         EditorView.updateListener.of((update) => {
