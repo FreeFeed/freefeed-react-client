@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
 
-const hiddenHeadingPrefix = Decoration.replace({});
+const hiddenMarkup = Decoration.replace({});
 const visibleMarkup = Decoration.mark({ class: 'cm-markup' });
 
 class BulletListMarker extends WidgetType {
@@ -33,35 +33,59 @@ function getMarkupDecorations(view) {
       from,
       to,
       enter(node) {
-        let hiddenMarkup;
-        let prefix;
+        const inlineMarkerName =
+          node.name === 'InlineCode'
+            ? 'CodeMark'
+            : node.name === 'Emphasis' || node.name === 'StrongEmphasis'
+              ? 'EmphasisMark'
+              : null;
+
+        if (inlineMarkerName) {
+          const markers = node.node.getChildren(inlineMarkerName);
+          const isActive =
+            view.hasFocus &&
+            view.state.selection.ranges.some(
+              (selection) => selection.from <= node.to && selection.to >= node.from,
+            );
+          const decoration = isActive ? visibleMarkup : hiddenMarkup;
+
+          for (const marker of markers) {
+            decorations.push(decoration.range(marker.from, marker.to));
+          }
+
+          return;
+        }
+
+        let inactiveDecoration;
+        let markupTo;
 
         if (/^ATXHeading[1-6]$/.test(node.name)) {
-          hiddenMarkup = hiddenHeadingPrefix;
-          prefix = /^#{1,6}[\t ]+/.exec(view.state.doc.sliceString(node.from, node.to));
+          const prefix = /^#{1,6}[\t ]+/.exec(view.state.doc.sliceString(node.from, node.to));
+          inactiveDecoration = hiddenMarkup;
+          markupTo = prefix && node.from + prefix[0].length;
         } else if (node.name === 'ListMark') {
           const line = view.state.doc.lineAt(node.from);
-          hiddenMarkup = listBullet;
-          prefix = /^[-+*][\t ]+/.exec(view.state.doc.sliceString(node.from, line.to));
+          const prefix = /^[-+*][\t ]+/.exec(view.state.doc.sliceString(node.from, line.to));
+          inactiveDecoration = listBullet;
+          markupTo = prefix && node.from + prefix[0].length;
         } else {
           return;
         }
 
-        if (!prefix) {
+        if (!markupTo) {
           return;
         }
 
-        const prefixTo = node.from + prefix[0].length;
         const isActive =
           view.hasFocus &&
           view.state.selection.ranges.some(
-            (selection) => selection.from <= prefixTo && selection.to >= node.from,
+            (selection) => selection.from <= markupTo && selection.to >= node.from,
           );
 
         if (isActive) {
-          decorations.push(visibleMarkup.range(node.from, prefixTo));
+          decorations.push(visibleMarkup.range(node.from, markupTo));
         } else {
-          decorations.push(hiddenMarkup.range(node.from, prefixTo));
+          decorations.push(inactiveDecoration.range(node.from, markupTo));
         }
       },
     });

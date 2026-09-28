@@ -38,6 +38,22 @@ export const editorTheme = EditorView.theme({
 
 export const markdownHighlightStyle = HighlightStyle.define([
   {
+    tag: highlightTags.strong,
+    fontWeight: '700',
+  },
+  {
+    tag: highlightTags.emphasis,
+    fontStyle: 'italic',
+  },
+  {
+    tag: highlightTags.monospace,
+    fontFamily: 'monospace',
+  },
+  {
+    tag: highlightTags.link,
+    textDecoration: 'underline',
+  },
+  {
     tag: highlightTags.heading1,
     fontSize: '2em',
     fontWeight: '600',

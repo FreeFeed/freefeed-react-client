@@ -118,6 +118,37 @@ describe('Article editor page', () => {
     expect(body).toHaveTextContent('• Item');
   });
 
+  it('styles inline formatting and hides inactive markers', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, '**Bold** *italic* `code` plain');
+
+    expect(body).toHaveTextContent('Bold italic code plain');
+    expect(body).not.toHaveTextContent('**Bold**');
+    expect(
+      [...body.querySelectorAll('span')].find((node) => node.textContent === 'Bold'),
+    ).toHaveStyle({ fontWeight: '700' });
+    expect(
+      [...body.querySelectorAll('span')].find((node) => node.textContent === 'italic'),
+    ).toHaveStyle({ fontStyle: 'italic' });
+    expect(
+      [...body.querySelectorAll('span')].find((node) => node.textContent === 'code'),
+    ).toHaveStyle({ fontFamily: 'monospace' });
+
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(body).toHaveTextContent('**Bold** italic code plain');
+    expect([...body.querySelectorAll('.cm-markup')].map((node) => node.textContent)).toEqual([
+      '**',
+      '**',
+    ]);
+
+    await user.keyboard('{End}');
+    expect(body).not.toHaveTextContent('**Bold**');
+  });
+
   it('creates a draft through Redux and returns to the article list', async () => {
     const user = userEvent.setup();
     createArticleRequest.mockResolvedValue({
