@@ -99,6 +99,25 @@ describe('Article editor page', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
+  it('renders inactive unordered list markers as bullets', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, '- Item');
+
+    expect(body).toHaveTextContent('• Item');
+    expect(body).not.toHaveTextContent('- Item');
+
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}');
+    expect(body).toHaveTextContent('- Item');
+    expect(body.querySelector('.cm-markup')).toHaveStyle({ color: '#6aa9d8' });
+
+    await user.keyboard('{ArrowRight}');
+    expect(body).toHaveTextContent('• Item');
+  });
+
   it('creates a draft through Redux and returns to the article list', async () => {
     const user = userEvent.setup();
     createArticleRequest.mockResolvedValue({

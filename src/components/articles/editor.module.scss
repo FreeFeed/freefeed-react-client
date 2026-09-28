@@ -1,0 +1,14 @@
+.editor {
+  min-height: 240px;
+  position: relative;
+}
+
+.editor[data-placeholder]::before {
+  color: #777;
+  content: attr(data-placeholder);
+  left: 13px;
+  pointer-events: none;
+  position: absolute;
+  top: 13px;
+  z-index: 1;
+}
