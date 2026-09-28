@@ -60,6 +60,10 @@ export function getArticles({ published, limit = 100, offset = 0 } = {}) {
   return fetch(`${apiPrefix}/articles?${query}`, getRequestOptions());
 }
 
+export function createArticle(article) {
+  return fetch(`${apiPrefix}/articles`, postRequestOptions('POST', article));
+}
+
 export function getHome({ feedId, ...params }) {
   return fetch(
     `${apiPrefix}/timelines/home${feedId ? `/${feedId}/posts` : ''}?${feedQueryString(params)}`,

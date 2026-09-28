@@ -1,0 +1,50 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  border-color: #66afe9;
+  box-shadow: 0 0 0 2px rgb(102 175 233 / 0.25);
+  outline: none;
+}
+
+.editor {
+  min-height: 240px;
+  position: relative;
+}
+
+.editor[data-placeholder]::before {
+  color: #777;
+  content: attr(data-placeholder);
+  left: 13px;
+  pointer-events: none;
+  position: absolute;
+  top: 13px;
+  z-index: 1;
+}
+
+.hint {
+  color: #777;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .actions > * {
+    flex: 1 1 100%;
+  }
+}

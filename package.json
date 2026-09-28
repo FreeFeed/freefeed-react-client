@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "dependencies": {
+    "@codemirror/lang-markdown": "^6.5.2",
     "@fortawesome/free-brands-svg-icons": "~5.15.4",
     "@fortawesome/free-regular-svg-icons": "~5.15.4",
     "@fortawesome/free-solid-svg-icons": "~5.15.4",
@@ -11,6 +12,7 @@
     "autotrack": "~2.4.1",
     "bootstrap": "~3.4.1",
     "classnames": "~2.5.1",
+    "codemirror": "^6.0.2",
     "date-fns": "~4.4.0",
     "debug": "~4.4.3",
     "events": "~3.3.0",

@@ -1,0 +1,121 @@
+/* global vi, beforeAll, afterAll, beforeEach, describe, expect, it */
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { applyMiddleware, combineReducers, createStore } from 'redux';
+import { Provider } from 'react-redux';
+
+import NewArticlePage from '../../src/components/articles/new';
+import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
+import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
+import { createArticleStatus } from '../../src/redux/reducers/articles';
+import { createArticle as createArticleRequest } from '../../src/services/api';
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+
+vi.mock('../../src/services/nouter', async (importOriginal) => ({
+  ...(await importOriginal()),
+  Link: ({ to, ...props }) => <a href={to} {...props} />,
+  useNouter: () => ({ navigate }),
+}));
+
+vi.mock('../../src/services/api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  createArticle: vi.fn(),
+}));
+
+const originalRangeGetClientRects = Range.prototype.getClientRects;
+const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
+
+beforeAll(() => {
+  Range.prototype.getClientRects = () => [];
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+});
+
+afterAll(() => {
+  Range.prototype.getClientRects = originalRangeGetClientRects;
+  Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
+});
+
+describe('New article page', () => {
+  const rootReducer = combineReducers({
+    createArticleStatus,
+    serverTimeAhead: (state = 0) => state,
+  });
+
+  const renderPage = () => {
+    const store = createStore(rootReducer, applyMiddleware(apiMiddleware, onResponseMiddleware));
+
+    render(
+      <Provider store={store}>
+        <NewArticlePage />
+      </Provider>,
+    );
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('renders fields and accepts Markdown in the Body textbox', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Digest')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tags')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveAttribute(
+      'contenteditable',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/articles');
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, '# Hello');
+
+    expect(body).toHaveTextContent('# Hello');
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  });
+
+  it('creates a draft through Redux and returns to the article list', async () => {
+    const user = userEvent.setup();
+    createArticleRequest.mockResolvedValue({
+      status: 201,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ article: { id: 'article-id' } }),
+    });
+    renderPage();
+
+    await user.type(screen.getByRole('textbox', { name: 'Body' }), '# Hello');
+    await user.type(screen.getByLabelText('Digest'), 'Short description');
+    await user.type(screen.getByLabelText('Tags'), 'First, second');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() =>
+      expect(createArticleRequest).toHaveBeenCalledWith(
+        {
+          digest: 'Short description',
+          body: '# Hello',
+          tags: ['First', 'second'],
+        },
+        undefined,
+      ),
+    );
+    expect(navigate).toHaveBeenCalledWith('/articles');
+  });
+
+  it('keeps the form open when saving fails', async () => {
+    const user = userEvent.setup();
+    createArticleRequest.mockResolvedValue({
+      status: 422,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ err: 'Invalid article' }),
+    });
+    renderPage();
+
+    await user.type(screen.getByRole('textbox', { name: 'Body' }), '# Hello');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(await screen.findByText('Cannot save draft: Invalid article')).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

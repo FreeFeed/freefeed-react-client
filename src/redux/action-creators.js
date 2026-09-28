@@ -172,6 +172,19 @@ export function getArticles(published) {
   };
 }
 
+export function createArticle(article, onResponse) {
+  return {
+    type: ActionTypes.CREATE_ARTICLE,
+    apiRequest: Api.createArticle,
+    payload: article,
+    extra: { onResponse },
+  };
+}
+
+export function resetCreateArticle() {
+  return { type: reset(ActionTypes.CREATE_ARTICLE) };
+}
+
 export function getNotifications(offset = 0, filter = '') {
   return {
     type: ActionTypes.GET_NOTIFICATIONS,
