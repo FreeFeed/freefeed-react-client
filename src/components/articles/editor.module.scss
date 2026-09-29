@@ -1,3 +1,14 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.button {
+  min-width: 32px;
+}
+
 .editor {
   min-height: 240px;
   position: relative;

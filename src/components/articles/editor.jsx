@@ -30,6 +30,75 @@ const bareLink = Decoration.mark({ class: 'cm-bare-link' });
 const hiddenCaptionLine = Decoration.line({ class: 'cm-image-caption-source' });
 const tokenizeMentions = mentions();
 
+function wrapSelection(view, before, after, placeholder) {
+  view.focus();
+  const { from, to } = view.state.selection.main;
+  const selected = view.state.doc.sliceString(from, to);
+  const content = selected || placeholder;
+
+  view.dispatch({
+    changes: { from, to, insert: `${before}${content}${after}` },
+    selection: {
+      anchor: from + before.length,
+      head: from + before.length + content.length,
+    },
+    scrollIntoView: true,
+  });
+}
+
+function insertLink(view, image) {
+  view.focus();
+  const { from, to } = view.state.selection.main;
+  const selected = view.state.doc.sliceString(from, to);
+  const prefix = image ? '![' : '[';
+  const label = selected || (image ? 'alt text' : 'link text');
+  const url = 'https://';
+  const urlFrom = from + prefix.length + label.length + 2;
+
+  view.dispatch({
+    changes: { from, to, insert: `${prefix}${label}](${url})` },
+    selection: selected
+      ? { anchor: urlFrom, head: urlFrom + url.length }
+      : { anchor: from + prefix.length, head: from + prefix.length + label.length },
+    scrollIntoView: true,
+  });
+}
+
+function toggleLinePrefix(view, pattern, prefix) {
+  view.focus();
+  const { from, to } = view.state.selection.main;
+  const end = to > from && view.state.doc.lineAt(to).from === to ? to - 1 : to;
+  const firstLine = view.state.doc.lineAt(from);
+  const lastLine = view.state.doc.lineAt(end);
+  const lines = [];
+
+  for (let number = firstLine.number; number <= lastLine.number; number++) {
+    lines.push(view.state.doc.line(number));
+  }
+
+  const remove = lines.every((line) => line.text.startsWith(prefix));
+  const changes = lines.map((line) => {
+    const match = pattern.exec(line.text);
+    return {
+      from: line.from,
+      to: line.from + (match?.[0].length ?? 0),
+      insert: remove ? '' : prefix,
+    };
+  });
+
+  view.dispatch({ changes, scrollIntoView: true });
+}
+
+const toolbarActions = [
+  ['Heading 2', 'H₂', (view) => toggleLinePrefix(view, /^#{1,6}[\t ]+/, '## ')],
+  ['Bold', <strong key="bold">B</strong>, (view) => wrapSelection(view, '**', '**', 'bold text')],
+  ['Italic', <em key="italic">I</em>, (view) => wrapSelection(view, '*', '*', 'italic text')],
+  ['Insert link', 'Link', (view) => insertLink(view, false)],
+  ['Insert image', 'Image', (view) => insertLink(view, true)],
+  ['Bulleted list', '• List', (view) => toggleLinePrefix(view, /^[-+*][\t ]+/, '- ')],
+  ['Inline code', <code key="code">Code</code>, (view) => wrapSelection(view, '`', '`', 'code')],
+];
+
 function appendText(parent, text) {
   let position = 0;
 
@@ -349,6 +418,7 @@ const markupVisibility = ViewPlugin.fromClass(
 
 export default function ArticleEditor({ value, onChange }) {
   const editorRef = useRef(null);
+  const editorViewRef = useRef(null);
   const initialValue = useRef(value);
 
   useEffect(() => {
@@ -371,15 +441,36 @@ export default function ArticleEditor({ value, onChange }) {
       ],
       parent: editorRef.current,
     });
+    editorViewRef.current = editor;
 
-    return () => editor.destroy();
+    return () => {
+      editorViewRef.current = null;
+      editor.destroy();
+    };
   }, [onChange]);
 
   return (
-    <div
-      ref={editorRef}
-      className={styles.editor}
-      data-placeholder={value ? undefined : 'Write in Markdown…'}
-    />
+    <>
+      <div className={styles.toolbar} role="toolbar" aria-label="Text formatting">
+        {toolbarActions.map(([label, content, run]) => (
+          <button
+            key={label}
+            type="button"
+            className={`btn btn-default btn-sm ${styles.button}`}
+            aria-label={label}
+            title={label}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => run(editorViewRef.current)}
+          >
+            {content}
+          </button>
+        ))}
+      </div>
+      <div
+        ref={editorRef}
+        className={styles.editor}
+        data-placeholder={value ? undefined : 'Write in Markdown…'}
+      />
+    </>
   );
 }

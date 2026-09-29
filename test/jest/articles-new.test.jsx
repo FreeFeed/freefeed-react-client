@@ -1,5 +1,5 @@
 /* global vi, beforeAll, afterAll, beforeEach, describe, expect, it */
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
@@ -110,6 +110,48 @@ describe('Article editor page', () => {
     await user.tab();
 
     expect(body).toHaveFocus();
+  });
+
+  it('formats selected text from the toolbar', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, 'Text');
+    await user.keyboard('{Shift>}{Home}{/Shift}');
+    await user.click(screen.getByRole('button', { name: 'Bold' }));
+
+    expect(body).toHaveFocus();
+    expect(body).toHaveTextContent('**Text**');
+    expect(screen.getByRole('button', { name: 'Heading 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Italic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert link' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert image' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inline code' })).toBeInTheDocument();
+  });
+
+  it('inserts Markdown templates from the toolbar', () => {
+    const actions = [
+      ['Heading 2', '## '],
+      ['Bold', '**bold text**'],
+      ['Italic', '*italic text*'],
+      ['Insert link', '[link text](https://)'],
+      ['Insert image', '![alt text](https://)'],
+      ['Bulleted list', '- '],
+      ['Inline code', '`code`'],
+    ];
+
+    for (const [name, expected] of actions) {
+      const onChange = vi.fn();
+      const { unmount } = render(<ArticleEditor value="" onChange={onChange} />);
+
+      fireEvent.click(screen.getByRole('button', { name }));
+
+      expect(onChange).toHaveBeenLastCalledWith(expected);
+      unmount();
+    }
   });
 
   it('renders inactive unordered list markers as bullets', async () => {
