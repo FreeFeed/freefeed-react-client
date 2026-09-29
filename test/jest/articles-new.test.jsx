@@ -100,6 +100,18 @@ describe('Article editor page', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
+  it('keeps focus in the editor when Tab is pressed', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, 'Text');
+    await user.tab();
+
+    expect(body).toHaveFocus();
+  });
+
   it('renders inactive unordered list markers as bullets', async () => {
     const user = userEvent.setup();
     renderPage();

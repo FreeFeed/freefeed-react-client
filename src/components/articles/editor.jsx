@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
-import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
+import { Decoration, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
 import { useEffect, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
@@ -355,6 +356,7 @@ export default function ArticleEditor({ value, onChange }) {
       doc: initialValue.current,
       extensions: [
         minimalSetup,
+        keymap.of([indentWithTab]),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(markdownHighlightStyle),
         markupVisibility,
