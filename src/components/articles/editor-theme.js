@@ -65,6 +65,24 @@ export const editorTheme = EditorView.theme({
     borderTop: '1px solid #ccc',
     margin: '0.75em 0',
   },
+  '.cm-markdown-table-wrap': {
+    display: 'block',
+    maxWidth: '100%',
+    overflowX: 'auto',
+  },
+  '.cm-markdown-table': {
+    borderCollapse: 'collapse',
+    minWidth: '100%',
+    width: 'max-content',
+  },
+  '.cm-markdown-table th, .cm-markdown-table td': {
+    border: '1px solid #ccc',
+    padding: '0.35em 0.6em',
+    verticalAlign: 'top',
+  },
+  '.cm-table-hidden-line': {
+    display: 'none',
+  },
   '.cm-markdown-image': {
     display: 'block',
     height: 'auto',

@@ -161,6 +161,7 @@ describe('Article editor page', () => {
     expect(screen.getByRole('button', { name: 'Insert image' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quote' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert table' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Horizontal rule' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inline code' })).toBeInTheDocument();
   });
@@ -175,6 +176,7 @@ describe('Article editor page', () => {
       ['Insert image', '![alt text](https://)'],
       ['Quote', '> '],
       ['Bulleted list', '- '],
+      ['Insert table', '| Header | Header |\n| --- | --- |\n| Cell | Cell |\n'],
       ['Horizontal rule', '---\n'],
       ['Inline code', '`code`'],
     ];
@@ -324,6 +326,51 @@ describe('Article editor page', () => {
     separator.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     expect(body.querySelector('.cm-horizontal-rule')).not.toBeInTheDocument();
     expect(body.querySelector('.cm-markup')).toHaveTextContent('---');
+  });
+
+  it('renders inactive GFM tables and reveals their source on click', () => {
+    renderEditor({
+      value: '| Name | Value |\n| :--- | ---: |\n| **One** | 10 |',
+      onChange: vi.fn(),
+    });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const wrapper = body.querySelector('.cm-markdown-table-wrap');
+    const table = wrapper.querySelector('table');
+    expect(wrapper).toHaveStyle({ maxWidth: '100%', overflowX: 'auto' });
+    expect(table).toHaveStyle({ borderCollapse: 'collapse', minWidth: '100%' });
+    expect(table.querySelectorAll('th')).toHaveLength(2);
+    expect(table.querySelectorAll('td')).toHaveLength(2);
+    expect(table.querySelector('strong')).toHaveTextContent('One');
+    expect(table.querySelectorAll('th')[0]).toHaveStyle({ textAlign: 'left' });
+    expect(table.querySelectorAll('th')[1]).toHaveStyle({ textAlign: 'right' });
+    expect(body.querySelectorAll('.cm-table-hidden-line')).toHaveLength(2);
+    expect(body.querySelector('.cm-table-hidden-line')).not.toBeVisible();
+
+    table
+      .querySelector('td')
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(body.querySelector('.cm-markdown-table-wrap')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent('| :--- | ---: |');
+    expect(body).toHaveTextContent('**One**');
+  });
+
+  it('moves between table cells with Tab and Shift+Tab', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderEditor({
+      value: '| First | Second |\n| --- | --- |\n| One | Two |',
+      onChange,
+    });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    body
+      .querySelector('th')
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    await user.keyboard('{Tab}{Shift>}{Tab}{/Shift}Changed');
+
+    expect(onChange).toHaveBeenLastCalledWith('| Changed | Second |\n| --- | --- |\n| One | Two |');
+    expect(body).toHaveFocus();
   });
 
   it('inserts a horizontal rule as a separate block', async () => {

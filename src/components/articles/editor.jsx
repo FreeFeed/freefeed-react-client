@@ -134,6 +134,7 @@ const imageUploads = ViewPlugin.fromClass(ImageUploadsPlugin, {
 const listBullet = Decoration.replace({ widget: new BulletListMarker() });
 const bareLink = Decoration.mark({ class: 'cm-bare-link' });
 const hiddenCaptionLine = Decoration.line({ class: 'cm-image-caption-source' });
+const hiddenTableLine = Decoration.line({ class: 'cm-table-hidden-line' });
 const tokenizeMentions = mentions();
 
 function wrapSelection(view, before, after, placeholder) {
@@ -191,6 +192,32 @@ function insertHorizontalRule(view) {
   view.dispatch({
     changes: { from, to, insert },
     selection: { anchor: ruleEnd + (after || afterText.startsWith('\n') ? 1 : 0) },
+    scrollIntoView: true,
+  });
+}
+
+function insertTable(view) {
+  view.focus();
+  const { from, to } = view.state.selection.main;
+  const beforeText = view.state.doc.sliceString(0, from);
+  const afterText = view.state.doc.sliceString(to);
+  const before =
+    from === 0 || beforeText.endsWith('\n\n') ? '' : beforeText.endsWith('\n') ? '\n' : '\n\n';
+  const after =
+    to === view.state.doc.length
+      ? '\n'
+      : afterText.startsWith('\n\n')
+        ? ''
+        : afterText.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+  const table = '| Header | Header |\n| --- | --- |\n| Cell | Cell |';
+  const insert = `${before}${table}${after}`;
+  const firstHeader = from + before.length + 2;
+
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: firstHeader, head: firstHeader + 6 },
     scrollIntoView: true,
   });
 }
@@ -257,6 +284,7 @@ const toolbarActions = [
   ['Insert image', 'Image', (view) => insertLink(view, true)],
   ['Quote', '>', (view) => toggleLinePrefix(view, /^>[\t ]?/, '> ')],
   ['Bulleted list', '• List', (view) => toggleLinePrefix(view, /^[-+*][\t ]+/, '- ')],
+  ['Insert table', 'Table', insertTable],
   ['Horizontal rule', '―', insertHorizontalRule],
   ['Inline code', <code key="code">Code</code>, (view) => wrapSelection(view, '`', '`', 'code')],
 ];
@@ -398,6 +426,115 @@ class ImageWidget extends WidgetType {
   }
 }
 
+function tableRows(node) {
+  const rows = [];
+
+  for (let row = node.firstChild; row; row = row.nextSibling) {
+    if (row.name !== 'TableHeader' && row.name !== 'TableRow') {
+      continue;
+    }
+
+    rows.push({
+      header: row.name === 'TableHeader',
+      cells: row.getChildren('TableCell'),
+    });
+  }
+
+  return rows;
+}
+
+function tableAlignments(doc, node) {
+  const delimiter = node.getChild('TableDelimiter');
+
+  if (!delimiter) {
+    return [];
+  }
+
+  return doc
+    .sliceString(delimiter.from, delimiter.to)
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith(':') && part.endsWith(':') ? 'center' : part.endsWith(':') ? 'right' : 'left',
+    );
+}
+
+class TableWidget extends WidgetType {
+  constructor(source, node) {
+    super();
+    this.source = source;
+    this.node = node;
+  }
+
+  eq(other) {
+    return other.source === this.source && other.node.from === this.node.from;
+  }
+
+  toDOM(view) {
+    const wrapper = document.createElement('div');
+    const table = document.createElement('table');
+    const alignments = tableAlignments(view.state.doc, this.node);
+    wrapper.className = 'cm-markdown-table-wrap';
+    table.className = 'cm-markdown-table';
+
+    for (const row of tableRows(this.node)) {
+      const section = row.header
+        ? table.tHead || table.createTHead()
+        : table.tBodies[0] || table.createTBody();
+      const tableRow = section.insertRow();
+
+      row.cells.forEach((cell, index) => {
+        const element = document.createElement(row.header ? 'th' : 'td');
+        element.dataset.from = cell.from;
+        element.style.textAlign = alignments[index] || 'left';
+        appendInlineRange(element, view.state.doc, cell, cell.from, cell.to);
+        tableRow.append(element);
+      });
+    }
+
+    wrapper.append(table);
+    wrapper.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      const cell = event.target.closest('th, td');
+      view.focus();
+      view.dispatch({
+        selection: { anchor: Number(cell?.dataset.from ?? this.node.from + 1) },
+        scrollIntoView: true,
+      });
+    });
+    return wrapper;
+  }
+}
+
+function moveTableCell(direction) {
+  return (view) => {
+    const { head } = view.state.selection.main;
+    let node = syntaxTree(view.state).resolveInner(head, -1);
+
+    while (node && node.name !== 'Table') {
+      node = node.parent;
+    }
+
+    if (!node) {
+      return false;
+    }
+
+    const cells = tableRows(node).flatMap((row) => row.cells);
+    const current = cells.findIndex((cell) => head >= cell.from && head <= cell.to);
+    const target = cells[current + direction];
+
+    if (target) {
+      view.dispatch({
+        selection: { anchor: target.from, head: target.to },
+        scrollIntoView: true,
+      });
+    }
+
+    return true;
+  };
+}
+
 function selectionTouches(view, from, to) {
   return (
     view.hasFocus &&
@@ -508,6 +645,27 @@ function getImageCaption(view, node) {
   return { from: captionLine.from, to: captionLine.to, text, paragraph };
 }
 
+function addTablePreviewDecoration(view, node, decorations) {
+  if (selectionTouches(view, node.from, node.to)) {
+    return;
+  }
+
+  const { doc } = view.state;
+  const source = doc.sliceString(node.from, node.to);
+  const firstLine = doc.lineAt(node.from);
+  decorations.push(
+    Decoration.replace({ widget: new TableWidget(source, node.node) }).range(
+      node.from,
+      firstLine.to,
+    ),
+  );
+
+  for (let number = firstLine.number + 1; number <= doc.lineAt(node.to).number; number++) {
+    const line = doc.line(number);
+    decorations.push(hiddenTableLine.range(line.from));
+  }
+}
+
 function addPreviewDecoration(view, node, decorations) {
   if (node.name === 'HorizontalRule') {
     if (selectionTouches(view, node.from, node.to)) {
@@ -586,6 +744,11 @@ function getMarkupDecorations(view) {
       from,
       to,
       enter(node) {
+        if (node.name === 'Table') {
+          addTablePreviewDecoration(view, node, decorations);
+          return false;
+        }
+
         if (addPreviewDecoration(view, node, decorations)) {
           return false;
         }
@@ -718,7 +881,7 @@ export default function ArticleEditor({ value, onChange }) {
       doc: initialValue.current,
       extensions: [
         minimalSetup,
-        keymap.of([indentWithTab]),
+        keymap.of([{ key: 'Tab', run: moveTableCell(1), shift: moveTableCell(-1) }, indentWithTab]),
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(markdownHighlightStyle),
         markupVisibility,
