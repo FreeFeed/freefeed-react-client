@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 
+import ArticleEditor from '../../src/components/articles/editor';
 import ArticleEditorPage from '../../src/components/articles/new';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
@@ -185,6 +186,56 @@ describe('Article editor page', () => {
     expect(body).toHaveTextContent('https://freefeed.net/guide plain');
     expect(body.querySelector('a')).not.toBeInTheDocument();
     expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
+  });
+
+  it('keeps the image preview while revealing its source on click', async () => {
+    render(
+      <ArticleEditor
+        value={
+          '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style* and @alice\n\nplain'
+        }
+        onChange={vi.fn()}
+      />,
+    );
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+
+    const image = body.querySelector('.cm-markdown-image');
+    const figure = body.querySelector('.cm-markdown-figure');
+    const caption = figure.querySelector('figcaption');
+    expect(image).toHaveAttribute('src', 'https://example.com/image.jpg');
+    expect(image).toHaveAttribute('alt', 'Preview');
+    expect(image).toHaveAttribute('title', 'Image title');
+    expect(image).toHaveAttribute('loading', 'lazy');
+    expect(image).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(image).toHaveStyle({ margin: '0 auto', maxHeight: '400px', maxWidth: '100%' });
+    expect(figure).toContainElement(image);
+    expect(caption).toHaveTextContent('Image caption with style and @alice');
+    expect(figure.querySelector('strong')).toHaveTextContent('caption');
+    expect(figure.querySelector('em')).toHaveTextContent('style');
+    expect(figure.querySelector('.cm-caption-mention')).toHaveTextContent('@alice');
+    expect(body.querySelector('.cm-image-caption-source')).toHaveStyle({ display: 'none' });
+
+    caption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(body).toHaveTextContent('![Preview](https://example.com/image.jpg "Image title")');
+    expect(body.querySelector('.cm-markdown-image')).toBeInTheDocument();
+    expect(body.querySelector('figcaption')).not.toBeInTheDocument();
+    expect(body.querySelector('.cm-image-caption-source')).not.toBeInTheDocument();
+    expect(body.textContent.match(/Image caption with style and @alice/g)).toHaveLength(1);
+  });
+
+  it('does not use text after a blank line as an image caption', () => {
+    render(
+      <ArticleEditor
+        value={'![Preview](https://example.com/image.jpg)\n\nSome text'}
+        onChange={vi.fn()}
+      />,
+    );
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+
+    expect(body.querySelector('figcaption')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent('Some text');
   });
 
   it('creates a draft through Redux and returns to the article list', async () => {

@@ -3,6 +3,7 @@ import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
 import { useEffect, useRef } from 'react';
+import { mentions } from 'social-text-tokenizer';
 
 import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
@@ -25,6 +26,141 @@ class BulletListMarker extends WidgetType {
 
 const listBullet = Decoration.replace({ widget: new BulletListMarker() });
 const bareLink = Decoration.mark({ class: 'cm-bare-link' });
+const hiddenCaptionLine = Decoration.line({ class: 'cm-image-caption-source' });
+const tokenizeMentions = mentions();
+
+function appendText(parent, text) {
+  let position = 0;
+
+  for (const token of tokenizeMentions(text)) {
+    parent.append(text.slice(position, token.offset));
+
+    const mention = document.createElement('span');
+    mention.className = 'cm-caption-mention';
+    mention.textContent = token.text;
+    parent.append(mention);
+    position = token.offset + token.text.length;
+  }
+
+  parent.append(text.slice(position));
+}
+
+function appendInlineNode(parent, doc, node) {
+  let element;
+  let from = node.from;
+  let to = node.to;
+
+  if (node.name === 'StrongEmphasis' || node.name === 'Emphasis') {
+    const marks = node.getChildren('EmphasisMark');
+    element = document.createElement(node.name === 'StrongEmphasis' ? 'strong' : 'em');
+    from = marks[0].to;
+    to = marks[marks.length - 1].from;
+  } else if (node.name === 'InlineCode') {
+    const marks = node.getChildren('CodeMark');
+    element = document.createElement('code');
+    element.textContent = doc.sliceString(marks[0].to, marks[marks.length - 1].from);
+    parent.append(element);
+    return;
+  } else if (node.name === 'Link') {
+    const marks = node.getChildren('LinkMark');
+    element = document.createElement('span');
+    element.className = 'cm-caption-link';
+    from = marks[0].to;
+    to = marks[1].from;
+  } else if (node.name === 'URL') {
+    element = document.createElement('span');
+    element.className = 'cm-caption-link';
+    element.textContent = doc.sliceString(from, to);
+    parent.append(element);
+    return;
+  } else {
+    appendText(parent, doc.sliceString(from, to));
+    return;
+  }
+
+  appendInlineRange(element, doc, node, from, to);
+  parent.append(element);
+}
+
+function appendInlineRange(parent, doc, node, from, to) {
+  let position = from;
+
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child.to <= from) {
+      continue;
+    }
+
+    if (child.from >= to) {
+      break;
+    }
+
+    appendText(parent, doc.sliceString(position, child.from));
+    appendInlineNode(parent, doc, child);
+    position = child.to;
+  }
+
+  appendText(parent, doc.sliceString(position, to));
+}
+
+class ImageWidget extends WidgetType {
+  constructor(source, alt, src, title, caption, showCaption, from) {
+    super();
+    this.source = source;
+    this.alt = alt;
+    this.src = src;
+    this.title = title;
+    this.caption = caption;
+    this.showCaption = showCaption;
+    this.from = from;
+  }
+
+  eq(other) {
+    return (
+      other.source === this.source &&
+      other.caption?.text === this.caption?.text &&
+      other.showCaption === this.showCaption &&
+      other.from === this.from
+    );
+  }
+
+  toDOM(view) {
+    const image = document.createElement('img');
+    image.className = 'cm-markdown-image';
+    image.src = this.src;
+    image.alt = this.alt;
+    image.title = this.title || '';
+    image.setAttribute('loading', 'lazy');
+    image.setAttribute('referrerpolicy', 'no-referrer');
+
+    let preview = image;
+
+    if (this.caption) {
+      preview = document.createElement('figure');
+      preview.className = 'cm-markdown-figure';
+      preview.append(image);
+
+      if (this.showCaption) {
+        const caption = document.createElement('figcaption');
+        appendInlineRange(
+          caption,
+          view.state.doc,
+          this.caption.paragraph,
+          this.caption.from,
+          this.caption.to,
+        );
+        preview.append(caption);
+      }
+    }
+
+    preview.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      view.focus();
+      const anchor = event.target.closest('figcaption') ? this.caption.from : this.from + 2;
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    });
+    return preview;
+  }
+}
 
 function selectionTouches(view, from, to) {
   return (
@@ -33,12 +169,90 @@ function selectionTouches(view, from, to) {
   );
 }
 
-function addBareLinkDecoration(node, decorations) {
-  if (node.name !== 'URL' || node.node.parent?.name !== 'Paragraph') {
+function getImageCaption(view, node) {
+  const { doc } = view.state;
+  const imageLine = doc.lineAt(node.from);
+
+  if (
+    doc.sliceString(imageLine.from, node.from).trim() ||
+    doc.sliceString(node.to, imageLine.to).trim() ||
+    imageLine.number === doc.lines
+  ) {
+    return null;
+  }
+
+  const captionLine = doc.line(imageLine.number + 1);
+  const paragraph = node.node.parent;
+  const text = doc.sliceString(captionLine.from, captionLine.to).trim();
+
+  if (paragraph?.name !== 'Paragraph' || paragraph.to < captionLine.to || !text) {
+    return null;
+  }
+
+  if (
+    paragraph
+      .getChildren('Image')
+      .some((image) => image.from >= captionLine.from && image.to <= captionLine.to)
+  ) {
+    return null;
+  }
+
+  return { from: captionLine.from, to: captionLine.to, text, paragraph };
+}
+
+function addPreviewDecoration(view, node, decorations) {
+  if (node.name === 'URL' && node.node.parent?.name === 'Paragraph') {
+    decorations.push(bareLink.range(node.from, node.to));
+    return true;
+  }
+
+  if (node.name !== 'Image') {
     return false;
   }
 
-  decorations.push(bareLink.range(node.from, node.to));
+  const urlNode = node.node.getChild('URL');
+  const linkMarks = node.node.getChildren('LinkMark');
+
+  if (!urlNode || linkMarks.length < 2) {
+    return false;
+  }
+
+  const rawSrc = view.state.doc.sliceString(urlNode.from, urlNode.to);
+  const sourceSrc = rawSrc.startsWith('<') ? rawSrc.slice(1, -1) : rawSrc;
+  let src;
+
+  try {
+    const url = new URL(sourceSrc, window.location.href);
+
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return false;
+    }
+
+    src = url.href;
+  } catch {
+    return false;
+  }
+
+  const titleNode = node.node.getChild('LinkTitle');
+  const source = view.state.doc.sliceString(node.from, node.to);
+  const alt = view.state.doc.sliceString(linkMarks[0].to, linkMarks[1].from);
+  const title = titleNode
+    ? view.state.doc.sliceString(titleNode.from + 1, titleNode.to - 1)
+    : undefined;
+  const caption = getImageCaption(view, node);
+  const isActive = selectionTouches(view, node.from, caption?.to ?? node.to);
+  const widget = new ImageWidget(source, alt, src, title, caption, !isActive, node.from);
+
+  if (isActive) {
+    decorations.push(Decoration.widget({ widget, side: -1 }).range(node.from));
+  } else {
+    decorations.push(Decoration.replace({ widget }).range(node.from, node.to));
+
+    if (caption) {
+      decorations.push(hiddenCaptionLine.range(caption.from));
+    }
+  }
+
   return true;
 }
 
@@ -50,8 +264,8 @@ function getMarkupDecorations(view) {
       from,
       to,
       enter(node) {
-        if (addBareLinkDecoration(node, decorations)) {
-          return;
+        if (addPreviewDecoration(view, node, decorations)) {
+          return false;
         }
 
         const inlineMarkerName =

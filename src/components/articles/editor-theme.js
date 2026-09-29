@@ -32,6 +32,30 @@ export const editorTheme = EditorView.theme({
   '.cm-bare-link': {
     textDecoration: 'underline',
   },
+  '.cm-markdown-image': {
+    display: 'block',
+    height: 'auto',
+    margin: '0 auto',
+    maxHeight: '400px',
+    maxWidth: '100%',
+  },
+  '.cm-markdown-figure': {
+    margin: '0',
+    textAlign: 'center',
+  },
+  '.cm-markdown-figure figcaption': {
+    marginTop: '4px',
+  },
+  '.cm-markdown-figure code': {
+    fontFamily: 'monospace',
+  },
+  '.cm-caption-link, .cm-caption-mention': {
+    color: '#337ab7',
+    textDecoration: 'underline',
+  },
+  '.cm-image-caption-source': {
+    display: 'none',
+  },
   '.cm-scroller': {
     fontFamily: 'inherit',
     minHeight: '240px',
