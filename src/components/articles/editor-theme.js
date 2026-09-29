@@ -16,6 +16,9 @@ export const editorTheme = EditorView.theme({
     boxShadow: '0 0 0 2px rgb(102 175 233 / 25%)',
     outline: 'none',
   },
+  '&.cm-source-mode': {
+    fontFamily: 'monospace',
+  },
   '.cm-content': {
     minHeight: '216px',
     padding: '12px',

@@ -1,9 +1,10 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { Compartment } from '@codemirror/state';
 import { Decoration, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { mentions } from 'social-text-tokenizer';
 
 import { attachmentPreviewUrl } from '../../services/api';
@@ -994,9 +995,14 @@ const markupVisibility = ViewPlugin.fromClass(
   { decorations: (value) => value.decorations },
 );
 
+const sourceMode = EditorView.editorAttributes.of({ class: 'cm-source-mode' });
+const wysiwynMode = [syntaxHighlighting(markdownHighlightStyle), markupVisibility];
+
 export default function ArticleEditor({ value, onChange }) {
+  const [mode, setMode] = useState('wysiwyn');
   const editorRef = useRef(null);
   const editorViewRef = useRef(null);
+  const modeCompartmentRef = useRef(new Compartment());
   const initialValue = useRef(value);
   const onUploadSuccess = useCallback((attachment, uploadId) => {
     const view = editorViewRef.current;
@@ -1027,6 +1033,18 @@ export default function ArticleEditor({ value, onChange }) {
     [uploadFile],
   );
   const draggingOver = useFile(onFile, editorRef, true);
+  const selectMode = (nextMode) => {
+    if (nextMode === mode) {
+      return;
+    }
+
+    setMode(nextMode);
+    editorViewRef.current?.dispatch({
+      effects: modeCompartmentRef.current.reconfigure(
+        nextMode === 'source' ? sourceMode : wysiwynMode,
+      ),
+    });
+  };
 
   useEffect(() => {
     const editor = new EditorView({
@@ -1035,8 +1053,7 @@ export default function ArticleEditor({ value, onChange }) {
         minimalSetup,
         keymap.of([{ key: 'Tab', run: moveTableCell(1), shift: moveTableCell(-1) }, indentWithTab]),
         markdown({ base: markdownLanguage }),
-        syntaxHighlighting(markdownHighlightStyle),
-        markupVisibility,
+        modeCompartmentRef.current.of(wysiwynMode),
         imageUploads,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Body' }),
@@ -1085,6 +1102,23 @@ export default function ArticleEditor({ value, onChange }) {
             {content}
           </button>
         ))}
+        <div className={`btn-group ${styles.modeSwitch}`} role="group" aria-label="Editor mode">
+          {[
+            ['wysiwyn', 'WYSIWYN'],
+            ['source', 'Source'],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
+              aria-pressed={mode === value}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => selectMode(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <div
         ref={editorRef}

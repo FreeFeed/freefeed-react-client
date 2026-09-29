@@ -142,6 +142,37 @@ describe('Article editor page', () => {
     expect(body).toHaveFocus();
   });
 
+  it('switches between WYSIWYN and source modes', async () => {
+    const user = userEvent.setup();
+    renderEditor({
+      value: '# Heading\n\n::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n:::',
+      onChange: vi.fn(),
+    });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const editor = body.closest('.cm-editor');
+    const wysiwynButton = screen.getByRole('button', { name: 'WYSIWYN' });
+    const sourceButton = screen.getByRole('button', { name: 'Source' });
+
+    expect(wysiwynButton).toHaveAttribute('aria-pressed', 'true');
+    expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
+    expect(body).not.toHaveTextContent('# Heading');
+
+    await user.click(sourceButton);
+
+    expect(sourceButton).toHaveAttribute('aria-pressed', 'true');
+    expect(editor).toHaveClass('cm-source-mode');
+    expect(editor).toHaveStyle({ fontFamily: 'monospace' });
+    expect(body.querySelector('.cm-youtube-preview')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent('# Heading');
+    expect(body).toHaveTextContent('::: embed');
+
+    await user.click(wysiwynButton);
+
+    expect(editor).not.toHaveClass('cm-source-mode');
+    expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
+  });
+
   it('formats selected text from the toolbar', async () => {
     const user = userEvent.setup();
     renderPage();
