@@ -15,11 +15,14 @@ import { editorTheme, markdownHighlightStyle } from './editor-theme';
 
 const hiddenMarkup = Decoration.replace({});
 const visibleMarkup = Decoration.mark({ class: 'cm-markup' });
+const visibleListMarkup = Decoration.mark({ class: 'cm-list-marker cm-markup' });
+const orderedListMarker = Decoration.mark({ class: 'cm-list-marker' });
+const listIndent = Decoration.mark({ class: 'cm-list-indent' });
 
 class BulletListMarker extends WidgetType {
   toDOM() {
     const marker = document.createElement('span');
-    marker.className = 'cm-list-bullet';
+    marker.className = 'cm-list-bullet cm-list-marker';
     marker.textContent = '\u2022 ';
     return marker;
   }
@@ -343,6 +346,50 @@ function selectionTouches(view, from, to) {
   );
 }
 
+function addListDecorations(view, node, decorations) {
+  const line = view.state.doc.lineAt(node.from);
+  const source = view.state.doc.sliceString(node.from, line.to);
+  const listPrefix = /^(?:[-+*]|\d+[.)])[\t ]+/.exec(source);
+
+  if (!listPrefix) {
+    return null;
+  }
+
+  let listDepth = 0;
+  for (let parent = node.node.parent; parent; parent = parent.parent) {
+    if (parent.name === 'BulletList' || parent.name === 'OrderedList') {
+      listDepth++;
+    }
+  }
+
+  const leadingWidth = `${Math.max(0, listDepth - 1) * 1.5}em`;
+  const isBullet = /^[-+*]/.test(listPrefix[0]);
+  const markerWidth = isBullet ? '1.5em' : `${listPrefix[0].length}ch`;
+  decorations.push(
+    Decoration.line({
+      attributes: {
+        class: 'cm-list-line',
+        style: `--cm-list-leading-indent: ${leadingWidth}; --cm-list-indent: calc(0.5em + ${leadingWidth} + ${markerWidth}); --cm-list-hanging-indent: calc(-${leadingWidth} - ${markerWidth}); --cm-list-marker-width: ${markerWidth}`,
+      },
+    }).range(line.from),
+  );
+
+  if (node.from > line.from) {
+    decorations.push(listIndent.range(line.from, node.from));
+  }
+
+  if (!isBullet) {
+    decorations.push(orderedListMarker.range(node.from, node.from + listPrefix[0].length));
+    return null;
+  }
+
+  return {
+    activeDecoration: visibleListMarkup,
+    inactiveDecoration: listBullet,
+    markupTo: node.from + listPrefix[0].length,
+  };
+}
+
 function getImageCaption(view, node) {
   const { doc } = view.state;
   const imageLine = doc.lineAt(node.from);
@@ -467,6 +514,7 @@ function getMarkupDecorations(view) {
         }
 
         let inactiveDecoration;
+        let activeDecoration = visibleMarkup;
         let markupTo;
 
         if (/^ATXHeading[1-6]$/.test(node.name)) {
@@ -474,10 +522,11 @@ function getMarkupDecorations(view) {
           inactiveDecoration = hiddenMarkup;
           markupTo = prefix && node.from + prefix[0].length;
         } else if (node.name === 'ListMark') {
-          const line = view.state.doc.lineAt(node.from);
-          const prefix = /^[-+*][\t ]+/.exec(view.state.doc.sliceString(node.from, line.to));
-          inactiveDecoration = listBullet;
-          markupTo = prefix && node.from + prefix[0].length;
+          const listDecorations = addListDecorations(view, node, decorations);
+          if (!listDecorations) {
+            return;
+          }
+          ({ activeDecoration, inactiveDecoration, markupTo } = listDecorations);
         } else {
           return;
         }
@@ -489,7 +538,7 @@ function getMarkupDecorations(view) {
         const isActive = selectionTouches(view, node.from, markupTo);
 
         if (isActive) {
-          decorations.push(visibleMarkup.range(node.from, markupTo));
+          decorations.push(activeDecoration.range(node.from, markupTo));
         } else {
           decorations.push(inactiveDecoration.range(node.from, markupTo));
         }
@@ -552,7 +601,7 @@ export default function ArticleEditor({ value, onChange }) {
     },
     [uploadFile],
   );
-  const draggingOver = useFile(onFile, editorRef);
+  const draggingOver = useFile(onFile, editorRef, true);
 
   useEffect(() => {
     const editor = new EditorView({

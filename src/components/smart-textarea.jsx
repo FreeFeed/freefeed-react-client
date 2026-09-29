@@ -142,7 +142,7 @@ function useSubmit(onSubmit, ref) {
   useEventListener(ref, 'keydown', onKeyDown);
 }
 
-export function useFile(onFile, ref) {
+export function useFile(onFile, ref, intercept = false) {
   const enabled = !!onFile;
   const [draggingOver, setDraggingOver] = useState(false);
   const onDragEnter = useCallback(
@@ -162,12 +162,13 @@ export function useFile(onFile, ref) {
       setDraggingOver(false);
       if (containsFiles(e)) {
         e.preventDefault();
+        intercept && e.stopPropagation();
         for (let i = 0; i < e.dataTransfer.files.length; i++) {
           onFile(e.dataTransfer.files[i], e);
         }
       }
     },
-    [enabled, onFile],
+    [enabled, intercept, onFile],
   );
 
   const onPaste = useCallback(
@@ -204,6 +205,11 @@ export function useFile(onFile, ref) {
         }
       }
 
+      if (intercept && imagePromises.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+
       // Call 'onFile' in order of imagePromises
       imagePromises.reduce(async (prev, it) => {
         await prev;
@@ -211,14 +217,14 @@ export function useFile(onFile, ref) {
         f && onFile(f, e);
       }, Promise.resolve(null));
     },
-    [enabled, onFile],
+    [enabled, intercept, onFile],
   );
 
-  useEventListener(ref, 'dragenter', onDragEnter);
-  useEventListener(ref, 'dragleave', onDragLeave);
-  useEventListener(ref, 'dragover', onDragOver);
-  useEventListener(ref, 'drop', onDrop);
-  useEventListener(ref, 'paste', onPaste);
+  useEventListener(ref, 'dragenter', onDragEnter, intercept);
+  useEventListener(ref, 'dragleave', onDragLeave, intercept);
+  useEventListener(ref, 'dragover', onDragOver, intercept);
+  useEventListener(ref, 'drop', onDrop, intercept);
+  useEventListener(ref, 'paste', onPaste, intercept);
 
   return draggingOver;
 }

@@ -26,6 +26,22 @@ export const editorTheme = EditorView.theme({
   '.cm-line': {
     padding: '0',
   },
+  '.cm-list-line': {
+    paddingLeft: 'var(--cm-list-indent)',
+    textIndent: 'var(--cm-list-hanging-indent)',
+  },
+  '.cm-list-line + .cm-list-line': {
+    paddingTop: '0.2em',
+  },
+  '.cm-list-marker': {
+    display: 'inline-block',
+    textIndent: '0',
+    width: 'var(--cm-list-marker-width)',
+  },
+  '.cm-list-indent': {
+    display: 'inline-block',
+    width: 'var(--cm-list-leading-indent)',
+  },
   '.cm-markup': {
     color: '#6aa9d8',
   },

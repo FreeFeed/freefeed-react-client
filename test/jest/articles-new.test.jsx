@@ -203,6 +203,41 @@ describe('Article editor page', () => {
     expect(body).toHaveTextContent('• Item');
   });
 
+  it('aligns wrapped list text with the first line', () => {
+    renderEditor({
+      value: '- Unordered item\n    - Nested item\n\n12. Ordered item',
+      onChange: vi.fn(),
+    });
+
+    const lines = screen.getByRole('textbox', { name: 'Body' }).querySelectorAll('.cm-list-line');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toHaveStyle({
+      '--cm-list-leading-indent': '0em',
+      '--cm-list-indent': 'calc(0.5em + 0em + 1.5em)',
+      '--cm-list-hanging-indent': 'calc(-0em - 1.5em)',
+      '--cm-list-marker-width': '1.5em',
+      paddingLeft: 'var(--cm-list-indent)',
+      textIndent: 'var(--cm-list-hanging-indent)',
+    });
+    expect(lines[0].querySelector('.cm-list-marker')).toHaveStyle({
+      display: 'inline-block',
+      width: 'var(--cm-list-marker-width)',
+    });
+    expect(lines[1]).toHaveStyle({
+      '--cm-list-leading-indent': '1.5em',
+      '--cm-list-indent': 'calc(0.5em + 1.5em + 1.5em)',
+      paddingTop: '0.2em',
+    });
+    expect(lines[1].querySelector('.cm-list-indent')).toHaveStyle({
+      display: 'inline-block',
+      width: 'var(--cm-list-leading-indent)',
+    });
+    expect(lines[2]).toHaveStyle({
+      '--cm-list-indent': 'calc(0.5em + 0em + 4ch)',
+      '--cm-list-marker-width': '4ch',
+    });
+  });
+
   it('styles inline formatting and hides inactive markers', async () => {
     const user = userEvent.setup();
     renderPage();
