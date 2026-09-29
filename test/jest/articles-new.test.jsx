@@ -6,10 +6,17 @@ import { Provider } from 'react-redux';
 
 import ArticleEditor from '../../src/components/articles/editor';
 import ArticleEditorPage from '../../src/components/articles/new';
+import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
+import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
 import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
+import {
+  attachmentUploads,
+  attachmentUploadStatuses,
+} from '../../src/redux/reducers/attachment-uploads';
 import { article, articleLoadStatus, articleSaveStatus } from '../../src/redux/reducers/articles';
 import {
+  createAttachment as createAttachmentRequest,
   createArticle as createArticleRequest,
   getArticle as getArticleRequest,
   updateArticle as updateArticleRequest,
@@ -25,6 +32,7 @@ vi.mock('../../src/services/nouter', async (importOriginal) => ({
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
+  createAttachment: vi.fn(),
   createArticle: vi.fn(),
   getArticle: vi.fn(),
   updateArticle: vi.fn(),
@@ -48,11 +56,26 @@ describe('Article editor page', () => {
     article,
     articleLoadStatus,
     articleSaveStatus,
+    attachmentUploads,
+    attachmentUploadStatuses,
+    serverInfo: (state = { attachments: { fileSizeLimit: Infinity } }) => state,
+    serverInfoStatus: (state = { initial: false, success: true }) => state,
     serverTimeAhead: (state = 0) => state,
   });
 
+  const createTestStore = () =>
+    createStore(
+      rootReducer,
+      applyMiddleware(
+        apiMiddleware,
+        abortableUploadMiddleware,
+        asyncMiddleware,
+        onResponseMiddleware,
+      ),
+    );
+
   const renderPage = () => {
-    const store = createStore(rootReducer, applyMiddleware(apiMiddleware, onResponseMiddleware));
+    const store = createTestStore();
 
     render(
       <Provider store={store}>
@@ -60,6 +83,13 @@ describe('Article editor page', () => {
       </Provider>,
     );
   };
+
+  const renderEditor = (props) =>
+    render(
+      <Provider store={createTestStore()}>
+        <ArticleEditor {...props} />
+      </Provider>,
+    );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -145,7 +175,7 @@ describe('Article editor page', () => {
 
     for (const [name, expected] of actions) {
       const onChange = vi.fn();
-      const { unmount } = render(<ArticleEditor value="" onChange={onChange} />);
+      const { unmount } = renderEditor({ value: '', onChange });
 
       fireEvent.click(screen.getByRole('button', { name }));
 
@@ -243,14 +273,11 @@ describe('Article editor page', () => {
   });
 
   it('keeps the image preview while revealing its source on click', async () => {
-    render(
-      <ArticleEditor
-        value={
-          '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style* and @alice\n\nplain'
-        }
-        onChange={vi.fn()}
-      />,
-    );
+    renderEditor({
+      value:
+        '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style* and @alice\n\nplain',
+      onChange: vi.fn(),
+    });
 
     const body = screen.getByRole('textbox', { name: 'Body' });
 
@@ -279,17 +306,69 @@ describe('Article editor page', () => {
   });
 
   it('does not use text after a blank line as an image caption', () => {
-    render(
-      <ArticleEditor
-        value={'![Preview](https://example.com/image.jpg)\n\nSome text'}
-        onChange={vi.fn()}
-      />,
-    );
+    renderEditor({
+      value: '![Preview](https://example.com/image.jpg)\n\nSome text',
+      onChange: vi.fn(),
+    });
 
     const body = screen.getByRole('textbox', { name: 'Body' });
 
     expect(body.querySelector('figcaption')).not.toBeInTheDocument();
     expect(body).toHaveTextContent('Some text');
+  });
+
+  it.each([
+    [
+      'paste',
+      (body, file) =>
+        fireEvent.paste(body, {
+          clipboardData: {
+            items: [{ type: file.type, getAsFile: () => file }],
+            getData: () => '',
+          },
+        }),
+    ],
+    [
+      'drag and drop',
+      (body, file) =>
+        fireEvent.drop(body, {
+          dataTransfer: { types: ['Files'], files: [file] },
+        }),
+    ],
+  ])('uploads and inserts an image from %s', async (_name, insertFile) => {
+    const attachment = { id: 'attachment-id', fileName: 'photo.png', mediaType: 'image' };
+    let finishUpload;
+    createAttachmentRequest.mockImplementation(
+      () => new Promise((resolve) => (finishUpload = resolve)),
+    );
+    const onChange = vi.fn();
+    renderEditor({ value: '', onChange });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const file = new File(['image'], 'photo.png', { type: 'image/png', lastModified: 0 });
+    insertFile(body, file);
+
+    await waitFor(() =>
+      expect(createAttachmentRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ file, name: 'photo.png' }),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
+      ),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
+
+    finishUpload({ attachments: attachment });
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.stringMatching(
+          /^!\[photo\.png]\(.*\/v4\/attachments\/attachment-id\/image\?redirect=\)\n$/,
+        ),
+      ),
+    );
+    expect(body.querySelector('.cm-markdown-image')).toHaveAttribute(
+      'src',
+      expect.stringContaining('/v4/attachments/attachment-id/image?redirect='),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('creates a draft through Redux and returns to the article list', async () => {

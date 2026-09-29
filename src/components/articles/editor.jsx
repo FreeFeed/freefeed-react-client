@@ -3,9 +3,13 @@ import { indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { Decoration, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
 
+import { attachmentPreviewUrl } from '../../services/api';
+import { useFile } from '../smart-textarea';
+import { UploadProgress } from '../uploader/progress';
+import { useUploader } from '../uploader/uploader';
 import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
 
@@ -24,6 +28,82 @@ class BulletListMarker extends WidgetType {
     return false;
   }
 }
+
+class ImageUploadWidget extends WidgetType {
+  constructor(uploadId) {
+    super();
+    this.uploadId = uploadId;
+  }
+
+  eq(other) {
+    return other.uploadId === this.uploadId;
+  }
+
+  toDOM() {
+    const placeholder = document.createElement('span');
+    placeholder.className = 'cm-image-upload';
+    placeholder.setAttribute('role', 'status');
+
+    const spinner = document.createElement('span');
+    spinner.className = 'cm-image-upload-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    placeholder.append(spinner, 'Uploading image…');
+    return placeholder;
+  }
+}
+
+class ImageUploadsPlugin {
+  constructor() {
+    this.ranges = new Map();
+    this.decorations = Decoration.none;
+  }
+
+  update(update) {
+    if (update.docChanged) {
+      for (const [uploadId, range] of this.ranges) {
+        const collapsed = range.from === range.to;
+        this.ranges.set(uploadId, {
+          from: update.changes.mapPos(range.from, -1),
+          to: update.changes.mapPos(range.to, collapsed ? -1 : 1),
+        });
+      }
+      this.refreshDecorations();
+    }
+  }
+
+  add(view, uploadId, range) {
+    this.ranges.set(uploadId, range);
+    this.refreshDecorations();
+    view.dispatch({});
+  }
+
+  take(uploadId) {
+    const range = this.ranges.get(uploadId);
+    this.ranges.delete(uploadId);
+    this.refreshDecorations();
+    return range;
+  }
+
+  remove(view, uploadId) {
+    if (this.ranges.delete(uploadId)) {
+      this.refreshDecorations();
+      view.dispatch({});
+    }
+  }
+
+  refreshDecorations() {
+    this.decorations = Decoration.set(
+      [...this.ranges].map(([uploadId, range]) =>
+        Decoration.widget({ widget: new ImageUploadWidget(uploadId), side: 1 }).range(range.from),
+      ),
+      true,
+    );
+  }
+}
+
+const imageUploads = ViewPlugin.fromClass(ImageUploadsPlugin, {
+  decorations: (value) => value.decorations,
+});
 
 const listBullet = Decoration.replace({ widget: new BulletListMarker() });
 const bareLink = Decoration.mark({ class: 'cm-bare-link' });
@@ -87,6 +167,30 @@ function toggleLinePrefix(view, pattern, prefix) {
   });
 
   view.dispatch({ changes, scrollIntoView: true });
+}
+
+function insertUploadedImage(view, attachment, range) {
+  if (!view) {
+    return;
+  }
+
+  const { from, to } = range;
+  const firstLine = view.state.doc.lineAt(from);
+  const lastLine = view.state.doc.lineAt(to);
+  const before = from === firstLine.from ? '' : '\n';
+  const after = to === lastLine.to ? '\n' : '\n\n';
+  const alt = (attachment.fileName || 'image')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/([\\[\]])/g, '\\$1');
+  const markdown = `![${alt}](${attachmentPreviewUrl(attachment.id, 'image')})`;
+  const keepCursor =
+    view.hasFocus && view.state.selection.main.from === from && view.state.selection.main.to === to;
+
+  view.dispatch({
+    changes: { from, to, insert: `${before}${markdown}${after}` },
+    selection: keepCursor ? { anchor: from + before.length + markdown.length + 1 } : undefined,
+    scrollIntoView: true,
+  });
 }
 
 const toolbarActions = [
@@ -420,6 +524,35 @@ export default function ArticleEditor({ value, onChange }) {
   const editorRef = useRef(null);
   const editorViewRef = useRef(null);
   const initialValue = useRef(value);
+  const onUploadSuccess = useCallback((attachment, uploadId) => {
+    const view = editorViewRef.current;
+    const range = view?.plugin(imageUploads)?.take(uploadId);
+    range && insertUploadedImage(editorViewRef.current, attachment, range);
+  }, []);
+  const { uploadFile, uploadProgressProps } = useUploader({ onSuccess: onUploadSuccess });
+  const onFile = useCallback(
+    (file, event) => {
+      if (!file.type.startsWith('image/')) {
+        return;
+      }
+
+      const view = editorViewRef.current;
+      let { from, to } = view.state.selection.main;
+
+      if (event?.type === 'drop') {
+        const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (position !== null) {
+          from = position;
+          to = position;
+        }
+      }
+
+      const uploadId = uploadFile(file);
+      view.plugin(imageUploads)?.add(view, uploadId, { from, to });
+    },
+    [uploadFile],
+  );
+  const draggingOver = useFile(onFile, editorRef);
 
   useEffect(() => {
     const editor = new EditorView({
@@ -430,6 +563,7 @@ export default function ArticleEditor({ value, onChange }) {
         markdown({ base: markdownLanguage }),
         syntaxHighlighting(markdownHighlightStyle),
         markupVisibility,
+        imageUploads,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Body' }),
         EditorView.updateListener.of((update) => {
@@ -448,6 +582,18 @@ export default function ArticleEditor({ value, onChange }) {
       editor.destroy();
     };
   }, [onChange]);
+
+  useEffect(() => {
+    const view = editorViewRef.current;
+    const plugin = view?.plugin(imageUploads);
+
+    for (const uploadId of uploadProgressProps.uploadIds) {
+      const status = uploadProgressProps.statuses[uploadId];
+      if (!status?.loading && !status?.success) {
+        plugin?.remove(view, uploadId);
+      }
+    }
+  }, [uploadProgressProps]);
 
   return (
     <>
@@ -468,9 +614,10 @@ export default function ArticleEditor({ value, onChange }) {
       </div>
       <div
         ref={editorRef}
-        className={styles.editor}
+        className={`${styles.editor} ${draggingOver ? styles.dragging : ''}`}
         data-placeholder={value ? undefined : 'Write in Markdown…'}
       />
+      <UploadProgress {...uploadProgressProps} />
     </>
   );
 }

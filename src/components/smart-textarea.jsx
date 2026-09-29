@@ -27,8 +27,8 @@ export const SmartTextarea = forwardRef(function SmartTextarea(
   {
     // Triggers on submit by Enter of Ctrl/Cmd+Enter (no args)
     onSubmit,
-    // Triggers on new file dropped or pasted (one arg, the passed File), can be
-    // triggered multiple times synchronously
+    // Triggers on new file dropped or pasted (the File and source event), can
+    // be triggered multiple times synchronously
     onFile,
     // Triggers on text change (one arg, new text)
     onText,
@@ -142,7 +142,7 @@ function useSubmit(onSubmit, ref) {
   useEventListener(ref, 'keydown', onKeyDown);
 }
 
-function useFile(onFile, ref) {
+export function useFile(onFile, ref) {
   const enabled = !!onFile;
   const [draggingOver, setDraggingOver] = useState(false);
   const onDragEnter = useCallback(
@@ -163,7 +163,7 @@ function useFile(onFile, ref) {
       if (containsFiles(e)) {
         e.preventDefault();
         for (let i = 0; i < e.dataTransfer.files.length; i++) {
-          onFile(e.dataTransfer.files[i]);
+          onFile(e.dataTransfer.files[i], e);
         }
       }
     },
@@ -208,7 +208,7 @@ function useFile(onFile, ref) {
       imagePromises.reduce(async (prev, it) => {
         await prev;
         const f = await it;
-        f && onFile(f);
+        f && onFile(f, e);
       }, Promise.resolve(null));
     },
     [enabled, onFile],
