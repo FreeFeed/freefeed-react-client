@@ -42,6 +42,18 @@ export const editorTheme = EditorView.theme({
     display: 'inline-block',
     width: 'var(--cm-list-leading-indent)',
   },
+  '.cm-quote-line': {
+    backgroundImage:
+      'repeating-linear-gradient(to right, #d5d5d5 0, #d5d5d5 3px, transparent 3px, transparent 1.25em)',
+    backgroundRepeat: 'no-repeat',
+    backgroundSize: 'var(--cm-quote-indent) 100%',
+    paddingLeft: 'var(--cm-quote-indent)',
+  },
+  '.cm-quote-marker': {
+    display: 'inline-block',
+    marginLeft: 'var(--cm-quote-negative-indent)',
+    width: 'var(--cm-quote-indent)',
+  },
   '.cm-markup': {
     color: '#6aa9d8',
   },

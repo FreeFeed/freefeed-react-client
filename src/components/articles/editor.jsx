@@ -18,6 +18,7 @@ const visibleMarkup = Decoration.mark({ class: 'cm-markup' });
 const visibleListMarkup = Decoration.mark({ class: 'cm-list-marker cm-markup' });
 const orderedListMarker = Decoration.mark({ class: 'cm-list-marker' });
 const listIndent = Decoration.mark({ class: 'cm-list-indent' });
+const visibleQuoteMarkup = Decoration.mark({ class: 'cm-markup cm-quote-marker' });
 
 class BulletListMarker extends WidgetType {
   toDOM() {
@@ -202,6 +203,7 @@ const toolbarActions = [
   ['Italic', <em key="italic">I</em>, (view) => wrapSelection(view, '*', '*', 'italic text')],
   ['Insert link', 'Link', (view) => insertLink(view, false)],
   ['Insert image', 'Image', (view) => insertLink(view, true)],
+  ['Quote', '>', (view) => toggleLinePrefix(view, /^>[\t ]?/, '> ')],
   ['Bulleted list', '• List', (view) => toggleLinePrefix(view, /^[-+*][\t ]+/, '- ')],
   ['Inline code', <code key="code">Code</code>, (view) => wrapSelection(view, '`', '`', 'code')],
 ];
@@ -390,6 +392,34 @@ function addListDecorations(view, node, decorations) {
   };
 }
 
+function addQuoteDecorations(view, node, decorations) {
+  const line = view.state.doc.lineAt(node.from);
+  const prefix = /^(?:[\t ]*>[\t ]?)+/.exec(line.text);
+  const firstMarker = prefix && line.from + prefix[0].indexOf('>');
+
+  if (!prefix || node.from !== firstMarker) {
+    return null;
+  }
+
+  const depth = [...prefix[0]].filter((character) => character === '>').length;
+  const indent = depth * 1.25;
+  decorations.push(
+    Decoration.line({
+      attributes: {
+        class: 'cm-quote-line',
+        style: `--cm-quote-indent: ${indent}em; --cm-quote-negative-indent: -${indent}em`,
+      },
+    }).range(line.from),
+  );
+
+  return {
+    activeDecoration: visibleQuoteMarkup,
+    inactiveDecoration: hiddenMarkup,
+    markupFrom: node.from,
+    markupTo: line.from + prefix[0].length,
+  };
+}
+
 function getImageCaption(view, node) {
   const { doc } = view.state;
   const imageLine = doc.lineAt(node.from);
@@ -515,6 +545,7 @@ function getMarkupDecorations(view) {
 
         let inactiveDecoration;
         let activeDecoration = visibleMarkup;
+        let markupFrom = node.from;
         let markupTo;
 
         if (/^ATXHeading[1-6]$/.test(node.name)) {
@@ -527,6 +558,12 @@ function getMarkupDecorations(view) {
             return;
           }
           ({ activeDecoration, inactiveDecoration, markupTo } = listDecorations);
+        } else if (node.name === 'QuoteMark') {
+          const quoteDecorations = addQuoteDecorations(view, node, decorations);
+          if (!quoteDecorations) {
+            return;
+          }
+          ({ activeDecoration, inactiveDecoration, markupFrom, markupTo } = quoteDecorations);
         } else {
           return;
         }
@@ -535,12 +572,12 @@ function getMarkupDecorations(view) {
           return;
         }
 
-        const isActive = selectionTouches(view, node.from, markupTo);
+        const isActive = selectionTouches(view, markupFrom, markupTo);
 
         if (isActive) {
-          decorations.push(activeDecoration.range(node.from, markupTo));
+          decorations.push(activeDecoration.range(markupFrom, markupTo));
         } else {
-          decorations.push(inactiveDecoration.range(node.from, markupTo));
+          decorations.push(inactiveDecoration.range(markupFrom, markupTo));
         }
       },
     });

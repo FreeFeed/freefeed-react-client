@@ -158,6 +158,7 @@ describe('Article editor page', () => {
     expect(screen.getByRole('button', { name: 'Italic' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert link' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert image' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quote' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inline code' })).toBeInTheDocument();
   });
@@ -169,6 +170,7 @@ describe('Article editor page', () => {
       ['Italic', '*italic text*'],
       ['Insert link', '[link text](https://)'],
       ['Insert image', '![alt text](https://)'],
+      ['Quote', '> '],
       ['Bulleted list', '- '],
       ['Inline code', '`code`'],
     ];
@@ -236,6 +238,22 @@ describe('Article editor page', () => {
       '--cm-list-indent': 'calc(0.5em + 0em + 4ch)',
       '--cm-list-marker-width': '4ch',
     });
+  });
+
+  it('styles quotes and hides their inactive markers', () => {
+    renderEditor({ value: '> Quote\n> > Nested quote', onChange: vi.fn() });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const lines = body.querySelectorAll('.cm-quote-line');
+    expect(lines).toHaveLength(2);
+    expect(body).toHaveTextContent('Quote');
+    expect(body).toHaveTextContent('Nested quote');
+    expect(body).not.toHaveTextContent('>');
+    expect(lines[0]).toHaveStyle({
+      '--cm-quote-indent': '1.25em',
+      paddingLeft: 'var(--cm-quote-indent)',
+    });
+    expect(lines[1]).toHaveStyle({ '--cm-quote-indent': '2.5em' });
   });
 
   it('styles inline formatting and hides inactive markers', async () => {
