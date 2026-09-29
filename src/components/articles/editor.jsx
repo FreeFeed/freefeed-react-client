@@ -33,6 +33,28 @@ class BulletListMarker extends WidgetType {
   }
 }
 
+class HorizontalRuleWidget extends WidgetType {
+  constructor(from) {
+    super();
+    this.from = from;
+  }
+
+  eq(other) {
+    return other.from === this.from;
+  }
+
+  toDOM(view) {
+    const separator = document.createElement('hr');
+    separator.className = 'cm-horizontal-rule';
+    separator.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      view.focus();
+      view.dispatch({ selection: { anchor: this.from + 1 }, scrollIntoView: true });
+    });
+    return separator;
+  }
+}
+
 class ImageUploadWidget extends WidgetType {
   constructor(uploadId) {
     super();
@@ -148,6 +170,31 @@ function insertLink(view, image) {
   });
 }
 
+function insertHorizontalRule(view) {
+  view.focus();
+  const { from, to } = view.state.selection.main;
+  const beforeText = view.state.doc.sliceString(0, from);
+  const afterText = view.state.doc.sliceString(to);
+  const before =
+    from === 0 || beforeText.endsWith('\n\n') ? '' : beforeText.endsWith('\n') ? '\n' : '\n\n';
+  const after =
+    to === view.state.doc.length
+      ? '\n'
+      : afterText.startsWith('\n\n')
+        ? ''
+        : afterText.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+  const insert = `${before}---${after}`;
+  const ruleEnd = from + before.length + 3;
+
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: ruleEnd + (after || afterText.startsWith('\n') ? 1 : 0) },
+    scrollIntoView: true,
+  });
+}
+
 function toggleLinePrefix(view, pattern, prefix) {
   view.focus();
   const { from, to } = view.state.selection.main;
@@ -201,10 +248,16 @@ const toolbarActions = [
   ['Heading 2', 'H₂', (view) => toggleLinePrefix(view, /^#{1,6}[\t ]+/, '## ')],
   ['Bold', <strong key="bold">B</strong>, (view) => wrapSelection(view, '**', '**', 'bold text')],
   ['Italic', <em key="italic">I</em>, (view) => wrapSelection(view, '*', '*', 'italic text')],
+  [
+    'Strikethrough',
+    <s key="strikethrough">S</s>,
+    (view) => wrapSelection(view, '~~', '~~', 'strikethrough'),
+  ],
   ['Insert link', 'Link', (view) => insertLink(view, false)],
   ['Insert image', 'Image', (view) => insertLink(view, true)],
   ['Quote', '>', (view) => toggleLinePrefix(view, /^>[\t ]?/, '> ')],
   ['Bulleted list', '• List', (view) => toggleLinePrefix(view, /^[-+*][\t ]+/, '- ')],
+  ['Horizontal rule', '―', insertHorizontalRule],
   ['Inline code', <code key="code">Code</code>, (view) => wrapSelection(view, '`', '`', 'code')],
 ];
 
@@ -229,9 +282,13 @@ function appendInlineNode(parent, doc, node) {
   let from = node.from;
   let to = node.to;
 
-  if (node.name === 'StrongEmphasis' || node.name === 'Emphasis') {
-    const marks = node.getChildren('EmphasisMark');
-    element = document.createElement(node.name === 'StrongEmphasis' ? 'strong' : 'em');
+  if (node.name === 'StrongEmphasis' || node.name === 'Emphasis' || node.name === 'Strikethrough') {
+    const marks = node.getChildren(
+      node.name === 'Strikethrough' ? 'StrikethroughMark' : 'EmphasisMark',
+    );
+    const tagName =
+      node.name === 'StrongEmphasis' ? 'strong' : node.name === 'Emphasis' ? 'em' : 's';
+    element = document.createElement(tagName);
     from = marks[0].to;
     to = marks[marks.length - 1].from;
   } else if (node.name === 'InlineCode') {
@@ -452,6 +509,20 @@ function getImageCaption(view, node) {
 }
 
 function addPreviewDecoration(view, node, decorations) {
+  if (node.name === 'HorizontalRule') {
+    if (selectionTouches(view, node.from, node.to)) {
+      decorations.push(visibleMarkup.range(node.from, node.to));
+    } else {
+      decorations.push(
+        Decoration.replace({ widget: new HorizontalRuleWidget(node.from) }).range(
+          node.from,
+          node.to,
+        ),
+      );
+    }
+    return true;
+  }
+
   if (node.name === 'URL' && node.node.parent?.name === 'Paragraph') {
     decorations.push(bareLink.range(node.from, node.to));
     return true;
@@ -522,9 +593,11 @@ function getMarkupDecorations(view) {
         const inlineMarkerName =
           node.name === 'InlineCode'
             ? 'CodeMark'
-            : node.name === 'Emphasis' || node.name === 'StrongEmphasis'
-              ? 'EmphasisMark'
-              : null;
+            : node.name === 'Strikethrough'
+              ? 'StrikethroughMark'
+              : node.name === 'Emphasis' || node.name === 'StrongEmphasis'
+                ? 'EmphasisMark'
+                : null;
         let markers = inlineMarkerName ? node.node.getChildren(inlineMarkerName) : null;
 
         if (node.name === 'Link') {

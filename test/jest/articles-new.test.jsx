@@ -156,10 +156,12 @@ describe('Article editor page', () => {
     expect(body).toHaveTextContent('**Text**');
     expect(screen.getByRole('button', { name: 'Heading 2' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Italic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Strikethrough' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert link' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert image' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Quote' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bulleted list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Horizontal rule' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Inline code' })).toBeInTheDocument();
   });
 
@@ -168,10 +170,12 @@ describe('Article editor page', () => {
       ['Heading 2', '## '],
       ['Bold', '**bold text**'],
       ['Italic', '*italic text*'],
+      ['Strikethrough', '~~strikethrough~~'],
       ['Insert link', '[link text](https://)'],
       ['Insert image', '![alt text](https://)'],
       ['Quote', '> '],
       ['Bulleted list', '- '],
+      ['Horizontal rule', '---\n'],
       ['Inline code', '`code`'],
     ];
 
@@ -287,6 +291,55 @@ describe('Article editor page', () => {
     expect(body).not.toHaveTextContent('**Bold**');
   });
 
+  it('styles strikethrough and reveals both markers while active', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.type(body, '~~Removed~~ plain');
+
+    expect(body).toHaveTextContent('Removed plain');
+    expect(body).not.toHaveTextContent('~~Removed~~');
+    expect(
+      [...body.querySelectorAll('span')].find((node) => node.textContent === 'Removed'),
+    ).toHaveStyle({ textDecoration: 'line-through' });
+
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(body).toHaveTextContent('~~Removed~~ plain');
+    expect([...body.querySelectorAll('.cm-markup')].map((node) => node.textContent)).toEqual([
+      '~~',
+      '~~',
+    ]);
+  });
+
+  it('renders horizontal rules and reveals their source on click', () => {
+    renderEditor({ value: 'Before\n\n---\n\nAfter', onChange: vi.fn() });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const separator = body.querySelector('.cm-horizontal-rule');
+    expect(separator).toHaveStyle({ borderTop: '1px solid #ccc', margin: '0.75em 0' });
+    expect(body).not.toHaveTextContent('---');
+
+    separator.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(body.querySelector('.cm-horizontal-rule')).not.toBeInTheDocument();
+    expect(body.querySelector('.cm-markup')).toHaveTextContent('---');
+  });
+
+  it('inserts a horizontal rule as a separate block', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    renderEditor({ value: 'Before', onChange });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await user.click(body);
+    await user.keyboard('{End}');
+    await user.click(screen.getByRole('button', { name: 'Horizontal rule' }));
+
+    expect(onChange).toHaveBeenLastCalledWith('Before\n\n---\n');
+    expect(body.querySelector('.cm-horizontal-rule')).toBeInTheDocument();
+  });
+
   it('reveals link markup while the cursor is inside the link', async () => {
     const user = userEvent.setup();
     renderPage();
@@ -328,7 +381,7 @@ describe('Article editor page', () => {
   it('keeps the image preview while revealing its source on click', async () => {
     renderEditor({
       value:
-        '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style* and @alice\n\nplain',
+        '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style*, ~~old~~ and @alice\n\nplain',
       onChange: vi.fn(),
     });
 
@@ -344,9 +397,10 @@ describe('Article editor page', () => {
     expect(image).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(image).toHaveStyle({ margin: '0 auto', maxHeight: '400px', maxWidth: '100%' });
     expect(figure).toContainElement(image);
-    expect(caption).toHaveTextContent('Image caption with style and @alice');
+    expect(caption).toHaveTextContent('Image caption with style, old and @alice');
     expect(figure.querySelector('strong')).toHaveTextContent('caption');
     expect(figure.querySelector('em')).toHaveTextContent('style');
+    expect(figure.querySelector('s')).toHaveTextContent('old');
     expect(figure.querySelector('.cm-caption-mention')).toHaveTextContent('@alice');
     expect(body.querySelector('.cm-image-caption-source')).toHaveStyle({ display: 'none' });
 
@@ -355,7 +409,7 @@ describe('Article editor page', () => {
     expect(body.querySelector('.cm-markdown-image')).toBeInTheDocument();
     expect(body.querySelector('figcaption')).not.toBeInTheDocument();
     expect(body.querySelector('.cm-image-caption-source')).not.toBeInTheDocument();
-    expect(body.textContent.match(/Image caption with style and @alice/g)).toHaveLength(1);
+    expect(body.textContent.match(/Image caption with style, old and @alice/g)).toHaveLength(1);
   });
 
   it('does not use text after a blank line as an image caption', () => {

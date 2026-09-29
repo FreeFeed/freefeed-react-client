@@ -60,6 +60,11 @@ export const editorTheme = EditorView.theme({
   '.cm-bare-link': {
     textDecoration: 'underline',
   },
+  '.cm-horizontal-rule': {
+    border: '0',
+    borderTop: '1px solid #ccc',
+    margin: '0.75em 0',
+  },
   '.cm-markdown-image': {
     display: 'block',
     height: 'auto',
@@ -107,6 +112,10 @@ export const markdownHighlightStyle = HighlightStyle.define([
   {
     tag: highlightTags.link,
     textDecoration: 'underline',
+  },
+  {
+    tag: highlightTags.strikethrough,
+    textDecoration: 'line-through',
   },
   {
     tag: highlightTags.heading1,
