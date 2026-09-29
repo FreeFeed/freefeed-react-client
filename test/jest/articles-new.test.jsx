@@ -425,6 +425,62 @@ describe('Article editor page', () => {
     expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
   });
 
+  it.each(['::: embed', ':::embed'])(
+    'renders a YouTube embed block starting with %s as a static preview',
+    (opening) => {
+      const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=123';
+      renderEditor({ value: `${opening}\n${url}\n:::`, onChange: vi.fn() });
+
+      const body = screen.getByRole('textbox', { name: 'Body' });
+      const preview = body.querySelector('.cm-youtube-preview');
+      expect(preview).toHaveAttribute('aria-label', 'YouTube video preview');
+      expect(preview).toHaveStyle({ aspectRatio: 'var(--cm-youtube-aspect-ratio)' });
+      expect(preview.querySelector('img')).toHaveAttribute(
+        'src',
+        'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+      );
+      expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(2);
+      expect(body.querySelector('.cm-embed-hidden-line')).not.toBeVisible();
+
+      preview.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
+      expect(body).toHaveTextContent(opening);
+      expect(body).toHaveTextContent(url);
+      expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
+    },
+  );
+
+  it('does not preview an ordinary YouTube URL', () => {
+    renderEditor({ value: 'https://youtu.be/dQw4w9WgXcQ', onChange: vi.fn() });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    expect(body.querySelector('.cm-youtube-preview')).not.toBeInTheDocument();
+    expect(body.querySelector('.cm-bare-link')).toHaveTextContent('https://youtu.be/dQw4w9WgXcQ');
+  });
+
+  it('renders inline formatting in a YouTube embed caption without duplicating it', () => {
+    const caption = 'Video **caption** with *style* and @alice';
+    renderEditor({
+      value: `::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n${caption}\n:::`,
+      onChange: vi.fn(),
+    });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const figure = body.querySelector('.cm-youtube-figure');
+    const captionElement = figure.querySelector('figcaption');
+    expect(captionElement).toHaveTextContent('Video caption with style and @alice');
+    expect(captionElement.querySelector('strong')).toHaveTextContent('caption');
+    expect(captionElement.querySelector('em')).toHaveTextContent('style');
+    expect(captionElement.querySelector('.cm-caption-mention')).toHaveTextContent('@alice');
+    expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(3);
+
+    captionElement.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
+    expect(body.querySelector('figcaption')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent('Video caption with style and @alice');
+    expect(body.textContent.match(/Video caption with style and @alice/g)).toHaveLength(1);
+  });
+
   it('keeps the image preview while revealing its source on click', async () => {
     renderEditor({
       value:

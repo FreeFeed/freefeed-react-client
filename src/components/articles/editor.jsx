@@ -7,6 +7,12 @@ import { useCallback, useEffect, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
 
 import { attachmentPreviewUrl } from '../../services/api';
+import {
+  getDefaultAspectRatio,
+  getVideoId,
+  getVideoType,
+  T_YOUTUBE_VIDEO,
+} from '../link-preview/video';
 import { useFile } from '../smart-textarea';
 import { UploadProgress } from '../uploader/progress';
 import { useUploader } from '../uploader/uploader';
@@ -135,6 +141,7 @@ const listBullet = Decoration.replace({ widget: new BulletListMarker() });
 const bareLink = Decoration.mark({ class: 'cm-bare-link' });
 const hiddenCaptionLine = Decoration.line({ class: 'cm-image-caption-source' });
 const hiddenTableLine = Decoration.line({ class: 'cm-table-hidden-line' });
+const hiddenEmbedLine = Decoration.line({ class: 'cm-embed-hidden-line' });
 const tokenizeMentions = mentions();
 
 function wrapSelection(view, before, after, placeholder) {
@@ -426,6 +433,120 @@ class ImageWidget extends WidgetType {
   }
 }
 
+class YouTubeWidget extends WidgetType {
+  constructor(url, videoId, caption, showCaption, from) {
+    super();
+    this.url = url;
+    this.videoId = videoId;
+    this.caption = caption;
+    this.showCaption = showCaption;
+    this.from = from;
+  }
+
+  eq(other) {
+    return (
+      other.url === this.url &&
+      other.caption?.text === this.caption?.text &&
+      other.showCaption === this.showCaption &&
+      other.from === this.from
+    );
+  }
+
+  toDOM(view) {
+    const preview = document.createElement('div');
+    const image = document.createElement('img');
+    const play = document.createElement('span');
+    const aspectRatio = 1 / getDefaultAspectRatio(this.url);
+    preview.className = 'cm-youtube-preview';
+    preview.style.setProperty('--cm-youtube-aspect-ratio', aspectRatio);
+    preview.setAttribute('role', 'img');
+    preview.setAttribute('aria-label', 'YouTube video preview');
+    image.src = `https://i.ytimg.com/vi/${encodeURIComponent(this.videoId)}/hqdefault.jpg`;
+    image.alt = '';
+    image.loading = 'lazy';
+    play.className = 'cm-youtube-play';
+    play.setAttribute('aria-hidden', 'true');
+    play.textContent = '\u25B6';
+    preview.append(image, play);
+
+    let widget = preview;
+
+    if (this.caption) {
+      widget = document.createElement('figure');
+      widget.className = 'cm-youtube-figure';
+      widget.append(preview);
+
+      if (this.showCaption) {
+        const caption = document.createElement('figcaption');
+        appendInlineRange(
+          caption,
+          view.state.doc,
+          this.caption.paragraph,
+          this.caption.from,
+          this.caption.to,
+        );
+        widget.append(caption);
+      }
+    }
+
+    widget.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      view.focus();
+      const anchor =
+        this.caption && event.target.closest('figcaption') ? this.caption.from : this.from + 1;
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    });
+    return widget;
+  }
+}
+
+function getYouTubeEmbed(view, node) {
+  const { doc } = view.state;
+  const line = doc.lineAt(node.from);
+
+  if (
+    line.number === 1 ||
+    line.number === doc.lines ||
+    doc.sliceString(line.from, node.from).trim() ||
+    doc.sliceString(node.to, line.to).trim()
+  ) {
+    return null;
+  }
+
+  const opening = doc.line(line.number - 1);
+  const nextLine = doc.line(line.number + 1);
+
+  if (!/^:::\s*embed$/.test(opening.text.trim())) {
+    return null;
+  }
+
+  let caption = null;
+  let closing = nextLine;
+
+  if (nextLine.text.trim() !== ':::') {
+    if (!nextLine.text.trim() || nextLine.number === doc.lines) {
+      return null;
+    }
+
+    closing = doc.line(nextLine.number + 1);
+    if (closing.text.trim() !== ':::') {
+      return null;
+    }
+    caption = {
+      from: nextLine.from,
+      to: nextLine.to,
+      text: nextLine.text,
+      paragraph: node.node.parent,
+    };
+  }
+
+  const url = doc.sliceString(node.from, node.to);
+  const videoId = getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url);
+  return videoId
+    ? { url, videoId, caption, from: opening.from, to: closing.to, opening, closing }
+    : null;
+}
+
 function tableRows(node) {
   const rows = [];
 
@@ -666,6 +787,33 @@ function addTablePreviewDecoration(view, node, decorations) {
   }
 }
 
+function addYouTubeEmbedDecoration(view, node, decorations) {
+  const video = getYouTubeEmbed(view, node);
+
+  if (!video) {
+    return false;
+  }
+
+  const isActive = selectionTouches(view, video.from, video.to);
+  const widget = new YouTubeWidget(video.url, video.videoId, video.caption, !isActive, node.from);
+
+  if (isActive) {
+    decorations.push(Decoration.widget({ widget, side: -1 }).range(video.from));
+    decorations.push(visibleMarkup.range(video.opening.from, video.opening.to));
+    decorations.push(bareLink.range(node.from, node.to));
+    decorations.push(visibleMarkup.range(video.closing.from, video.closing.to));
+  } else {
+    decorations.push(Decoration.replace({ widget }).range(video.opening.from, video.opening.to));
+    decorations.push(hiddenEmbedLine.range(node.from));
+    if (video.caption) {
+      decorations.push(hiddenEmbedLine.range(video.caption.from));
+    }
+    decorations.push(hiddenEmbedLine.range(video.closing.from));
+  }
+
+  return true;
+}
+
 function addPreviewDecoration(view, node, decorations) {
   if (node.name === 'HorizontalRule') {
     if (selectionTouches(view, node.from, node.to)) {
@@ -682,6 +830,10 @@ function addPreviewDecoration(view, node, decorations) {
   }
 
   if (node.name === 'URL' && node.node.parent?.name === 'Paragraph') {
+    if (addYouTubeEmbedDecoration(view, node, decorations)) {
+      return true;
+    }
+
     decorations.push(bareLink.range(node.from, node.to));
     return true;
   }

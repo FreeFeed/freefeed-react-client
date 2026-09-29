@@ -83,6 +83,44 @@ export const editorTheme = EditorView.theme({
   '.cm-table-hidden-line': {
     display: 'none',
   },
+  '.cm-embed-hidden-line': {
+    display: 'none',
+  },
+  '.cm-youtube-preview': {
+    aspectRatio: 'var(--cm-youtube-aspect-ratio)',
+    backgroundColor: '#000',
+    display: 'block',
+    margin: '0.5em auto',
+    maxHeight: '400px',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  '.cm-youtube-preview img': {
+    height: '100%',
+    objectFit: 'cover',
+    width: '100%',
+  },
+  '.cm-youtube-play': {
+    color: '#fff',
+    filter: 'drop-shadow(0 0 10px rgb(0 0 0 / 50%))',
+    fontSize: '3em',
+    left: '50%',
+    opacity: '0.8',
+    position: 'absolute',
+    top: '50%',
+    transform: 'translate(-50%, -50%)',
+  },
+  '.cm-youtube-figure': {
+    margin: '0',
+    textAlign: 'center',
+  },
+  '.cm-youtube-figure figcaption': {
+    marginTop: '4px',
+  },
+  '.cm-youtube-figure code': {
+    fontFamily: 'monospace',
+  },
   '.cm-markdown-image': {
     display: 'block',
     height: 'auto',
