@@ -109,6 +109,38 @@
   margin: 1.5em 0;
 }
 
+.galleryImages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gallery-gap);
+  text-align: left;
+
+  > figure {
+    flex: none;
+    margin: 0;
+    max-width: 100%;
+  }
+
+  figcaption {
+    display: none;
+  }
+}
+
+.gallery {
+  margin: 1.5em 0;
+  text-align: center;
+
+  img {
+    display: block;
+    height: auto;
+    max-width: 100%;
+  }
+
+  > figcaption {
+    margin-top: 4px;
+  }
+}
+
 .video {
   aspect-ratio: var(--article-video-aspect-ratio);
   background: #000;

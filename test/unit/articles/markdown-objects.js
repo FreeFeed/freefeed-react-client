@@ -51,4 +51,23 @@ describe('Gallery tag ranges', () => {
       galleries.map(({ contentFrom, contentTo }) => source.slice(contentFrom, contentTo)),
     ).toEqual(['First\n', 'Second\n']);
   });
+
+  it.each([
+    ['Caption\nsecond line\n\nAfter', 'Caption\nsecond line'],
+    ['\nNot a caption', null],
+    ['Caption\n## Heading', 'Caption'],
+    ['Caption\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>', 'Caption'],
+    ['<Gallery>\n</Gallery>', null],
+  ])(
+    'bounds the common caption without treating closing tags as image captions: %s',
+    (after, caption) => {
+      const source = `<Gallery>\n![Image](https://example.com/image.jpg)\n</Gallery>\n${after}`;
+      const [gallery, image] = parseArticleObjects(source);
+      expect(gallery.caption?.text ?? null).toBe(caption);
+      expect(image.caption).toBeNull();
+      if (gallery.caption) {
+        expect(source.slice(gallery.caption.from, gallery.caption.to)).toBe(caption);
+      }
+    },
+  );
 });

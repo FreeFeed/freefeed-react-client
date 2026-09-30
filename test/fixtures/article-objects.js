@@ -4,11 +4,11 @@ const embed = '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>';
 
 export const articleObjectCases = [
   {
-    name: 'gallery tags keep their current presentation',
+    name: 'gallery with individual and common captions',
     source: `<Gallery>\n${image}\nImage caption\n\n${image}\nSecond caption\n</Gallery>\nGallery caption`,
     types: ['gallery', 'image', 'image'],
-    captions: [null, 'Image caption', 'Second caption'],
-    captionText: ['Image caption', 'Second caption'],
+    captions: ['Gallery caption', 'Image caption', 'Second caption'],
+    captionText: ['Image caption', 'Second caption', 'Gallery caption'],
   },
   {
     name: 'indented embed and formatted caption',

@@ -12,6 +12,7 @@ import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
 import { parseArticleObjects } from './markdown-objects';
+import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
@@ -24,10 +25,20 @@ markdown.renderer.rules.image = (...args) => {
     return utils.escapeHtml(tokens[index].alt || '');
   }
   const attachmentId = preview.attachment.id;
+  const size = env.gallerySizes?.[env.galleryImageIndex++];
+  const dimensions = size ?? preview;
+  const src = size
+    ? attachmentPreviewUrl(
+        attachmentId,
+        'image',
+        Math.max(1, Math.round(size.width * (preview.pixelRatio ?? 1))),
+        Math.max(1, Math.round(size.height * (preview.pixelRatio ?? 1))),
+      )
+    : preview.src;
   const id = utils.escapeHtml(`${env.imageIdPrefix}-${env.imageIndex++}`);
-  const image = renderImage([{ ...tokens[index], src: preview.src }], 0, options, env).replace(
+  const image = renderImage([{ ...tokens[index], src }], 0, options, env).replace(
     '<img',
-    `<img id="${id}" data-attachment-id="${attachmentId}" width="${preview.width}" height="${preview.height}" loading="lazy" referrerpolicy="no-referrer"`,
+    `<img id="${id}" data-attachment-id="${attachmentId}"${tokens[index].articleFrom !== undefined ? ` data-source-from="${tokens[index].articleFrom}"` : ''} width="${dimensions.width}" height="${dimensions.height}" loading="lazy" referrerpolicy="no-referrer"`,
   );
   for (let previous = index - 1; previous >= 0; previous--) {
     if (tokens[previous].type === 'link_close') {
@@ -39,10 +50,55 @@ markdown.renderer.rules.image = (...args) => {
   }
   return `<a href="${utils.escapeHtml(attachmentPreviewUrl(attachmentId, 'original'))}" target="_blank" rel="noreferrer">${image}</a>`;
 };
-markdown.renderer.rules.figure_open = () => '<figure>';
+markdown.renderer.rules.figure_open = (tokens, index, options, env) => {
+  const size = env.gallerySizes?.[env.galleryImageIndex];
+  return size ? `<figure style="width:${size.width}px">` : '<figure>';
+};
 markdown.renderer.rules.figure_close = () => '</figure>';
 markdown.renderer.rules.figcaption_open = () => '<figcaption>';
 markdown.renderer.rules.figcaption_close = () => '</figcaption>';
+markdown.renderer.rules.article_gallery = (tokens, index, options, env) =>
+  renderGallery(env.source, tokens[index].gallery, env);
+
+function renderGallery(source, gallery, env) {
+  const body = source.slice(gallery.contentFrom, gallery.contentTo);
+  const galleryEnv = {
+    ...env,
+    source: body,
+    galleryImageIndex: 0,
+    contentFrom: gallery.contentFrom,
+  };
+  const tokens = markdown.parse(body, galleryEnv);
+  const sizes = tokens
+    .flatMap((token) => token.children ?? [])
+    .filter((token) => token.type === 'image')
+    .map((token) => env.imagePreviews?.get(freefeedAttachmentId(token.src)))
+    .filter(Boolean)
+    .map(({ attachment }) => attachment);
+  galleryEnv.gallerySizes = getGallerySizes(sizes, Math.max(1, Math.floor(env.width))).flatMap(
+    ({ items }) => items,
+  );
+  decorateTokens(tokens, body, parseArticleObjects(body), galleryEnv);
+  const content = markdown.renderer.render(tokens, markdown.options, galleryEnv);
+  env.imageIndex = galleryEnv.imageIndex;
+  const caption =
+    gallery.caption && env.showGalleryCaption !== false
+      ? `<figcaption>${renderInline(gallery.caption.text, env)}</figcaption>`
+      : '';
+  return `<figure class="${styles.gallery}" data-gallery-from="${gallery.from}"><div class="${styles.galleryImages}" style="--gallery-gap:${gap}px">${content}</div>${caption}</figure>`;
+}
+
+export function renderArticleGallery(source, gallery, imagePreviews, width, showGalleryCaption) {
+  const env = {
+    imagePreviews,
+    width,
+    showGalleryCaption,
+    imageIndex: 0,
+    imageIdPrefix: `gallery-${gallery.from}`,
+  };
+  markdown.parse(source, env);
+  return renderGallery(source, gallery, env);
+}
 markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
   const { caption, url, videoId } = tokens[index];
   const aspectRatio = 1 / getDefaultAspectRatio(url);
@@ -109,7 +165,8 @@ function mediaBlocks(open, inline, close, objects, source, from, to, env) {
       object.type === 'image' && parseInline(source.slice(object.from, object.to), env)[0];
     if (
       object.type === 'image' &&
-      (!object.caption || !env.imagePreviews?.has(freefeedAttachmentId(image?.src)))
+      ((!object.caption && !env.gallerySizes) ||
+        !env.imagePreviews?.has(freefeedAttachmentId(image?.src)))
     ) {
       continue;
     }
@@ -117,18 +174,25 @@ function mediaBlocks(open, inline, close, objects, source, from, to, env) {
     if (before) {
       appendBlock('paragraph', before);
     }
-    if (object.type === 'embed') {
+    if (object.type === 'gallery_open' || object.type === 'gallery_close') {
+      blocks.push(object);
+    } else if (object.type === 'embed') {
       blocks.push({ ...object, type: 'youtube_embed' });
     } else {
+      image.articleFrom = object.from + (env.contentFrom ?? 0);
       blocks.push(
         { ...open, type: 'figure_open' },
         {
           ...inline,
           children: [
             image,
-            { type: 'figcaption_open' },
-            ...parseInline(object.caption.text, env),
-            { type: 'figcaption_close' },
+            ...(object.caption
+              ? [
+                  { type: 'figcaption_open' },
+                  ...parseInline(object.caption.text, env),
+                  { type: 'figcaption_close' },
+                ]
+              : []),
           ],
         },
         { ...close, type: 'figure_close' },
@@ -144,6 +208,16 @@ function mediaBlocks(open, inline, close, objects, source, from, to, env) {
 }
 
 function decorateTokens(tokens, source, objects, env) {
+  objects = objects
+    .flatMap((object) =>
+      object.type === 'gallery'
+        ? [
+            { ...object.opening, type: 'gallery_open', gallery: object, caption: null },
+            { ...object.closing, type: 'gallery_close', gallery: object, caption: object.caption },
+          ]
+        : [object],
+    )
+    .sort((a, b) => a.from - b.from);
   const lineOffsets = [0];
   let offset = 0;
   for (const line of source.split('\n')) {
@@ -190,6 +264,18 @@ function decorateTokens(tokens, source, objects, env) {
       index += blocks.length - 1;
     }
   }
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index].type !== 'gallery_open') {
+      continue;
+    }
+    const closing = tokens.findIndex(
+      (token, position) => position > index && token.type === 'gallery_close',
+    );
+    tokens.splice(index, closing - index + 1, {
+      type: 'article_gallery',
+      gallery: tokens[index].gallery,
+    });
+  }
 }
 
 function parseInline(source, env) {
@@ -202,10 +288,10 @@ function renderInline(source, env) {
   return markdown.renderer.renderInline(parseInline(source, env), markdown.options, env);
 }
 
-export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
+export function renderArticleBody(source, imagePreviews, imageIdPrefix = '', width = 600) {
   source = source.replace(/\r\n?/g, '\n');
-  const env = { imagePreviews, imageIdPrefix, imageIndex: 0 };
-  const objects = parseArticleObjects(source).filter(({ type }) => type !== 'gallery');
+  const env = { source, width, imagePreviews, imageIdPrefix, imageIndex: 0 };
+  const objects = parseArticleObjects(source);
   const tokens = markdown.parse(source, env);
   const titleIndex = tokens.findIndex(
     (token) => token.type === 'heading_open' && token.hLevel === 1,
@@ -222,7 +308,7 @@ export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
 export default function ArticleBody({ source }) {
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
-  const previews = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
+  const { previews, width } = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
   const attachments = useMemo(
     () => [...previews.values()].map(({ attachment }) => attachment),
     [previews],
@@ -233,8 +319,8 @@ export default function ArticleBody({ source }) {
     [attachments, lightboxItems],
   );
   const html = useMemo(
-    () => renderArticleBody(source, previews, imageIdPrefix),
-    [source, previews, imageIdPrefix],
+    () => renderArticleBody(source, previews, imageIdPrefix, width),
+    [source, previews, imageIdPrefix, width],
   );
   const onClick = (event) => {
     if (!isLeftClick(event)) {

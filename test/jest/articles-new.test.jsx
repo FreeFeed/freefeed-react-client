@@ -1,8 +1,9 @@
 /* global vi, beforeAll, afterAll, beforeEach, describe, expect, it */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
+import { EditorView } from 'codemirror';
 
 import ArticleEditor from '../../src/components/articles/editor';
 import ArticleEditorPage from '../../src/components/articles/new';
@@ -116,7 +117,7 @@ describe('Article editor page', () => {
       renderEditor({ value: source, onChange: vi.fn() });
       const body = screen.getByRole('textbox', { name: 'Body' });
       await waitFor(() => {
-        expect(body.querySelectorAll('.cm-markdown-image')).toHaveLength(
+        expect(body.querySelectorAll('.cm-markdown-image, .cm-gallery-preview img')).toHaveLength(
           types.filter((type) => type === 'image').length,
         );
         expect(body.querySelectorAll('.cm-youtube-preview')).toHaveLength(
@@ -129,11 +130,50 @@ describe('Article editor page', () => {
         ),
       ).toEqual(captionText);
       if (types.includes('gallery')) {
-        expect(body).toHaveTextContent('<Gallery>');
-        expect(body).toHaveTextContent('</Gallery>');
+        expect(body.querySelector('.cm-gallery-preview')).not.toBeNull();
+        expect(
+          [...body.querySelectorAll('.cm-line')]
+            .filter(
+              (line) =>
+                line.style.display !== 'none' && !line.classList.contains('cm-embed-hidden-line'),
+            )
+            .map((line) => line.textContent)
+            .join('\n'),
+        ).not.toContain('<Gallery>');
       }
     },
   );
+
+  it('keeps the gallery preview while editing, without duplicate images or common captions', async () => {
+    const onChange = vi.fn();
+    const source = `<Gallery>\n![First](${imageUrl})\n**First caption**\n\n![Second](${imageUrl})\n</Gallery>\nCommon **caption** with @alice\n\nAfter`;
+    renderEditor({ value: source, onChange });
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const image = await screen.findByRole('img', { name: 'Second' });
+    expect(body.querySelectorAll('.cm-markdown-image')).toHaveLength(0);
+    expect(body.querySelectorAll('.cm-gallery-preview img')).toHaveLength(2);
+    const gallery = body.querySelector('.cm-gallery-preview');
+    expect(gallery.querySelector(':scope > figure > figcaption strong')).toHaveTextContent(
+      'caption',
+    );
+    expect(gallery.querySelector(':scope > figure > figcaption a')).toHaveAttribute(
+      'href',
+      '/alice',
+    );
+    fireEvent.mouseDown(image);
+    await waitFor(() => expect(body).toHaveTextContent('![Second]'));
+    expect(body.querySelectorAll('.cm-gallery-preview img')).toHaveLength(2);
+    expect(body.querySelector('.cm-gallery-preview > figure > figcaption')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Source' }));
+    expect(body.querySelector('.cm-gallery-preview')).toBeNull();
+    expect(body).toHaveTextContent('<Gallery>');
+    expect(body).toHaveTextContent('</Gallery>');
+    fireEvent.click(screen.getByRole('button', { name: 'WYSIWYN' }));
+    await waitFor(() => expect(body.querySelectorAll('.cm-gallery-preview img')).toHaveLength(2));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 
   it('renders fields and accepts Markdown in the Body textbox', async () => {
     const user = userEvent.setup();
@@ -755,6 +795,114 @@ describe('Article editor page', () => {
       expect(body.querySelector('.cm-markdown-image')).toHaveAttribute('src', previewUrl),
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('wraps dropped images in a gallery in file order at the mapped drop position', async () => {
+    const uploads = new Map();
+    createAttachmentRequest.mockImplementation(
+      ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
+    );
+    const files = ['first.png', 'second.png'].map(
+      (name) => new File(['image'], name, { type: 'image/png' }),
+    );
+    const onChange = vi.fn();
+    renderEditor({ value: 'Before after', onChange });
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const position = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue(7);
+    fireEvent.drop(body, {
+      dataTransfer: {
+        types: ['Files'],
+        files: [files[0], new File(['text'], 'text.txt', { type: 'text/plain' }), files[1]],
+      },
+    });
+    position.mockRestore();
+    await waitFor(() => expect(uploads.size).toBe(2));
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => EditorView.findFromDOM(body).dispatch({ changes: { from: 0, insert: 'Edited ' } }));
+    const secondId = '77777777-7777-4777-8777-777777777777';
+    uploads.get('second.png')({
+      attachments: { id: secondId, fileName: 'second.png', mediaType: 'image' },
+    });
+    await waitFor(() => expect(screen.queryByText('second.png')).not.toBeInTheDocument());
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith('Edited Before after');
+    uploads.get('first.png')({
+      attachments: { id: imageId, fileName: 'first.png', mediaType: 'image' },
+    });
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        `Edited Before \n<Gallery>\n![first.png](${imageUrl})\n\n![second.png](${attachmentPreviewUrl(secondId, 'image')})\n</Gallery>\n\nafter`,
+      ),
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await waitFor(() => expect(body.querySelectorAll('.cm-gallery-preview img')).toHaveLength(2));
+  });
+
+  it.each([false, true])(
+    'finishes a gallery when some or all uploads fail (all failed: %s)',
+    async (allFailed) => {
+      const uploads = new Map();
+      createAttachmentRequest.mockImplementation(
+        ({ file }) => new Promise((resolve, reject) => uploads.set(file.name, { resolve, reject })),
+      );
+      const onChange = vi.fn();
+      renderEditor({ value: '', onChange });
+      const body = screen.getByRole('textbox', { name: 'Body' });
+      fireEvent.drop(body, {
+        dataTransfer: {
+          types: ['Files'],
+          files: ['first.png', 'second.png'].map(
+            (name) => new File(['image'], name, { type: 'image/png' }),
+          ),
+        },
+      });
+      await waitFor(() => expect(uploads.size).toBe(2));
+      uploads.get('second.png').reject(new Error('Upload failed'));
+      await waitFor(() => expect(screen.getByText('Upload failed')).toBeInTheDocument());
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      if (allFailed) {
+        uploads.get('first.png').reject(new Error('First upload failed'));
+      } else {
+        uploads
+          .get('first.png')
+          .resolve({ attachments: { id: imageId, fileName: 'first.png', mediaType: 'image' } });
+        await waitFor(() =>
+          expect(onChange).toHaveBeenLastCalledWith(
+            `<Gallery>\n![first.png](${imageUrl})\n</Gallery>\n`,
+          ),
+        );
+      }
+      await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+      if (allFailed) {
+        expect(onChange).not.toHaveBeenCalled();
+        expect(body).not.toHaveTextContent('<Gallery>');
+      }
+    },
+  );
+
+  it('adds multiple dropped images to an existing gallery without nesting tags', async () => {
+    createAttachmentRequest.mockImplementation(async ({ file }) => ({
+      attachments: { id: imageId, fileName: file.name, mediaType: 'image' },
+    }));
+    const onChange = vi.fn();
+    renderEditor({ value: '<Gallery>\n\n</Gallery>', onChange });
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    const position = vi.spyOn(EditorView.prototype, 'posAtCoords').mockReturnValue(10);
+    fireEvent.drop(body, {
+      dataTransfer: {
+        types: ['Files'],
+        files: ['first.png', 'second.png'].map(
+          (name) => new File(['image'], name, { type: 'image/png' }),
+        ),
+      },
+    });
+    position.mockRestore();
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        `<Gallery>\n![first.png](${imageUrl})\n\n![second.png](${imageUrl})\n\n</Gallery>`,
+      ),
+    );
   });
 
   it('creates a draft through Redux and returns to the article list', async () => {

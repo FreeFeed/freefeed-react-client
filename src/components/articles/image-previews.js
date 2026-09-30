@@ -55,7 +55,7 @@ export function useArticleImagePreviews(source, elementRef, maxHeight, horizonta
     };
   }, [idsKey]);
 
-  return useMemo(() => {
+  const previews = useMemo(() => {
     const previews = new Map();
     if (width <= 0) {
       return previews;
@@ -70,6 +70,7 @@ export function useArticleImagePreviews(source, elementRef, maxHeight, horizonta
       const size = fitIntoBox(visualAttachment, Math.floor(width), Math.floor(maxHeight));
       previews.set(id, {
         attachment: visualAttachment,
+        pixelRatio,
         ...size,
         src: attachmentPreviewUrl(
           id,
@@ -81,4 +82,5 @@ export function useArticleImagePreviews(source, elementRef, maxHeight, horizonta
     }
     return previews;
   }, [attachments, width, maxHeight, pixelRatio]);
+  return { previews, width };
 }

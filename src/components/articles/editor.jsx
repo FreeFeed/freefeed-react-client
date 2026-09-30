@@ -17,6 +17,7 @@ import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
 import { useArticleImagePreviews } from './image-previews';
 import { articleMarkdownExtension, parseArticleObjects } from './markdown-objects';
+import { renderArticleGallery } from './body';
 
 const imagePreviews = Facet.define({ combine: (values) => values[0] });
 
@@ -96,6 +97,7 @@ class ImageUploadsPlugin {
       for (const [uploadId, range] of this.ranges) {
         const collapsed = range.from === range.to;
         this.ranges.set(uploadId, {
+          ...range,
           from: update.changes.mapPos(range.from, -1),
           to: update.changes.mapPos(range.to, collapsed ? -1 : 1),
         });
@@ -104,24 +106,30 @@ class ImageUploadsPlugin {
     }
   }
 
-  add(view, uploadId, range) {
-    this.ranges.set(uploadId, range);
+  add(view, uploadIds, range) {
+    this.ranges.set(uploadIds[0], {
+      ...range,
+      uploads: new Map(uploadIds.map((id) => [id, null])),
+    });
     this.refreshDecorations();
     view.dispatch({});
   }
 
-  take(uploadId) {
-    const range = this.ranges.get(uploadId);
-    this.ranges.delete(uploadId);
-    this.refreshDecorations();
-    return range;
-  }
-
-  remove(view, uploadId) {
-    if (this.ranges.delete(uploadId)) {
-      this.refreshDecorations();
-      view.dispatch({});
+  finish(view, uploadId, attachment = false) {
+    const entry = [...this.ranges].find(([, range]) => range.uploads.has(uploadId));
+    if (!entry) {
+      return;
     }
+    const [id, range] = entry;
+    range.uploads.set(uploadId, attachment);
+    const attachments = [...range.uploads.values()];
+    if (attachments.includes(null)) {
+      return;
+    }
+    this.ranges.delete(id);
+    this.refreshDecorations();
+    insertUploadedImages(view, attachments.filter(Boolean), range, range.uploads.size > 1);
+    view.dispatch({});
   }
 
   refreshDecorations() {
@@ -255,8 +263,8 @@ function toggleLinePrefix(view, pattern, prefix) {
   view.dispatch({ changes, scrollIntoView: true });
 }
 
-function insertUploadedImage(view, attachment, range) {
-  if (!view) {
+function insertUploadedImages(view, attachments, range, gallery) {
+  if (attachments.length === 0) {
     return;
   }
 
@@ -265,10 +273,20 @@ function insertUploadedImage(view, attachment, range) {
   const lastLine = view.state.doc.lineAt(to);
   const before = from === firstLine.from ? '' : '\n';
   const after = to === lastLine.to ? '\n' : '\n\n';
-  const alt = (attachment.fileName || 'image')
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/([\\[\]])/g, '\\$1');
-  const markdown = `![${alt}](${attachmentPreviewUrl(attachment.id, 'image')})`;
+  const images = attachments
+    .map((attachment) => {
+      const alt = (attachment.fileName || 'image')
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/([\\[\]])/g, '\\$1');
+      return `![${alt}](${attachmentPreviewUrl(attachment.id, 'image')})`;
+    })
+    .join('\n\n');
+  const insideGallery =
+    gallery &&
+    parseArticleObjects(view.state.doc.toString(), syntaxTree(view.state)).some(
+      (object) => object.type === 'gallery' && from >= object.contentFrom && to <= object.contentTo,
+    );
+  const markdown = gallery && !insideGallery ? `<Gallery>\n${images}\n</Gallery>` : images;
   const keepCursor =
     view.hasFocus && view.state.selection.main.from === from && view.state.selection.main.to === to;
 
@@ -503,6 +521,48 @@ class YouTubeWidget extends WidgetType {
       view.dispatch({ selection: { anchor }, scrollIntoView: true });
     });
     return widget;
+  }
+}
+
+class GalleryWidget extends WidgetType {
+  constructor(source, gallery, previews, width, showCaption) {
+    super();
+    Object.assign(this, { source, gallery, previews, width, showCaption });
+  }
+
+  eq(other) {
+    return (
+      other.source === this.source &&
+      other.gallery.from === this.gallery.from &&
+      other.previews === this.previews &&
+      other.width === this.width &&
+      other.showCaption === this.showCaption
+    );
+  }
+
+  toDOM(view) {
+    const preview = document.createElement('div');
+    preview.className = 'cm-gallery-preview';
+    preview.innerHTML = renderArticleGallery(
+      this.source,
+      this.gallery,
+      this.previews,
+      this.width,
+      this.showCaption,
+    );
+    preview.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      view.focus();
+      const image = event.target.closest('img[data-source-from]');
+      const anchor = image
+        ? Number(image.dataset.sourceFrom) + 2
+        : event.target.closest('figcaption') && this.gallery.caption
+          ? this.gallery.caption.from
+          : this.gallery.from + 1;
+      view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    });
+    preview.addEventListener('click', (event) => event.preventDefault());
+    return preview;
   }
 }
 
@@ -743,16 +803,37 @@ function addYouTubeEmbedDecorations(view, decorations, embeds) {
   }
 }
 
-function isEmbedContent(node, embeds) {
+function addGalleryDecorations(view, decorations, galleries) {
+  const { doc } = view.state;
+  const { previews, width } = view.state.facet(imagePreviews);
+  for (const gallery of galleries) {
+    const line = doc.lineAt(gallery.from);
+    const to = gallery.caption?.to ?? gallery.to;
+    const isActive = selectionTouches(view, gallery.from, to);
+    const widget = new GalleryWidget(doc.toString(), gallery, previews, width, !isActive);
+    if (isActive) {
+      decorations.push(Decoration.widget({ widget, side: -1 }).range(gallery.from));
+      decorations.push(visibleMarkup.range(gallery.opening.from, gallery.opening.to));
+      decorations.push(visibleMarkup.range(gallery.closing.from, gallery.closing.to));
+    } else {
+      decorations.push(Decoration.replace({ widget }).range(line.from, line.to));
+      for (let hidden = line.number + 1; hidden <= doc.lineAt(to).number; hidden++) {
+        decorations.push(hiddenEmbedLine.range(doc.line(hidden).from));
+      }
+    }
+  }
+}
+
+function isMediaContent(node, objects) {
   return (
     node.name !== 'Document' &&
     node.name !== 'Paragraph' &&
-    embeds.some(({ from, to }) => node.from >= from && node.to <= to)
+    objects.some(({ from, to }) => node.from >= from && node.to <= to)
   );
 }
 
-function addPreviewDecoration(view, node, decorations, objects, embeds) {
-  if (isEmbedContent(node, embeds)) {
+function addPreviewDecoration(view, node, decorations, objects, mediaObjects) {
+  if (isMediaContent(node, mediaObjects)) {
     return true;
   }
   if (node.name === 'HorizontalRule') {
@@ -787,7 +868,7 @@ function addPreviewDecoration(view, node, decorations, objects, embeds) {
 
   const rawSrc = view.state.doc.sliceString(urlNode.from, urlNode.to);
   const sourceSrc = rawSrc.startsWith('<') ? rawSrc.slice(1, -1) : rawSrc;
-  const preview = view.state.facet(imagePreviews)?.get(freefeedAttachmentId(sourceSrc));
+  const preview = view.state.facet(imagePreviews).previews.get(freefeedAttachmentId(sourceSrc));
   if (!preview) {
     return false;
   }
@@ -818,19 +899,26 @@ function addPreviewDecoration(view, node, decorations, objects, embeds) {
 
 function getMarkupDecorations(view, objects) {
   const decorations = [];
-  const embeds = objects.filter(({ type }) => type === 'embed');
+  const galleries = objects.filter(({ type }) => type === 'gallery');
+  const embeds = objects.filter(
+    ({ type, from, to }) =>
+      type === 'embed' &&
+      !galleries.some((gallery) => from >= gallery.contentFrom && to <= gallery.contentTo),
+  );
   addYouTubeEmbedDecorations(view, decorations, embeds);
+  addGalleryDecorations(view, decorations, galleries);
+  const mediaObjects = [...embeds, ...galleries];
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(view.state).iterate({
       from,
       to,
       enter(node) {
-        if (node.name === 'Table') {
-          addTablePreviewDecoration(view, node, decorations);
+        if (addPreviewDecoration(view, node, decorations, objects, mediaObjects)) {
           return false;
         }
-        if (addPreviewDecoration(view, node, decorations, objects, embeds)) {
+        if (node.name === 'Table') {
+          addTablePreviewDecoration(view, node, decorations);
           return false;
         }
 
@@ -940,17 +1028,23 @@ export default function ArticleEditor({ value, onChange }) {
   const editorViewRef = useRef(null);
   const modeCompartmentRef = useRef(new Compartment());
   const previewsCompartmentRef = useRef(new Compartment());
-  const previews = useArticleImagePreviews(source, editorRef, 400, 24);
+  const { previews, width } = useArticleImagePreviews(source, editorRef, 400, 26);
   const initialValue = useRef(value);
   const onUploadSuccess = useCallback((attachment, uploadId) => {
     const view = editorViewRef.current;
-    const range = view?.plugin(imageUploads)?.take(uploadId);
-    range && insertUploadedImage(editorViewRef.current, attachment, range);
+    view?.plugin(imageUploads)?.finish(view, uploadId, attachment);
   }, []);
   const { uploadFile, uploadProgressProps } = useUploader({ onSuccess: onUploadSuccess });
   const onFile = useCallback(
     (file, event) => {
       if (!file.type.startsWith('image/')) {
+        return;
+      }
+      const files =
+        event?.type === 'drop'
+          ? [...event.dataTransfer.files].filter((file) => file.type.startsWith('image/'))
+          : [file];
+      if (file !== files[0]) {
         return;
       }
 
@@ -965,8 +1059,8 @@ export default function ArticleEditor({ value, onChange }) {
         }
       }
 
-      const uploadId = uploadFile(file);
-      view.plugin(imageUploads)?.add(view, uploadId, { from, to });
+      const uploadIds = files.map(uploadFile);
+      view.plugin(imageUploads)?.add(view, uploadIds, { from, to });
     },
     [uploadFile],
   );
@@ -992,7 +1086,7 @@ export default function ArticleEditor({ value, onChange }) {
         keymap.of([{ key: 'Tab', run: moveTableCell(1), shift: moveTableCell(-1) }, indentWithTab]),
         markdown({ base: markdownLanguage, extensions: [articleMarkdownExtension] }),
         modeCompartmentRef.current.of(wysiwynMode),
-        previewsCompartmentRef.current.of(imagePreviews.of(new Map())),
+        previewsCompartmentRef.current.of(imagePreviews.of({ previews: new Map(), width: 0 })),
         imageUploads,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Body' }),
@@ -1017,9 +1111,9 @@ export default function ArticleEditor({ value, onChange }) {
 
   useEffect(() => {
     editorViewRef.current?.dispatch({
-      effects: previewsCompartmentRef.current.reconfigure(imagePreviews.of(previews)),
+      effects: previewsCompartmentRef.current.reconfigure(imagePreviews.of({ previews, width })),
     });
-  }, [previews, onChange]);
+  }, [previews, width, onChange]);
 
   useEffect(() => {
     const view = editorViewRef.current;
@@ -1027,8 +1121,8 @@ export default function ArticleEditor({ value, onChange }) {
 
     for (const uploadId of uploadProgressProps.uploadIds) {
       const status = uploadProgressProps.statuses[uploadId];
-      if (!status?.loading && !status?.success) {
-        plugin?.remove(view, uploadId);
+      if (status?.error || status?.initial) {
+        plugin?.finish(view, uploadId);
       }
     }
   }, [uploadProgressProps]);

@@ -138,15 +138,35 @@ One text paragraph immediately after the closing tag is the optional caption. It
 
 An ordinary YouTube URL outside this tag remains a link. Invalid, unclosed, or unsupported embed markup remains source text. Embed tags inside code are literal text. Arbitrary embed HTML is not allowed.
 
+### Galleries
+
+`<Gallery>` groups images into rows that preserve their aspect ratios:
+
+```markdown
+<Gallery>
+![First image](https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg)
+Individual caption with **formatting** and @username.
+
+![Second image](https://stable-media.freefeed.net/attachments/22222222-3333-4444-5555-666666666666.jpg)
+</Gallery>
+Common caption for the gallery,
+optionally spanning several source lines.
+```
+
+The opening and closing tags occupy separate lines. They are case-sensitive and have no attributes. Nested galleries are not supported. Tags in code, quotes, or lists remain literal text.
+
+Image captions follow the same rules as standalone images. They are hidden in the gallery and displayed in the lightbox. The common caption immediately after `</Gallery>` follows the paragraph and inline-formatting rules of embed captions. A blank line separates the gallery from an ordinary paragraph.
+
+The same attachment restrictions and size-specific previews apply as for standalone images. In WYSIWYN mode, selecting the gallery reveals its source beneath the preview. Source mode displays the original markup.
+
 ## Security and compatibility
 
 Raw HTML is stored but must not be interpreted as HTML by clients. It is displayed as text. Renderers must reject dangerous link schemes such as `javascript:`.
 
-`<Embed>` is a Markdown extension, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
+`<Embed>` and `<Gallery>` are Markdown extensions, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
 
 Unknown syntax remains in the stored source, but clients are not required to render it specially. The following extensions are not currently part of the dialect:
 
-- galleries;
 - Vimeo and other video providers;
 - arbitrary directives or embeds;
 - footnotes, task lists, and definition lists;

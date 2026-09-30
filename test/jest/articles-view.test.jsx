@@ -18,6 +18,7 @@ import { openLightbox } from '../../src/services/lightbox';
 import { StateProvider } from './state-provider';
 import { articleObjectCases } from '../fixtures/article-objects';
 import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
+import { getGallerySizes } from '../../src/components/post/attachments/visual/gallery';
 
 function ArticleBody({ showHDRImages = false, ...props }) {
   return (
@@ -105,12 +106,96 @@ describe('Article page', () => {
         ),
       ).toEqual(captionText);
       if (types.includes('gallery')) {
-        expect(document.body).toHaveTextContent('<Gallery>');
-        expect(document.body).toHaveTextContent('</Gallery>');
+        expect(document.querySelector('figure[data-gallery-from]')).not.toBeNull();
+        expect(document.body).not.toHaveTextContent('<Gallery>');
+        expect(document.body).not.toHaveTextContent('</Gallery>');
         expect(document.querySelector('gallery')).toBeNull();
       }
     },
   );
+
+  it('lays out a gallery using post geometry and opens individual captions in document order', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const id = '66666666-6666-4666-8666-666666666666';
+    const url = attachmentPreviewUrl(id, 'image');
+    const source = `![Before](${url})\n\n<Gallery>\n![First](${url})\n**Caption** with @alice\n\n![Second](${url})\n</Gallery>\nCommon _caption_\nsecond line\n\n![After](${url})`;
+    render(<ArticleBody source={source} />);
+    const first = await screen.findByRole('img', { name: 'First' });
+    const second = screen.getByRole('img', { name: 'Second' });
+    const gallery = first.closest('figure[data-gallery-from]');
+    expect(gallery.querySelector(':scope > figcaption')).toHaveTextContent(
+      'Common caption second line',
+    );
+    expect(gallery.querySelector(':scope > figcaption em')).toHaveTextContent('caption');
+    const sizes = getGallerySizes(
+      [
+        { width: 1600, height: 1200 },
+        { width: 1600, height: 1200 },
+      ],
+      600,
+    ).flatMap(({ items }) => items);
+    for (const [index, image] of [first, second].entries()) {
+      expect(image).toHaveAttribute('width', `${sizes[index].width}`);
+      expect(image).toHaveAttribute('height', `${sizes[index].height}`);
+      expect(image).toHaveAttribute(
+        'src',
+        attachmentPreviewUrl(
+          id,
+          'image',
+          Math.round(sizes[index].width * 2),
+          Math.round(sizes[index].height * 2),
+        ),
+      );
+      expect(image.closest('figure').style.width).toBe(`${sizes[index].width}px`);
+    }
+    expect(getAttachmentsInfo).toHaveBeenCalledTimes(1);
+    fireEvent.click(second);
+    const [index, items] = openLightbox.mock.calls[0];
+    expect(index).toBe(2);
+    expect(items).toHaveLength(4);
+    expect(new Set(items.map(({ pid }) => pid)).size).toBe(4);
+    expect(items[1].caption).toContain('<strong>Caption</strong>');
+    expect(items[1].caption).toContain('href="/alice"');
+    expect(items[2].caption).toBe('');
+  });
+
+  it('keeps reference images and safe fallback text inside galleries', async () => {
+    render(
+      <ArticleBody
+        source={`<Gallery>\n![Reference][photo]\n[Caption][link]\n\n![External](https://example.com/image.jpg)\n</Gallery>\n[Common][link]\n\n[photo]: ${imageUrl}\n[link]: https://example.com`}
+      />,
+    );
+    const image = await screen.findByRole('img', { name: 'Reference' });
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(screen.getByText('External')).toBeVisible();
+    const gallery = image.closest('figure[data-gallery-from]');
+    expect(gallery.querySelector(':scope > figcaption a')).toHaveAttribute(
+      'href',
+      'https://example.com',
+    );
+    fireEvent.click(image);
+    expect(openLightbox.mock.calls[0][1][0].caption).toContain('href="https://example.com"');
+  });
+
+  it.each([
+    '<Gallery>\n</Gallery>',
+    '<Gallery>\nFirst\n\nSecond\n</Gallery>\n\n<Gallery>\nThird\n</Gallery>\nCaption',
+    'Before\n<Gallery>\nText\n</Gallery>\nCaption\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption',
+  ])('renders gallery boundaries across paragraphs without leaking tags: %s', (source) => {
+    render(<ArticleBody source={source} />);
+    const objects = parseArticleObjects(source);
+    expect(document.querySelectorAll('figure[data-gallery-from]')).toHaveLength(
+      objects.filter(({ type }) => type === 'gallery').length,
+    );
+    expect(document.body).not.toHaveTextContent('<Gallery>');
+    expect(document.body).not.toHaveTextContent('</Gallery>');
+    for (const caption of objects
+      .filter(({ type }) => type === 'gallery')
+      .map(({ caption }) => caption?.text)
+      .filter(Boolean)) {
+      expect(screen.getByText(caption)).toBeVisible();
+    }
+  });
 
   it('batches unique visual attachment IDs and displays existing previews at the required resolution', async () => {
     vi.stubGlobal('devicePixelRatio', 2);

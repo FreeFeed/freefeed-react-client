@@ -89,6 +89,20 @@ export const editorTheme = EditorView.theme({
   '.cm-embed-hidden-line': {
     display: 'none',
   },
+  '.cm-gallery-preview': {
+    display: 'block',
+    margin: '0.5em 0',
+    maxWidth: '100%',
+  },
+  '.cm-gallery-preview > figure': {
+    margin: '0',
+  },
+  '.cm-gallery-preview img': {
+    maxHeight: '400px',
+  },
+  '.cm-gallery-preview code': {
+    fontFamily: 'monospace',
+  },
   '.cm-youtube-preview': {
     aspectRatio: 'var(--cm-youtube-aspect-ratio)',
     backgroundColor: '#000',

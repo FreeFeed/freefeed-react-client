@@ -53,6 +53,7 @@ function parseGalleries(source, tree, lineAt) {
         tags.push({
           from: tag.from,
           to: tag.to,
+          paragraph: { from: node.from, to: node.to },
           opening: source.slice(tag.from, tag.to) === '<Gallery>',
         });
       }
@@ -77,8 +78,8 @@ function parseGalleries(source, tree, lineAt) {
         type: 'gallery',
         from: lineAt(opening.from).from,
         to: lineAt(tag.to).to,
-        opening: { from: opening.from, to: opening.to },
-        closing: { from: tag.from, to: tag.to },
+        opening: { from: opening.from, to: opening.to, paragraph: opening.paragraph },
+        closing: { from: tag.from, to: tag.to, paragraph: tag.paragraph },
         contentFrom: lineAt(opening.to).to + 1,
         contentTo: lineAt(tag.from).from,
         caption: null,
@@ -87,6 +88,26 @@ function parseGalleries(source, tree, lineAt) {
     nested = false;
   }
   return galleries;
+}
+
+function getCaption(source, object, paragraphTo, lines, lineAt, objects, images) {
+  const line = lines[lineAt(object.to).number + 1];
+  if (!line || !line.text.trim() || line.to > paragraphTo) {
+    return null;
+  }
+  let to = object.type === 'image' ? line.to : paragraphTo;
+  const nextObject = objects.find((next) => next.from >= line.from);
+  if (nextObject) {
+    to = Math.min(to, source.lastIndexOf('\n', nextObject.from - 1));
+  }
+  if (
+    object.type === 'image' &&
+    images.some((image) => image.from >= line.from && image.from < to)
+  ) {
+    to = line.from;
+  }
+  const text = source.slice(line.from, to);
+  return text.trim() ? { from: line.from, to, text } : null;
 }
 
 export function parseArticleObjects(source, tree = articleParser.parse(source)) {
@@ -101,6 +122,7 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
   }
   const lineAt = (position) => linesByFrom.get(source.lastIndexOf('\n', position - 1) + 1);
   const galleries = parseGalleries(source, tree, lineAt);
+  const galleryTags = galleries.flatMap(({ opening, closing }) => [opening, closing]);
   const objects = [];
   tree.iterate({
     enter({ node }) {
@@ -133,30 +155,26 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
           paragraphObjects.push(embed);
         }
       }
+      const boundaries = [...paragraphObjects, ...galleryTags].sort((a, b) => a.from - b.from);
       for (const object of paragraphObjects) {
         object.paragraph = { from: node.from, to: node.to };
-        const line = lines[lineAt(object.to).number + 1];
-        if (!line || !line.text.trim() || line.to > node.to) {
-          objects.push({ ...object, caption: null });
-          continue;
-        }
-        let to = object.type === 'image' ? line.to : node.to;
-        const nextObject = paragraphObjects.find((next) => next.from >= line.from);
-        if (nextObject) {
-          to = Math.min(to, source.lastIndexOf('\n', nextObject.from - 1));
-        }
-        if (
-          object.type === 'image' &&
-          images.some((image) => image.from >= line.from && image.from < to)
-        ) {
-          to = line.from;
-        }
-        const text = source.slice(line.from, to);
-        const caption = text.trim() ? { from: line.from, to, text } : null;
+        const caption = getCaption(source, object, node.to, lines, lineAt, boundaries, images);
         objects.push({ ...object, caption });
       }
       return false;
     },
   });
+  const boundaries = [...objects, ...galleryTags].sort((a, b) => a.from - b.from);
+  for (const gallery of galleries) {
+    gallery.caption = getCaption(
+      source,
+      gallery.closing,
+      gallery.closing.paragraph.to,
+      lines,
+      lineAt,
+      boundaries,
+      [],
+    );
+  }
   return [...objects, ...galleries].sort((a, b) => a.from - b.from);
 }
