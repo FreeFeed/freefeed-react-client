@@ -116,32 +116,33 @@ This is not a caption.
 
 ### YouTube embeds
 
-A YouTube video is embedded only when its URL is placed in an explicit `embed` block:
+A YouTube video is embedded only when its URL is placed inside an explicit `<Embed>` tag:
 
 ```markdown
-::: embed
+<Embed>
 https://www.youtube.com/watch?v=dQw4w9WgXcQ
-Optional caption with **inline formatting** and @username.
-:::
+</Embed>
+Optional caption with **inline formatting**
+and @username, spanning several source lines.
 ```
 
-The compact opening form is equivalent:
+The single-line form is equivalent:
 
 ```markdown
-:::embed
-https://youtu.be/dQw4w9WgXcQ
-:::
+<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>
 ```
 
-The opening marker, URL, optional caption, and closing marker must each occupy one line, with no blank lines inside the block. The caption is limited to one line and follows the same inline rules as an image caption.
+The tag is case-sensitive, has no attributes, and contains only one URL. It occupies its own line or uses separate lines for the opening tag, URL, and closing tag, with no blank lines inside.
 
-An ordinary YouTube URL outside this block remains a link. Invalid or unsupported embed URLs remain source text. Arbitrary embed HTML is not allowed.
+One text paragraph immediately after the closing tag is the optional caption. It may span several source lines, supports inline Markdown and mentions, and ends at a blank line, another media object, or a new Markdown block such as a heading, list, quote, or code block. Ordinary line endings in the caption do not force visual line breaks. A blank line after the closing tag starts a normal paragraph instead.
+
+An ordinary YouTube URL outside this tag remains a link. Invalid, unclosed, or unsupported embed markup remains source text. Embed tags inside code are literal text. Arbitrary embed HTML is not allowed.
 
 ## Security and compatibility
 
 Raw HTML is stored but must not be interpreted as HTML by clients. It is displayed as text. Renderers must reject dangerous link schemes such as `javascript:`.
 
-The only active embedded content currently defined by this dialect is a client-generated YouTube iframe from a recognized `embed` block. User-provided iframe or script markup is never executed.
+`<Embed>` is a Markdown extension, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
 
 Unknown syntax remains in the stored source, but clients are not required to render it specially. The following extensions are not currently part of the dialect:
 

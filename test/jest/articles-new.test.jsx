@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 
 import ArticleEditor from '../../src/components/articles/editor';
 import ArticleEditorPage from '../../src/components/articles/new';
+import { articleObjectCases } from '../fixtures/article-objects';
 import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
@@ -109,6 +110,27 @@ describe('Article editor page', () => {
     }));
   });
 
+  it.each(articleObjectCases)(
+    'uses shared object boundaries: $name',
+    async ({ source, types, captionText }) => {
+      renderEditor({ value: source, onChange: vi.fn() });
+      const body = screen.getByRole('textbox', { name: 'Body' });
+      await waitFor(() => {
+        expect(body.querySelectorAll('.cm-markdown-image')).toHaveLength(
+          types.filter((type) => type === 'image').length,
+        );
+        expect(body.querySelectorAll('.cm-youtube-preview')).toHaveLength(
+          types.filter((type) => type === 'embed').length,
+        );
+      });
+      expect(
+        [...body.querySelectorAll('figcaption')].map((caption) =>
+          caption.textContent.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(captionText);
+    },
+  );
+
   it('renders fields and accepts Markdown in the Body textbox', async () => {
     const user = userEvent.setup();
     renderPage();
@@ -158,7 +180,7 @@ describe('Article editor page', () => {
   it('switches between WYSIWYN and source modes', async () => {
     const user = userEvent.setup();
     renderEditor({
-      value: '# Heading\n\n::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n:::',
+      value: '# Heading\n\n<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>',
       onChange: vi.fn(),
     });
 
@@ -178,7 +200,7 @@ describe('Article editor page', () => {
     expect(editor).toHaveStyle({ fontFamily: 'monospace' });
     expect(body.querySelector('.cm-youtube-preview')).not.toBeInTheDocument();
     expect(body).toHaveTextContent('# Heading');
-    expect(body).toHaveTextContent('::: embed');
+    expect(body).toHaveTextContent('<Embed>');
 
     await user.click(wysiwynButton);
 
@@ -469,11 +491,12 @@ describe('Article editor page', () => {
     expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
   });
 
-  it.each(['::: embed', ':::embed'])(
-    'renders a YouTube embed block starting with %s as a static preview',
-    (opening) => {
+  it.each([false, true])(
+    'renders a YouTube embed tag as a static preview (multiline: %s)',
+    (multiline) => {
       const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=123';
-      renderEditor({ value: `${opening}\n${url}\n:::`, onChange: vi.fn() });
+      const source = multiline ? `<Embed>\n${url}\n</Embed>` : `<Embed>${url}</Embed>`;
+      renderEditor({ value: source, onChange: vi.fn() });
 
       const body = screen.getByRole('textbox', { name: 'Body' });
       const preview = body.querySelector('.cm-youtube-preview');
@@ -483,12 +506,11 @@ describe('Article editor page', () => {
         'src',
         'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
       );
-      expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(2);
-      expect(body.querySelector('.cm-embed-hidden-line')).not.toBeVisible();
+      expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(multiline ? 2 : 0);
 
       preview.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
-      expect(body).toHaveTextContent(opening);
+      expect(body).toHaveTextContent('<Embed>');
       expect(body).toHaveTextContent(url);
       expect(body.querySelector('.cm-bare-link')).toHaveStyle({ textDecoration: 'underline' });
     },
@@ -503,9 +525,9 @@ describe('Article editor page', () => {
   });
 
   it('renders inline formatting in a YouTube embed caption without duplicating it', () => {
-    const caption = 'Video **caption** with *style* and @alice';
+    const caption = 'Video **caption**\nwith *style* and @alice';
     renderEditor({
-      value: `::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n${caption}\n:::`,
+      value: `<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>\n${caption}\n\nFollowing paragraph`,
       onChange: vi.fn(),
     });
 
@@ -516,13 +538,54 @@ describe('Article editor page', () => {
     expect(captionElement.querySelector('strong')).toHaveTextContent('caption');
     expect(captionElement.querySelector('em')).toHaveTextContent('style');
     expect(captionElement.querySelector('.cm-caption-mention')).toHaveTextContent('@alice');
-    expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(3);
+    expect(body.querySelectorAll('.cm-embed-hidden-line')).toHaveLength(4);
 
     captionElement.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     expect(body.querySelector('.cm-youtube-preview')).toBeInTheDocument();
     expect(body.querySelector('figcaption')).not.toBeInTheDocument();
-    expect(body).toHaveTextContent('Video caption with style and @alice');
-    expect(body.textContent.match(/Video caption with style and @alice/g)).toHaveLength(1);
+    expect(body).toHaveTextContent('Video caption');
+    expect(body).toHaveTextContent('with style and @alice');
+    expect(body.textContent.match(/Video/g)).toHaveLength(1);
+    expect(body).toHaveTextContent('Following paragraph');
+  });
+
+  it.each([
+    '<Embed>https://example.com/video</Embed>',
+    '<Embed>https://youtu.be/dQw4w9WgXcQ',
+    '<Embed src="https://youtu.be/dQw4w9WgXcQ" />',
+    '```\n<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>\n```',
+    '`<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>`',
+    '`Code\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\ncode`',
+    '## <Embed>https://youtu.be/dQw4w9WgXcQ</Embed>',
+    '::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n:::',
+  ])('does not preview unsupported or literal embed markup: %s', (value) => {
+    renderEditor({ value, onChange: vi.fn() });
+    expect(
+      screen.getByRole('textbox', { name: 'Body' }).querySelector('.cm-youtube-preview'),
+    ).toBeNull();
+  });
+
+  it('ends embed captions before code and does not preview tags inside that code', () => {
+    renderEditor({
+      value:
+        '<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>\nCaption\n```\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\n```',
+      onChange: vi.fn(),
+    });
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    expect(body.querySelectorAll('.cm-youtube-preview')).toHaveLength(1);
+    expect(body.querySelector('figcaption')).toHaveTextContent('Caption');
+    expect(body).toHaveTextContent('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>');
+  });
+
+  it('does not treat a neighboring embed as an image caption', async () => {
+    renderEditor({
+      value: `![Image](${imageUrl})\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>`,
+      onChange: vi.fn(),
+    });
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    await waitFor(() => expect(body.querySelector('.cm-markdown-image')).not.toBeNull());
+    expect(body.querySelector('figcaption')).toBeNull();
+    expect(body.querySelectorAll('.cm-youtube-preview')).toHaveLength(1);
   });
 
   it('batches image and video IDs and leaves missing and non-visual attachments editable', async () => {

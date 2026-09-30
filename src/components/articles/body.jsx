@@ -3,12 +3,7 @@ import { Remarkable, utils } from 'remarkable';
 import { linkify } from 'remarkable/linkify';
 import { mentions } from 'social-text-tokenizer';
 
-import {
-  getDefaultAspectRatio,
-  getVideoId,
-  getVideoType,
-  T_YOUTUBE_VIDEO,
-} from '../link-preview/video';
+import { getDefaultAspectRatio } from '../link-preview/video';
 import styles from './view.module.scss';
 import { freefeedAttachmentId } from '../media-links/helpers';
 import { useArticleImagePreviews } from './image-previews';
@@ -16,6 +11,7 @@ import { useLightboxItems } from '../post/attachments/visual/hooks';
 import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
+import { parseArticleObjects } from './markdown-objects';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
@@ -50,7 +46,7 @@ markdown.renderer.rules.figcaption_close = () => '</figcaption>';
 markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
   const { caption, url, videoId } = tokens[index];
   const aspectRatio = 1 / getDefaultAspectRatio(url);
-  const captionHtml = caption ? `<figcaption>${renderInline(caption, env)}</figcaption>` : '';
+  const captionHtml = caption ? `<figcaption>${renderInline(caption.text, env)}</figcaption>` : '';
 
   return `<figure class="${styles.embed}">
     <div class="${styles.video}" style="--article-video-aspect-ratio:${aspectRatio}">
@@ -64,24 +60,6 @@ markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
     </div>${captionHtml}
   </figure>`;
 };
-
-function getYouTubeEmbed(content) {
-  const lines = content.split('\n');
-
-  if (
-    (lines.length !== 3 && lines.length !== 4) ||
-    !/^:::\s*embed$/.test(lines[0].trim()) ||
-    lines.at(-1).trim() !== ':::'
-  ) {
-    return null;
-  }
-
-  const url = lines[1].trim();
-  const caption = lines.length === 4 ? lines[2].trim() : '';
-  const videoId = getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url);
-
-  return videoId && (lines.length === 3 || caption) ? { caption, url, videoId } : null;
-}
 
 function linkMentions(tokens) {
   let linkDepth = 0;
@@ -115,62 +93,63 @@ function linkMentions(tokens) {
   }
 }
 
-function imageCaptionBlocks(open, inline, close, env) {
-  const lines = [{ children: [], separator: null }];
-  for (const child of inline.children) {
-    if (child.type === 'softbreak' || child.type === 'hardbreak') {
-      lines.at(-1).separator = child;
-      lines.push({ children: [], separator: null });
-    } else {
-      lines.at(-1).children.push(child);
-    }
-  }
-
+function mediaBlocks(open, inline, close, objects, source, from, to, env) {
   const blocks = [];
-  const appendBlock = (type, children) => {
+  const appendBlock = (type, text) => {
+    const children = parseInline(text, env);
     blocks.push(
       { ...open, type: `${type}_open` },
       { ...inline, children },
       { ...close, type: `${type}_close` },
     );
   };
-  let paragraph = [];
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const line = lines[lineIndex].children;
-    const content = line.filter((child) => child.type !== 'text' || child.content.trim());
-    const caption = lines[lineIndex + 1]?.children;
+  let position = from;
+  for (const object of objects) {
+    const image =
+      object.type === 'image' && parseInline(source.slice(object.from, object.to), env)[0];
     if (
-      content.length === 1 &&
-      content[0].type === 'image' &&
-      env.imagePreviews?.has(freefeedAttachmentId(content[0].src)) &&
-      caption?.length > 0 &&
-      !caption.some(({ type }) => type === 'image')
+      object.type === 'image' &&
+      (!object.caption || !env.imagePreviews?.has(freefeedAttachmentId(image?.src)))
     ) {
-      if (paragraph.length > 0) {
-        appendBlock('paragraph', paragraph);
-        paragraph = [];
-      }
-      appendBlock('figure', [
-        content[0],
-        { type: 'figcaption_open' },
-        ...caption,
-        { type: 'figcaption_close' },
-      ]);
-      lineIndex++;
-    } else {
-      if (paragraph.length > 0) {
-        paragraph.push(lines[lineIndex - 1].separator);
-      }
-      paragraph.push(...line);
+      continue;
     }
+    const before = source.slice(position, object.from).trim();
+    if (before) {
+      appendBlock('paragraph', before);
+    }
+    if (object.type === 'embed') {
+      blocks.push({ ...object, type: 'youtube_embed' });
+    } else {
+      blocks.push(
+        { ...open, type: 'figure_open' },
+        {
+          ...inline,
+          children: [
+            image,
+            { type: 'figcaption_open' },
+            ...parseInline(object.caption.text, env),
+            { type: 'figcaption_close' },
+          ],
+        },
+        { ...close, type: 'figure_close' },
+      );
+    }
+    position = object.caption?.to ?? object.to;
   }
-  if (blocks.length > 0 && paragraph.length > 0) {
-    appendBlock('paragraph', paragraph);
+  const after = source.slice(position, to).trim();
+  if (blocks.length > 0 && after) {
+    appendBlock('paragraph', after);
   }
   return blocks;
 }
 
-function decorateTokens(tokens, env) {
+function decorateTokens(tokens, source, objects, env) {
+  const lineOffsets = [0];
+  let offset = 0;
+  for (const line of source.split('\n')) {
+    offset += line.length + 1;
+    lineOffsets.push(offset);
+  }
   for (const token of tokens) {
     if (token.type === 'inline') {
       linkMentions(token.children);
@@ -189,13 +168,23 @@ function decorateTokens(tokens, env) {
     }
 
     const inline = tokens[index + 1];
-    const embed = token.level === 0 && getYouTubeEmbed(inline.content);
-    if (embed) {
-      tokens.splice(index, 3, { type: 'youtube_embed', ...embed });
-      continue;
-    }
-
-    const blocks = imageCaptionBlocks(token, inline, tokens[index + 2], env);
+    const lineFrom = lineOffsets[token.lines[0]];
+    const lineTo = Math.min(lineOffsets[token.lines[1]], source.length);
+    const paragraphObjects = objects.filter(
+      (object) => object.from >= lineFrom && object.to <= lineTo,
+    );
+    const from = paragraphObjects[0]?.paragraph.from ?? lineFrom;
+    const to = paragraphObjects.at(-1)?.paragraph.to ?? lineTo;
+    const blocks = mediaBlocks(
+      token,
+      inline,
+      tokens[index + 2],
+      paragraphObjects,
+      source,
+      from,
+      to,
+      env,
+    );
     if (blocks.length > 0) {
       tokens.splice(index, 3, ...blocks);
       index += blocks.length - 1;
@@ -203,14 +192,20 @@ function decorateTokens(tokens, env) {
   }
 }
 
-function renderInline(source, env) {
+function parseInline(source, env) {
   const [inline] = markdown.parseInline(source, env);
   linkMentions(inline.children);
-  return markdown.renderer.renderInline(inline.children, markdown.options, env);
+  return inline.children;
+}
+
+function renderInline(source, env) {
+  return markdown.renderer.renderInline(parseInline(source, env), markdown.options, env);
 }
 
 export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
+  source = source.replace(/\r\n?/g, '\n');
   const env = { imagePreviews, imageIdPrefix, imageIndex: 0 };
+  const objects = parseArticleObjects(source);
   const tokens = markdown.parse(source, env);
   const titleIndex = tokens.findIndex(
     (token) => token.type === 'heading_open' && token.hLevel === 1,
@@ -220,7 +215,7 @@ export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
     tokens.splice(titleIndex, 3);
   }
 
-  decorateTokens(tokens, env);
+  decorateTokens(tokens, source, objects, env);
   return markdown.renderer.render(tokens, markdown.options, env);
 }
 

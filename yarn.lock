@@ -2153,7 +2153,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lezer/markdown@npm:^1.0.0":
+"@lezer/markdown@npm:1.7.2, @lezer/markdown@npm:^1.0.0":
   version: 1.7.2
   resolution: "@lezer/markdown@npm:1.7.2"
   dependencies:
@@ -8460,6 +8460,7 @@ __metadata:
     "@fortawesome/free-regular-svg-icons": "npm:~5.15.4"
     "@fortawesome/free-solid-svg-icons": "npm:~5.15.4"
     "@lezer/highlight": "npm:1.2.4"
+    "@lezer/markdown": "npm:1.7.2"
     "@sentry/react": "npm:~9.34.0"
     "@testing-library/dom": "npm:~10.4.2"
     "@testing-library/jest-dom": "npm:~6.9.1"

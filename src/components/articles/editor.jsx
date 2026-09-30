@@ -8,12 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mentions } from 'social-text-tokenizer';
 
 import { attachmentPreviewUrl } from '../../services/api';
-import {
-  getDefaultAspectRatio,
-  getVideoId,
-  getVideoType,
-  T_YOUTUBE_VIDEO,
-} from '../link-preview/video';
+import { getDefaultAspectRatio } from '../link-preview/video';
 import { useFile } from '../smart-textarea';
 import { freefeedAttachmentId } from '../media-links/helpers';
 import { UploadProgress } from '../uploader/progress';
@@ -21,6 +16,7 @@ import { useUploader } from '../uploader/uploader';
 import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
 import { useArticleImagePreviews } from './image-previews';
+import { articleMarkdownExtension, parseArticleObjects } from './markdown-objects';
 
 const imagePreviews = Facet.define({ combine: (values) => values[0] });
 
@@ -510,53 +506,6 @@ class YouTubeWidget extends WidgetType {
   }
 }
 
-function getYouTubeEmbed(view, node) {
-  const { doc } = view.state;
-  const line = doc.lineAt(node.from);
-
-  if (
-    line.number === 1 ||
-    line.number === doc.lines ||
-    doc.sliceString(line.from, node.from).trim() ||
-    doc.sliceString(node.to, line.to).trim()
-  ) {
-    return null;
-  }
-
-  const opening = doc.line(line.number - 1);
-  const nextLine = doc.line(line.number + 1);
-
-  if (!/^:::\s*embed$/.test(opening.text.trim())) {
-    return null;
-  }
-
-  let caption = null;
-  let closing = nextLine;
-
-  if (nextLine.text.trim() !== ':::') {
-    if (!nextLine.text.trim() || nextLine.number === doc.lines) {
-      return null;
-    }
-
-    closing = doc.line(nextLine.number + 1);
-    if (closing.text.trim() !== ':::') {
-      return null;
-    }
-    caption = {
-      from: nextLine.from,
-      to: nextLine.to,
-      text: nextLine.text,
-      paragraph: node.node.parent,
-    };
-  }
-
-  const url = doc.sliceString(node.from, node.to);
-  const videoId = getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url);
-  return videoId
-    ? { url, videoId, caption, from: opening.from, to: closing.to, opening, closing }
-    : null;
-}
-
 function tableRows(node) {
   const rows = [];
 
@@ -745,37 +694,6 @@ function addQuoteDecorations(view, node, decorations) {
   };
 }
 
-function getImageCaption(view, node) {
-  const { doc } = view.state;
-  const imageLine = doc.lineAt(node.from);
-
-  if (
-    doc.sliceString(imageLine.from, node.from).trim() ||
-    doc.sliceString(node.to, imageLine.to).trim() ||
-    imageLine.number === doc.lines
-  ) {
-    return null;
-  }
-
-  const captionLine = doc.line(imageLine.number + 1);
-  const paragraph = node.node.parent;
-  const text = doc.sliceString(captionLine.from, captionLine.to).trim();
-
-  if (paragraph?.name !== 'Paragraph' || paragraph.to < captionLine.to || !text) {
-    return null;
-  }
-
-  if (
-    paragraph
-      .getChildren('Image')
-      .some((image) => image.from >= captionLine.from && image.to <= captionLine.to)
-  ) {
-    return null;
-  }
-
-  return { from: captionLine.from, to: captionLine.to, text, paragraph };
-}
-
 function addTablePreviewDecoration(view, node, decorations) {
   if (selectionTouches(view, node.from, node.to)) {
     return;
@@ -797,34 +715,46 @@ function addTablePreviewDecoration(view, node, decorations) {
   }
 }
 
-function addYouTubeEmbedDecoration(view, node, decorations) {
-  const video = getYouTubeEmbed(view, node);
-
-  if (!video) {
-    return false;
-  }
-
-  const isActive = selectionTouches(view, video.from, video.to);
-  const widget = new YouTubeWidget(video.url, video.videoId, video.caption, !isActive, node.from);
-
-  if (isActive) {
-    decorations.push(Decoration.widget({ widget, side: -1 }).range(video.from));
-    decorations.push(visibleMarkup.range(video.opening.from, video.opening.to));
-    decorations.push(bareLink.range(node.from, node.to));
-    decorations.push(visibleMarkup.range(video.closing.from, video.closing.to));
-  } else {
-    decorations.push(Decoration.replace({ widget }).range(video.opening.from, video.opening.to));
-    decorations.push(hiddenEmbedLine.range(node.from));
-    if (video.caption) {
-      decorations.push(hiddenEmbedLine.range(video.caption.from));
+function addYouTubeEmbedDecorations(view, decorations, embeds) {
+  const { doc } = view.state;
+  for (const video of embeds) {
+    const { from } = video;
+    const line = doc.lineAt(from);
+    const to = video.caption?.to ?? video.to;
+    const isActive = selectionTouches(view, from, to);
+    const caption = video.caption
+      ? {
+          ...video.caption,
+          paragraph: syntaxTree(view.state).resolve(video.opening.from, 1).parent,
+        }
+      : null;
+    const widget = new YouTubeWidget(video.url, video.videoId, caption, !isActive, from);
+    if (isActive) {
+      decorations.push(Decoration.widget({ widget, side: -1 }).range(from));
+      decorations.push(visibleMarkup.range(video.opening.from, video.opening.to));
+      decorations.push(bareLink.range(video.urlFrom, video.urlTo));
+      decorations.push(visibleMarkup.range(video.closing.from, video.closing.to));
+    } else {
+      decorations.push(Decoration.replace({ widget }).range(from, line.to));
+      for (let hidden = line.number + 1; hidden <= doc.lineAt(to).number; hidden++) {
+        decorations.push(hiddenEmbedLine.range(doc.line(hidden).from));
+      }
     }
-    decorations.push(hiddenEmbedLine.range(video.closing.from));
   }
-
-  return true;
 }
 
-function addPreviewDecoration(view, node, decorations) {
+function isEmbedContent(node, embeds) {
+  return (
+    node.name !== 'Document' &&
+    node.name !== 'Paragraph' &&
+    embeds.some(({ from, to }) => node.from >= from && node.to <= to)
+  );
+}
+
+function addPreviewDecoration(view, node, decorations, objects, embeds) {
+  if (isEmbedContent(node, embeds)) {
+    return true;
+  }
   if (node.name === 'HorizontalRule') {
     if (selectionTouches(view, node.from, node.to)) {
       decorations.push(visibleMarkup.range(node.from, node.to));
@@ -840,10 +770,6 @@ function addPreviewDecoration(view, node, decorations) {
   }
 
   if (node.name === 'URL' && node.node.parent?.name === 'Paragraph') {
-    if (addYouTubeEmbedDecoration(view, node, decorations)) {
-      return true;
-    }
-
     decorations.push(bareLink.range(node.from, node.to));
     return true;
   }
@@ -872,7 +798,8 @@ function addPreviewDecoration(view, node, decorations) {
   const title = titleNode
     ? view.state.doc.sliceString(titleNode.from + 1, titleNode.to - 1)
     : undefined;
-  const caption = getImageCaption(view, node);
+  const object = objects.find((object) => object.from === node.from);
+  const caption = object?.caption ? { ...object.caption, paragraph: node.node.parent } : null;
   const isActive = selectionTouches(view, node.from, caption?.to ?? node.to);
   const widget = new ImageWidget(source, alt, preview, title, caption, !isActive, node.from);
 
@@ -889,8 +816,10 @@ function addPreviewDecoration(view, node, decorations) {
   return true;
 }
 
-function getMarkupDecorations(view) {
+function getMarkupDecorations(view, objects) {
   const decorations = [];
+  const embeds = objects.filter(({ type }) => type === 'embed');
+  addYouTubeEmbedDecorations(view, decorations, embeds);
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(view.state).iterate({
@@ -901,8 +830,7 @@ function getMarkupDecorations(view) {
           addTablePreviewDecoration(view, node, decorations);
           return false;
         }
-
-        if (addPreviewDecoration(view, node, decorations)) {
+        if (addPreviewDecoration(view, node, decorations, objects, embeds)) {
           return false;
         }
 
@@ -978,18 +906,24 @@ function getMarkupDecorations(view) {
 const markupVisibility = ViewPlugin.fromClass(
   class {
     constructor(view) {
-      this.decorations = getMarkupDecorations(view);
+      this.objects = parseArticleObjects(view.state.doc.toString(), syntaxTree(view.state));
+      this.decorations = getMarkupDecorations(view, this.objects);
     }
 
     update(update) {
+      const treeChanged = syntaxTree(update.startState) !== syntaxTree(update.state);
+      if (update.docChanged || treeChanged) {
+        this.objects = parseArticleObjects(update.state.doc.toString(), syntaxTree(update.state));
+      }
       if (
         update.docChanged ||
+        treeChanged ||
         update.selectionSet ||
         update.viewportChanged ||
         update.focusChanged ||
         update.startState.facet(imagePreviews) !== update.state.facet(imagePreviews)
       ) {
-        this.decorations = getMarkupDecorations(update.view);
+        this.decorations = getMarkupDecorations(update.view, this.objects);
       }
     }
   },
@@ -1056,7 +990,7 @@ export default function ArticleEditor({ value, onChange }) {
       extensions: [
         minimalSetup,
         keymap.of([{ key: 'Tab', run: moveTableCell(1), shift: moveTableCell(-1) }, indentWithTab]),
-        markdown({ base: markdownLanguage }),
+        markdown({ base: markdownLanguage, extensions: [articleMarkdownExtension] }),
         modeCompartmentRef.current.of(wysiwynMode),
         previewsCompartmentRef.current.of(imagePreviews.of(new Map())),
         imageUploads,

@@ -16,6 +16,8 @@ import ArticleBodyComponent from '../../src/components/articles/body';
 import { Route, Router } from '../../src/services/nouter';
 import { openLightbox } from '../../src/services/lightbox';
 import { StateProvider } from './state-provider';
+import { articleObjectCases } from '../fixtures/article-objects';
+import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
 
 function ArticleBody({ showHDRImages = false, ...props }) {
   return (
@@ -76,6 +78,34 @@ describe('Article page', () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(articleObjectCases)(
+    'uses shared object boundaries: $name',
+    async ({ source, types, captions, captionText }) => {
+      const objects = parseArticleObjects(source);
+      expect(objects.map(({ type }) => type)).toEqual(types);
+      expect(objects.map(({ caption }) => caption?.text ?? null)).toEqual(captions);
+      for (const object of objects) {
+        if (object.caption) {
+          expect(source.slice(object.caption.from, object.caption.to)).toBe(object.caption.text);
+        }
+      }
+      render(<ArticleBody source={source} />);
+      await waitFor(() => {
+        expect(document.querySelectorAll('img[data-attachment-id]')).toHaveLength(
+          types.filter((type) => type === 'image').length,
+        );
+        expect(screen.queryAllByTitle('YouTube video player')).toHaveLength(
+          types.filter((type) => type === 'embed').length,
+        );
+      });
+      expect(
+        [...document.querySelectorAll('figcaption')].map((caption) =>
+          caption.textContent.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(captionText);
+    },
+  );
 
   it('batches unique visual attachment IDs and displays existing previews at the required resolution', async () => {
     vi.stubGlobal('devicePixelRatio', 2);
@@ -275,7 +305,7 @@ ${imageUrl}`;
   ])('does not load unsupported image URLs: %s', (url) => {
     render(
       <ArticleBody
-        source={`![Image](${url})\nCaption\n\n| Image |\n| --- |\n| ![Cell](${url}) |\n\n::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n![Video caption](${url})\n:::`}
+        source={`![Image](${url})\nCaption\n\n| Image |\n| --- |\n| ![Cell](${url}) |\n\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption`}
       />,
     );
 
@@ -284,6 +314,75 @@ ${imageUrl}`;
     expect(document.querySelector('p')).toHaveTextContent('Image');
     expect(document.querySelector('p')).toHaveTextContent('Caption');
     expect(document.querySelector('figcaption')).toHaveTextContent('Video caption');
+  });
+
+  it.each([
+    '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>',
+    '<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>',
+  ])('renders an embed with a multiline caption: %s', (embed) => {
+    render(
+      <ArticleBody
+        source={`${embed}\nVideo **caption**\nwith *style* and @alice\n\nFollowing paragraph`}
+      />,
+    );
+    const figure = screen.getByTitle('YouTube video player').closest('figure');
+    expect(figure.querySelector('figcaption')).toHaveTextContent(
+      'Video caption with style and @alice',
+    );
+    expect(figure.querySelector('figcaption strong')).toHaveTextContent('caption');
+    expect(figure.querySelector('figcaption em')).toHaveTextContent('style');
+    expect(figure.querySelector('figcaption a')).toHaveAttribute('href', '/alice');
+    expect(screen.getByText('Following paragraph').closest('figure')).toBeNull();
+  });
+
+  it('ends embed captions at another object or a Markdown block', () => {
+    render(
+      <ArticleBody
+        source={`<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nFirst caption\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nSecond caption\n## Heading\n\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\n\nSeparate paragraph`}
+      />,
+    );
+    const figures = screen
+      .getAllByTitle('YouTube video player')
+      .map((frame) => frame.closest('figure'));
+    expect(figures[0].querySelector('figcaption')).toHaveTextContent('First caption');
+    expect(figures[1].querySelector('figcaption')).toHaveTextContent('Second caption');
+    expect(figures[2].querySelector('figcaption')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Heading' }).closest('figure')).toBeNull();
+  });
+
+  it('keeps neighboring image and embed objects separate', async () => {
+    render(
+      <ArticleBody
+        source={`![Image](${imageUrl})\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption\n![Next](${imageUrl})\nImage caption`}
+      />,
+    );
+    const image = await screen.findByRole('img', { name: 'Image' });
+    expect(image.closest('figure')).toBeNull();
+    expect(
+      screen.getByTitle('YouTube video player').closest('figure').querySelector('figcaption'),
+    ).toHaveTextContent('Video caption');
+    expect(
+      screen.getByRole('img', { name: 'Next' }).closest('figure').querySelector('figcaption'),
+    ).toHaveTextContent('Image caption');
+  });
+
+  it.each([
+    '<Embed>https://example.com/video</Embed>',
+    '<Embed>https://youtu.be/dQw4w9WgXcQ',
+    '<Embed src="https://youtu.be/dQw4w9WgXcQ" />',
+    '<Gallery>https://youtu.be/dQw4w9WgXcQ</Gallery>',
+    '```\n<Embed>\nhttps://youtu.be/dQw4w9WgXcQ\n</Embed>\n```',
+    '`<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>`',
+    '`Code\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\ncode`',
+    '## <Embed>https://youtu.be/dQw4w9WgXcQ</Embed>',
+    '::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n:::',
+  ])('keeps unsupported or literal embeds as text: %s', (source) => {
+    const { container } = render(<ArticleBody source={source} />);
+    expect(screen.queryByTitle('YouTube video player')).toBeNull();
+    expect(container.querySelector('embed, gallery, script')).toBeNull();
+    expect(container).toHaveTextContent(
+      source.includes(':::') ? '::: embed' : source.includes('Gallery') ? '<Gallery>' : '<Embed',
+    );
   });
 
   it('renders safe Markdown, captions and YouTube embeds', async () => {
@@ -308,10 +407,10 @@ Image *caption*
 | --- | --- |
 | 1 | 2 |
 
-::: embed
+<Embed>
 https://youtu.be/dQw4w9WgXcQ
+</Embed>
 Video **caption**
-:::
 
 <script>alert('unsafe')</script>`,
             tags: ['example'],

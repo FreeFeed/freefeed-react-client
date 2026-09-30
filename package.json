@@ -11,6 +11,7 @@
     "@fortawesome/free-regular-svg-icons": "~5.15.4",
     "@fortawesome/free-solid-svg-icons": "~5.15.4",
     "@lezer/highlight": "1.2.4",
+    "@lezer/markdown": "1.7.2",
     "@sentry/react": "~9.34.0",
     "autotrack": "~2.4.1",
     "bootstrap": "~3.4.1",
