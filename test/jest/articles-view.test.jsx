@@ -7,13 +7,16 @@ import { Provider } from 'react-redux';
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { article, articleLoadStatus } from '../../src/redux/reducers/articles';
-import { getArticle as getArticleRequest } from '../../src/services/api';
+import { attachmentPreviewUrl, getArticle as getArticleRequest } from '../../src/services/api';
+import ArticleBody from '../../src/components/articles/body';
 import { Route, Router } from '../../src/services/nouter';
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getArticle: vi.fn(),
 }));
+
+const imageUrl = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
 
 describe('Article page', () => {
   const rootReducer = combineReducers({
@@ -46,6 +49,38 @@ describe('Article page', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
+  it.each([
+    imageUrl,
+    'https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg',
+    'https://stable-media.freefeed.net/attachments/p1/11111111-2222-3333-4444-555555555555.jpg',
+  ])('renders a FreeFeed attachment image: %s', (url) => {
+    render(<ArticleBody source={`![Image](${url})\nCaption`} />);
+
+    expect(screen.getByRole('img', { name: 'Image' })).toHaveAttribute('src', url);
+    expect(document.querySelector('figcaption')).toHaveTextContent('Caption');
+  });
+
+  it.each([
+    'https://example.com/image.jpg',
+    'https://example.com/attachments/11111111-2222-3333-4444-555555555555.jpg',
+    'https://stable-media.freefeed.net.example.com/attachments/11111111-2222-3333-4444-555555555555.jpg',
+    'https://stable-media.freefeed.net/image.jpg',
+    imageUrl.replace('11111111-2222-3333-4444-555555555555', 'not-an-attachment'),
+    'data:image/png;base64,aGVsbG8=',
+  ])('does not load unsupported image URLs: %s', (url) => {
+    render(
+      <ArticleBody
+        source={`![Image](${url})\nCaption\n\n| Image |\n| --- |\n| ![Cell](${url}) |\n\n::: embed\nhttps://youtu.be/dQw4w9WgXcQ\n![Video caption](${url})\n:::`}
+      />,
+    );
+
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(document.querySelector('td')).toHaveTextContent('Cell');
+    expect(document.querySelector('p')).toHaveTextContent('Image');
+    expect(document.querySelector('p')).toHaveTextContent('Caption');
+    expect(document.querySelector('figcaption')).toHaveTextContent('Video caption');
+  });
+
   it('renders safe Markdown, captions and YouTube embeds', async () => {
     getArticleRequest.mockResolvedValue({
       status: 200,
@@ -61,7 +96,7 @@ describe('Article page', () => {
 
 Hello **world**, @alice. [Unsafe](javascript:alert(1)).
 
-![Image](https://example.com/image.jpg)
+![Image](${imageUrl})
 Image *caption*
 
 | A | B |

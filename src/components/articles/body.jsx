@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Remarkable } from 'remarkable';
+import { Remarkable, utils } from 'remarkable';
 import { linkify } from 'remarkable/linkify';
 import { mentions } from 'social-text-tokenizer';
 
@@ -10,13 +10,19 @@ import {
   T_YOUTUBE_VIDEO,
 } from '../link-preview/video';
 import styles from './view.module.scss';
+import { isAttachmentUrl } from '../media-links/helpers';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
 const renderImage = markdown.renderer.rules.image;
 
-markdown.renderer.rules.image = (...args) =>
-  renderImage(...args).replace('<img', '<img loading="lazy" referrerpolicy="no-referrer"');
+markdown.renderer.rules.image = (...args) => {
+  const [tokens, index] = args;
+  if (!isAttachmentUrl(tokens[index].src)) {
+    return utils.escapeHtml(tokens[index].alt || '');
+  }
+  return renderImage(...args).replace('<img', '<img loading="lazy" referrerpolicy="no-referrer"');
+};
 markdown.renderer.rules.figure_open = () => '<figure>';
 markdown.renderer.rules.figure_close = () => '</figure>';
 markdown.renderer.rules.figcaption_open = () => '<figcaption>';
@@ -115,6 +121,7 @@ function decorateTokens(tokens) {
     const children = inline.children;
     if (
       children[0]?.type === 'image' &&
+      isAttachmentUrl(children[0].src) &&
       children[1]?.type === 'softbreak' &&
       !children.slice(2).some(({ type }) => type === 'softbreak' || type === 'image')
     ) {

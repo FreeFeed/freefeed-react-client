@@ -21,7 +21,7 @@ It guarantees these inline elements:
 - strong emphasis: `**text**` or `__text__`;
 - inline code: `` `code` ``;
 - links: `[label](https://example.com)`;
-- images: `![alt text](https://example.com/image.jpg)`.
+- images: `![alt text](https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg)`.
 
 Fenced code blocks may include a language identifier, but syntax highlighting is not part of the dialect:
 
@@ -85,25 +85,27 @@ Inline formatting is allowed inside cells. Wide tables may scroll horizontally.
 
 ### Images and captions
 
-Images use standard Markdown image syntax. Clients guarantee previews for HTTP and HTTPS URLs:
+Images use standard Markdown image syntax. Clients display only images uploaded to FreeFeed. The URL must point to a configured FreeFeed attachment host or the API host and contain an attachment UUID in a recognized attachment path. URL recognition is defined by `isAttachmentUrl` in [media-links/helpers.jsx](../src/components/media-links/helpers.jsx).
 
 ```markdown
-![Alternative text](https://example.com/image.jpg 'Optional title')
+![Alternative text](https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg 'Optional title')
 ```
 
 A FreeFeed attachment URL is an ordinary image URL. The server does not extract attachments from the body, associate them with the article, or validate their ownership or current use.
 
+External images are not loaded. Their Markdown remains editable, and the reading view displays their alternative text. Ordinary links to external images remain links.
+
 One non-empty line immediately after an image is its caption:
 
 ```markdown
-![Alternative text](https://example.com/image.jpg)
+![Alternative text](https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg)
 Caption with **bold text**, _emphasis_, [a link](https://example.com), and @username.
 ```
 
 The image must occupy its own line. The caption is limited to one line and supports inline Markdown and mentions. A blank line after the image starts a normal paragraph instead:
 
 ```markdown
-![Alternative text](https://example.com/image.jpg)
+![Alternative text](https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg)
 
 This is not a caption.
 ```

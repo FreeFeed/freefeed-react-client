@@ -20,7 +20,11 @@ import {
   createArticle as createArticleRequest,
   getArticle as getArticleRequest,
   updateArticle as updateArticleRequest,
+  attachmentPreviewUrl,
 } from '../../src/services/api';
+
+const imageId = '11111111-2222-3333-4444-555555555555';
+const imageUrl = attachmentPreviewUrl(imageId, 'image');
 
 const { navigate, routerParams } = vi.hoisted(() => ({ navigate: vi.fn(), routerParams: {} }));
 
@@ -512,10 +516,38 @@ describe('Article editor page', () => {
     expect(body.textContent.match(/Video caption with style and @alice/g)).toHaveLength(1);
   });
 
+  it.each([
+    imageUrl,
+    `https://stable-media.freefeed.net/attachments/${imageId}.jpg`,
+    `https://stable-media.freefeed.net/attachments/p1/${imageId}.jpg`,
+  ])('previews a FreeFeed attachment image: %s', (url) => {
+    renderEditor({ value: `![Preview](${url})`, onChange: vi.fn() });
+
+    expect(
+      screen.getByRole('textbox', { name: 'Body' }).querySelector('.cm-markdown-image'),
+    ).toHaveAttribute('src', url);
+  });
+
+  it.each([
+    'https://example.com/image.jpg',
+    `https://example.com/attachments/${imageId}.jpg`,
+    `https://stable-media.freefeed.net.example.com/attachments/${imageId}.jpg`,
+    'https://stable-media.freefeed.net/image.jpg',
+    imageUrl.replace(imageId, 'not-an-attachment'),
+    'data:image/png;base64,aGVsbG8=',
+  ])('keeps unsupported image URLs as source text: %s', (url) => {
+    renderEditor({ value: `![Preview](${url})\nCaption`, onChange: vi.fn() });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    expect(body.querySelector('img')).not.toBeInTheDocument();
+    expect(body.querySelector('figcaption')).not.toBeInTheDocument();
+    expect(body).toHaveTextContent(`![Preview](${url})`);
+    expect(body).toHaveTextContent('Caption');
+  });
+
   it('keeps the image preview while revealing its source on click', async () => {
     renderEditor({
-      value:
-        '![Preview](https://example.com/image.jpg "Image title")\nImage **caption** with *style*, ~~old~~ and @alice\n\nplain',
+      value: `![Preview](${imageUrl} "Image title")\nImage **caption** with *style*, ~~old~~ and @alice\n\nplain`,
       onChange: vi.fn(),
     });
 
@@ -524,7 +556,7 @@ describe('Article editor page', () => {
     const image = body.querySelector('.cm-markdown-image');
     const figure = body.querySelector('.cm-markdown-figure');
     const caption = figure.querySelector('figcaption');
-    expect(image).toHaveAttribute('src', 'https://example.com/image.jpg');
+    expect(image).toHaveAttribute('src', imageUrl);
     expect(image).toHaveAttribute('alt', 'Preview');
     expect(image).toHaveAttribute('title', 'Image title');
     expect(image).toHaveAttribute('loading', 'lazy');
@@ -539,7 +571,7 @@ describe('Article editor page', () => {
     expect(body.querySelector('.cm-image-caption-source')).toHaveStyle({ display: 'none' });
 
     caption.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    expect(body).toHaveTextContent('![Preview](https://example.com/image.jpg "Image title")');
+    expect(body).toHaveTextContent(`![Preview](${imageUrl} "Image title")`);
     expect(body.querySelector('.cm-markdown-image')).toBeInTheDocument();
     expect(body.querySelector('figcaption')).not.toBeInTheDocument();
     expect(body.querySelector('.cm-image-caption-source')).not.toBeInTheDocument();
@@ -548,7 +580,7 @@ describe('Article editor page', () => {
 
   it('does not use text after a blank line as an image caption', () => {
     renderEditor({
-      value: '![Preview](https://example.com/image.jpg)\n\nSome text',
+      value: `![Preview](${imageUrl})\n\nSome text`,
       onChange: vi.fn(),
     });
 
@@ -577,7 +609,7 @@ describe('Article editor page', () => {
         }),
     ],
   ])('uploads and inserts an image from %s', async (_name, insertFile) => {
-    const attachment = { id: 'attachment-id', fileName: 'photo.png', mediaType: 'image' };
+    const attachment = { id: imageId, fileName: 'photo.png', mediaType: 'image' };
     let finishUpload;
     createAttachmentRequest.mockImplementation(
       () => new Promise((resolve) => (finishUpload = resolve)),
@@ -598,16 +630,10 @@ describe('Article editor page', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
 
     finishUpload({ attachments: attachment });
-    await waitFor(() =>
-      expect(onChange).toHaveBeenLastCalledWith(
-        expect.stringMatching(
-          /^!\[photo\.png]\(.*\/v4\/attachments\/attachment-id\/image\?redirect=\)\n$/,
-        ),
-      ),
-    );
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(`![photo.png](${imageUrl})\n`));
     expect(body.querySelector('.cm-markdown-image')).toHaveAttribute(
       'src',
-      expect.stringContaining('/v4/attachments/attachment-id/image?redirect='),
+      expect.stringContaining(`/v4/attachments/${imageId}/image?redirect=`),
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

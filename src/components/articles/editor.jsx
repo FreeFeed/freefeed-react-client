@@ -15,6 +15,7 @@ import {
   T_YOUTUBE_VIDEO,
 } from '../link-preview/video';
 import { useFile } from '../smart-textarea';
+import { isAttachmentUrl } from '../media-links/helpers';
 import { UploadProgress } from '../uploader/progress';
 import { useUploader } from '../uploader/uploader';
 import styles from './editor.module.scss';
@@ -863,6 +864,10 @@ function addPreviewDecoration(view, node, decorations) {
 
     src = url.href;
   } catch {
+    return false;
+  }
+
+  if (!isAttachmentUrl(src)) {
     return false;
   }
 
