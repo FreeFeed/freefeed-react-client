@@ -1,22 +1,40 @@
-/* global vi, beforeEach, describe, expect, it */
+/* global vi, beforeEach, afterEach, describe, expect, it */
 import { createMemoryHistory } from 'history';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { article, articleLoadStatus } from '../../src/redux/reducers/articles';
-import { attachmentPreviewUrl, getArticle as getArticleRequest } from '../../src/services/api';
-import ArticleBody from '../../src/components/articles/body';
+import {
+  attachmentPreviewUrl,
+  getArticle as getArticleRequest,
+  getAttachmentsInfo,
+} from '../../src/services/api';
+import ArticleBodyComponent from '../../src/components/articles/body';
 import { Route, Router } from '../../src/services/nouter';
+import { openLightbox } from '../../src/services/lightbox';
+import { StateProvider } from './state-provider';
+
+function ArticleBody({ showHDRImages = false, ...props }) {
+  return (
+    <StateProvider state={{ showHDRImages }}>
+      <ArticleBodyComponent {...props} />
+    </StateProvider>
+  );
+}
+
+vi.mock('../../src/services/lightbox');
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getArticle: vi.fn(),
+  getAttachmentsInfo: vi.fn(),
 }));
 
 const imageUrl = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+const previewUrl = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image', 600, 450);
 
 describe('Article page', () => {
   const rootReducer = combineReducers({
@@ -47,17 +65,204 @@ describe('Article page', () => {
     );
   };
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAttachmentsInfo.mockImplementation(async (ids) => ({
+      json: async () => ({
+        attachments: ids.map((id) => ({ id, mediaType: 'image', width: 1600, height: 1200 })),
+        idsNotFound: [],
+      }),
+    }));
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('batches unique visual attachment IDs and displays existing previews at the required resolution', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const ids = [
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+      '44444444-4444-4444-8444-444444444444',
+      '55555555-5555-4555-8555-555555555555',
+      '99999999-9999-4999-8999-999999999999',
+    ];
+    let finishRequest;
+    getAttachmentsInfo.mockImplementationOnce(
+      () => new Promise((resolve) => (finishRequest = resolve)),
+    );
+    const source = `![Wide](https://stable-media.freefeed.net/attachments/p1/${ids[0]}.jpg)
+
+![Repeated](${attachmentPreviewUrl(ids[0], 'original')})
+
+![Small][picture]
+
+[picture]: ${attachmentPreviewUrl(ids[1], 'image')}
+
+![Missing](${attachmentPreviewUrl(ids[2], 'image')})
+
+![Video](${attachmentPreviewUrl(ids[3], 'image')})
+
+![Audio](${attachmentPreviewUrl(ids[4], 'image')})
+
+\`![Code](${imageUrl})\`
+
+${imageUrl}`;
+    const { rerender } = render(<ArticleBody source={source} />);
+
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    await waitFor(() => expect(getAttachmentsInfo).toHaveBeenCalledExactlyOnceWith(ids));
+    finishRequest({
+      json: async () => ({
+        attachments: [
+          { id: ids[0], mediaType: 'image', width: 1600, height: 1200 },
+          { id: ids[1], mediaType: 'image', width: 100, height: 100 },
+          { id: ids[3], mediaType: 'video', width: 1600, height: 1200 },
+          { id: ids[4], mediaType: 'audio' },
+        ],
+        idsNotFound: [ids[2]],
+      }),
+    });
+
+    expect(await screen.findByRole('img', { name: 'Wide' })).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[0], 'image', 1200, 900),
+    );
+    expect(screen.getByRole('img', { name: 'Repeated' })).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[0], 'image', 1200, 900),
+    );
+    expect(screen.getByRole('img', { name: 'Small' })).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[1], 'image', 200, 200),
+    );
+    expect(screen.getByRole('img', { name: 'Video' })).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[3], 'image', 1200, 900),
+    );
+    expect(screen.getAllByRole('img')).toHaveLength(4);
+    expect(screen.getByText('Missing')).toBeVisible();
+    expect(screen.getByText('Audio')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('img', { name: 'Video' }));
+    expect(openLightbox).toHaveBeenCalledWith(
+      3,
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'video',
+          videoSrc: attachmentPreviewUrl(ids[3], 'video'),
+          msrc: attachmentPreviewUrl(ids[3], 'image', 1200, 900),
+          width: 1600,
+          height: 1200,
+        }),
+      ]),
+    );
+
+    rerender(<ArticleBody source={`${source}\n\nMore text`} />);
+    expect(getAttachmentsInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens images in document order with captions and distinct thumbnails', async () => {
+    render(
+      <ArticleBody
+        source={`![First](${imageUrl})\n**Caption** with @alice\n\n![Second](${imageUrl})\n\n[![Linked](${imageUrl})](https://example.com)`}
+      />,
+    );
+    const first = await screen.findByRole('img', { name: 'First' });
+    const second = screen.getByRole('img', { name: 'Second' });
+    const linked = screen.getByRole('img', { name: 'Linked' });
+
+    fireEvent.click(second);
+
+    const [index, items] = openLightbox.mock.calls[0];
+    expect(index).toBe(1);
+    expect(items).toHaveLength(3);
+    expect(items.map(({ pid }) => pid)).toEqual([first.id, second.id, linked.id]);
+    expect(new Set(items.map(({ pid }) => pid)).size).toBe(3);
+    expect(items[0].caption).toContain('<strong>Caption</strong>');
+    expect(items[0]).toMatchObject({
+      type: 'image',
+      src: imageUrl,
+      msrc: previewUrl,
+      originalSrc: attachmentPreviewUrl(
+        '11111111-2222-3333-4444-555555555555',
+        'original',
+        null,
+        null,
+        {
+          download: true,
+        },
+      ),
+      width: 1600,
+      height: 1200,
+    });
+    expect(first.closest('a')).toHaveAttribute(
+      'href',
+      attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'original'),
+    );
+    expect(linked.closest('a')).toHaveAttribute('href', 'https://example.com');
+    expect(linked.closest('a').parentElement.closest('a')).toBeNull();
+
+    fireEvent.click(linked);
+    expect(openLightbox).toHaveBeenLastCalledWith(2, expect.any(Array));
+    fireEvent.click(first.closest('a'));
+    expect(openLightbox).toHaveBeenLastCalledWith(0, expect.any(Array));
+  });
+
+  it('preserves modified clicks and honors the HDR preference in the lightbox', async () => {
+    render(
+      <div onClick={(event) => event.preventDefault()}>
+        <ArticleBody source={`![Image](${imageUrl})`} showHDRImages />
+      </div>,
+    );
+    const image = await screen.findByRole('img', { name: 'Image' });
+    for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey']) {
+      fireEvent.click(image, { [modifier]: true });
+    }
+    expect(openLightbox).not.toHaveBeenCalled();
+
+    fireEvent.click(image);
+    expect(openLightbox).toHaveBeenCalledWith(0, [
+      expect.objectContaining({
+        src: attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image', null, null, {
+          variant: 'hdr',
+        }),
+      }),
+    ]);
+  });
 
   it.each([
     imageUrl,
     'https://stable-media.freefeed.net/attachments/11111111-2222-3333-4444-555555555555.jpg',
     'https://stable-media.freefeed.net/attachments/p1/11111111-2222-3333-4444-555555555555.jpg',
-  ])('renders a FreeFeed attachment image: %s', (url) => {
+  ])('renders a FreeFeed attachment image: %s', async (url) => {
     render(<ArticleBody source={`![Image](${url})\nCaption`} />);
 
-    expect(screen.getByRole('img', { name: 'Image' })).toHaveAttribute('src', url);
+    expect(await screen.findByRole('img', { name: 'Image' })).toHaveAttribute('src', previewUrl);
+    expect(screen.getByRole('img', { name: 'Image' })).toHaveAttribute('width', '600');
+    expect(screen.getByRole('img', { name: 'Image' })).toHaveAttribute('height', '450');
     expect(document.querySelector('figcaption')).toHaveTextContent('Caption');
+  });
+
+  it('recognizes formatted image captions within a paragraph', async () => {
+    render(
+      <ArticleBody
+        source={`[Saved posts](http://localhost:3333/filter/saves)\n ![Картинка](${imageUrl}&width=267.57500994205475&height=356.12501323223114)\nЭто _картинка_\nFollowing text\n![Next](${imageUrl})  \n**Caption** with @alice`}
+      />,
+    );
+
+    const image = await screen.findByRole('img', { name: 'Картинка' });
+    const figure = image.closest('figure');
+    expect(figure).not.toBeNull();
+    expect(figure.querySelector('figcaption')).toHaveTextContent('Это картинка');
+    expect(figure.querySelector('figcaption em')).toHaveTextContent('картинка');
+    expect(screen.getByRole('link', { name: 'Saved posts' }).closest('p')).not.toBeNull();
+    expect(screen.getByText('Following text').closest('p')).not.toBeNull();
+    const nextFigure = screen.getByRole('img', { name: 'Next' }).closest('figure');
+    expect(nextFigure.querySelector('figcaption strong')).toHaveTextContent('Caption');
+    expect(nextFigure.querySelector('figcaption a')).toHaveAttribute('href', '/alice');
+
+    fireEvent.click(image);
+    expect(openLightbox.mock.calls[0][1][0].caption).toBe('Это <em>картинка</em>');
   });
 
   it.each([
@@ -124,7 +329,7 @@ Video **caption**
     expect(screen.getByRole('link', { name: '@alice' })).toHaveAttribute('href', '/alice');
     expect(screen.queryByRole('link', { name: 'Unsafe' })).not.toBeInTheDocument();
     expect(screen.getByText('world').tagName).toBe('STRONG');
-    const imageFigure = screen.getByRole('img', { name: 'Image' }).closest('figure');
+    const imageFigure = (await screen.findByRole('img', { name: 'Image' })).closest('figure');
     expect(imageFigure.querySelector('figcaption')).toHaveTextContent('Image caption');
     expect(imageFigure.querySelector('em')).toHaveTextContent('caption');
     expect(screen.getByRole('table')).toBeVisible();

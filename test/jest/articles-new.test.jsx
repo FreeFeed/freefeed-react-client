@@ -21,10 +21,12 @@ import {
   getArticle as getArticleRequest,
   updateArticle as updateArticleRequest,
   attachmentPreviewUrl,
+  getAttachmentsInfo,
 } from '../../src/services/api';
 
 const imageId = '11111111-2222-3333-4444-555555555555';
 const imageUrl = attachmentPreviewUrl(imageId, 'image');
+const previewUrl = attachmentPreviewUrl(imageId, 'image', 533, 400);
 
 const { navigate, routerParams } = vi.hoisted(() => ({ navigate: vi.fn(), routerParams: {} }));
 
@@ -40,6 +42,7 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   createArticle: vi.fn(),
   getArticle: vi.fn(),
   updateArticle: vi.fn(),
+  getAttachmentsInfo: vi.fn(),
 }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
@@ -98,6 +101,12 @@ describe('Article editor page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     delete routerParams.articleId;
+    getAttachmentsInfo.mockImplementation(async (ids) => ({
+      json: async () => ({
+        attachments: ids.map((id) => ({ id, mediaType: 'image', width: 1600, height: 1200 })),
+        idsNotFound: [],
+      }),
+    }));
   });
 
   it('renders fields and accepts Markdown in the Body textbox', async () => {
@@ -516,16 +525,58 @@ describe('Article editor page', () => {
     expect(body.textContent.match(/Video caption with style and @alice/g)).toHaveLength(1);
   });
 
+  it('batches image and video IDs and leaves missing and non-visual attachments editable', async () => {
+    const ids = [
+      '66666666-6666-4666-8666-666666666666',
+      '77777777-7777-4777-8777-777777777777',
+      '88888888-8888-4888-8888-888888888888',
+      '99999999-9999-4999-8999-999999999999',
+    ];
+    getAttachmentsInfo.mockImplementationOnce(async () => ({
+      json: async () => ({
+        attachments: [
+          { id: ids[0], mediaType: 'image', width: 1600, height: 1200 },
+          { id: ids[1], mediaType: 'video', width: 1600, height: 1200 },
+          { id: ids[3], mediaType: 'audio' },
+        ],
+        idsNotFound: [ids[2]],
+      }),
+    }));
+    const onChange = vi.fn();
+    renderEditor({
+      value: `![Image](${attachmentPreviewUrl(ids[0], 'original')})\n\n![Again](https://stable-media.freefeed.net/attachments/p1/${ids[0]}.jpg)\n\n![Video](${attachmentPreviewUrl(ids[1], 'image')})\n\n![Missing](${attachmentPreviewUrl(ids[2], 'image')})\n\n![Audio](${attachmentPreviewUrl(ids[3], 'image')})`,
+      onChange,
+    });
+
+    const body = screen.getByRole('textbox', { name: 'Body' });
+    expect(body.querySelector('.cm-markdown-image')).not.toBeInTheDocument();
+    await waitFor(() => expect(getAttachmentsInfo).toHaveBeenCalledExactlyOnceWith(ids));
+    await waitFor(() => expect(body.querySelectorAll('.cm-markdown-image')).toHaveLength(3));
+    expect(body.querySelector('.cm-markdown-image')).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[0], 'image', 533, 400),
+    );
+    expect(body.querySelector('img[alt="Video"]')).toHaveAttribute(
+      'src',
+      attachmentPreviewUrl(ids[1], 'image', 533, 400),
+    );
+    expect(body).toHaveTextContent(`![Missing](${attachmentPreviewUrl(ids[2], 'image')})`);
+    expect(body).toHaveTextContent(`![Audio](${attachmentPreviewUrl(ids[3], 'image')})`);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it.each([
     imageUrl,
     `https://stable-media.freefeed.net/attachments/${imageId}.jpg`,
     `https://stable-media.freefeed.net/attachments/p1/${imageId}.jpg`,
-  ])('previews a FreeFeed attachment image: %s', (url) => {
+  ])('previews a FreeFeed attachment image: %s', async (url) => {
     renderEditor({ value: `![Preview](${url})`, onChange: vi.fn() });
 
-    expect(
-      screen.getByRole('textbox', { name: 'Body' }).querySelector('.cm-markdown-image'),
-    ).toHaveAttribute('src', url);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('textbox', { name: 'Body' }).querySelector('.cm-markdown-image'),
+      ).toHaveAttribute('src', previewUrl),
+    );
   });
 
   it.each([
@@ -553,10 +604,11 @@ describe('Article editor page', () => {
 
     const body = screen.getByRole('textbox', { name: 'Body' });
 
+    await waitFor(() => expect(body.querySelector('.cm-markdown-image')).toBeInTheDocument());
     const image = body.querySelector('.cm-markdown-image');
     const figure = body.querySelector('.cm-markdown-figure');
     const caption = figure.querySelector('figcaption');
-    expect(image).toHaveAttribute('src', imageUrl);
+    expect(image).toHaveAttribute('src', previewUrl);
     expect(image).toHaveAttribute('alt', 'Preview');
     expect(image).toHaveAttribute('title', 'Image title');
     expect(image).toHaveAttribute('loading', 'lazy');
@@ -578,7 +630,7 @@ describe('Article editor page', () => {
     expect(body.textContent.match(/Image caption with style, old and @alice/g)).toHaveLength(1);
   });
 
-  it('does not use text after a blank line as an image caption', () => {
+  it('does not use text after a blank line as an image caption', async () => {
     renderEditor({
       value: `![Preview](${imageUrl})\n\nSome text`,
       onChange: vi.fn(),
@@ -586,6 +638,7 @@ describe('Article editor page', () => {
 
     const body = screen.getByRole('textbox', { name: 'Body' });
 
+    await waitFor(() => expect(body.querySelector('.cm-markdown-image')).toBeInTheDocument());
     expect(body.querySelector('figcaption')).not.toBeInTheDocument();
     expect(body).toHaveTextContent('Some text');
   });
@@ -631,9 +684,8 @@ describe('Article editor page', () => {
 
     finishUpload({ attachments: attachment });
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(`![photo.png](${imageUrl})\n`));
-    expect(body.querySelector('.cm-markdown-image')).toHaveAttribute(
-      'src',
-      expect.stringContaining(`/v4/attachments/${imageId}/image?redirect=`),
+    await waitFor(() =>
+      expect(body.querySelector('.cm-markdown-image')).toHaveAttribute('src', previewUrl),
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
@@ -707,7 +759,9 @@ describe('Article editor page', () => {
 
     expect(screen.getByText('Loading article...')).toBeInTheDocument();
     expect(await screen.findByDisplayValue('Existing digest')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveTextContent('Existing article');
+    expect(await screen.findByRole('textbox', { name: 'Body' })).toHaveTextContent(
+      'Existing article',
+    );
     expect(screen.getByLabelText('Tags')).toHaveValue('first, second');
 
     await user.clear(screen.getByLabelText('Digest'));

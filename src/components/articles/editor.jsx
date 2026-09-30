@@ -1,7 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, syntaxTree } from '@codemirror/language';
-import { Compartment } from '@codemirror/state';
+import { Compartment, Facet } from '@codemirror/state';
 import { Decoration, keymap, ViewPlugin, WidgetType } from '@codemirror/view';
 import { EditorView, minimalSetup } from 'codemirror';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,11 +15,14 @@ import {
   T_YOUTUBE_VIDEO,
 } from '../link-preview/video';
 import { useFile } from '../smart-textarea';
-import { isAttachmentUrl } from '../media-links/helpers';
+import { freefeedAttachmentId } from '../media-links/helpers';
 import { UploadProgress } from '../uploader/progress';
 import { useUploader } from '../uploader/uploader';
 import styles from './editor.module.scss';
 import { editorTheme, markdownHighlightStyle } from './editor-theme';
+import { useArticleImagePreviews } from './image-previews';
+
+const imagePreviews = Facet.define({ combine: (values) => values[0] });
 
 const hiddenMarkup = Decoration.replace({});
 const visibleMarkup = Decoration.mark({ class: 'cm-markup' });
@@ -376,11 +379,11 @@ function appendInlineRange(parent, doc, node, from, to) {
 }
 
 class ImageWidget extends WidgetType {
-  constructor(source, alt, src, title, caption, showCaption, from) {
+  constructor(source, alt, preview, title, caption, showCaption, from) {
     super();
     this.source = source;
     this.alt = alt;
-    this.src = src;
+    this.preview = preview;
     this.title = title;
     this.caption = caption;
     this.showCaption = showCaption;
@@ -390,6 +393,9 @@ class ImageWidget extends WidgetType {
   eq(other) {
     return (
       other.source === this.source &&
+      other.preview.src === this.preview.src &&
+      other.preview.width === this.preview.width &&
+      other.preview.height === this.preview.height &&
       other.caption?.text === this.caption?.text &&
       other.showCaption === this.showCaption &&
       other.from === this.from
@@ -399,7 +405,9 @@ class ImageWidget extends WidgetType {
   toDOM(view) {
     const image = document.createElement('img');
     image.className = 'cm-markdown-image';
-    image.src = this.src;
+    image.src = this.preview.src;
+    image.width = this.preview.width;
+    image.height = this.preview.height;
     image.alt = this.alt;
     image.title = this.title || '';
     image.setAttribute('loading', 'lazy');
@@ -853,21 +861,8 @@ function addPreviewDecoration(view, node, decorations) {
 
   const rawSrc = view.state.doc.sliceString(urlNode.from, urlNode.to);
   const sourceSrc = rawSrc.startsWith('<') ? rawSrc.slice(1, -1) : rawSrc;
-  let src;
-
-  try {
-    const url = new URL(sourceSrc, window.location.href);
-
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return false;
-    }
-
-    src = url.href;
-  } catch {
-    return false;
-  }
-
-  if (!isAttachmentUrl(src)) {
+  const preview = view.state.facet(imagePreviews)?.get(freefeedAttachmentId(sourceSrc));
+  if (!preview) {
     return false;
   }
 
@@ -879,7 +874,7 @@ function addPreviewDecoration(view, node, decorations) {
     : undefined;
   const caption = getImageCaption(view, node);
   const isActive = selectionTouches(view, node.from, caption?.to ?? node.to);
-  const widget = new ImageWidget(source, alt, src, title, caption, !isActive, node.from);
+  const widget = new ImageWidget(source, alt, preview, title, caption, !isActive, node.from);
 
   if (isActive) {
     decorations.push(Decoration.widget({ widget, side: -1 }).range(node.from));
@@ -991,7 +986,8 @@ const markupVisibility = ViewPlugin.fromClass(
         update.docChanged ||
         update.selectionSet ||
         update.viewportChanged ||
-        update.focusChanged
+        update.focusChanged ||
+        update.startState.facet(imagePreviews) !== update.state.facet(imagePreviews)
       ) {
         this.decorations = getMarkupDecorations(update.view);
       }
@@ -1005,9 +1001,12 @@ const wysiwynMode = [syntaxHighlighting(markdownHighlightStyle), markupVisibilit
 
 export default function ArticleEditor({ value, onChange }) {
   const [mode, setMode] = useState('wysiwyn');
+  const [source, setSource] = useState(value);
   const editorRef = useRef(null);
   const editorViewRef = useRef(null);
   const modeCompartmentRef = useRef(new Compartment());
+  const previewsCompartmentRef = useRef(new Compartment());
+  const previews = useArticleImagePreviews(source, editorRef, 400, 24);
   const initialValue = useRef(value);
   const onUploadSuccess = useCallback((attachment, uploadId) => {
     const view = editorViewRef.current;
@@ -1059,12 +1058,15 @@ export default function ArticleEditor({ value, onChange }) {
         keymap.of([{ key: 'Tab', run: moveTableCell(1), shift: moveTableCell(-1) }, indentWithTab]),
         markdown({ base: markdownLanguage }),
         modeCompartmentRef.current.of(wysiwynMode),
+        previewsCompartmentRef.current.of(imagePreviews.of(new Map())),
         imageUploads,
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Body' }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            onChange(update.state.doc.toString());
+            const source = update.state.doc.toString();
+            setSource(source);
+            onChange(source);
           }
         }),
         editorTheme,
@@ -1078,6 +1080,12 @@ export default function ArticleEditor({ value, onChange }) {
       editor.destroy();
     };
   }, [onChange]);
+
+  useEffect(() => {
+    editorViewRef.current?.dispatch({
+      effects: previewsCompartmentRef.current.reconfigure(imagePreviews.of(previews)),
+    });
+  }, [previews, onChange]);
 
   useEffect(() => {
     const view = editorViewRef.current;

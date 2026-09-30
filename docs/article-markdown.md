@@ -93,6 +93,10 @@ Images use standard Markdown image syntax. Clients display only images uploaded 
 
 A FreeFeed attachment URL is an ordinary image URL. The server does not extract attachments from the body, associate them with the article, or validate their ownership or current use.
 
+Clients collect unique attachment IDs from image markup and retrieve their metadata through the batched attachment API. Existing image and video attachments are displayed; videos use a static image preview. The display URL is generated from the attachment ID and the required preview size, accounting for the available space and screen pixel density; it does not use the original URL's file variant. Missing attachments and files without image previews display their alternative text in the reading view and remain source text in the editor.
+
+In the reading view, clicking a preview opens the FreeFeed lightbox. It follows the document's image order, displays captions, and plays video attachments.
+
 External images are not loaded. Their Markdown remains editable, and the reading view displays their alternative text. Ordinary links to external images remain links.
 
 One non-empty line immediately after an image is its caption:

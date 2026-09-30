@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import { Remarkable, utils } from 'remarkable';
 import { linkify } from 'remarkable/linkify';
 import { mentions } from 'social-text-tokenizer';
@@ -10,27 +10,47 @@ import {
   T_YOUTUBE_VIDEO,
 } from '../link-preview/video';
 import styles from './view.module.scss';
-import { isAttachmentUrl } from '../media-links/helpers';
+import { freefeedAttachmentId } from '../media-links/helpers';
+import { useArticleImagePreviews } from './image-previews';
+import { useLightboxItems } from '../post/attachments/visual/hooks';
+import { attachmentPreviewUrl } from '../../services/api';
+import { openLightbox } from '../../services/lightbox';
+import { isLeftClick } from '../../utils';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
 const renderImage = markdown.renderer.rules.image;
 
 markdown.renderer.rules.image = (...args) => {
-  const [tokens, index] = args;
-  if (!isAttachmentUrl(tokens[index].src)) {
+  const [tokens, index, options, env] = args;
+  const preview = env.imagePreviews?.get(freefeedAttachmentId(tokens[index].src));
+  if (!preview) {
     return utils.escapeHtml(tokens[index].alt || '');
   }
-  return renderImage(...args).replace('<img', '<img loading="lazy" referrerpolicy="no-referrer"');
+  const attachmentId = preview.attachment.id;
+  const id = utils.escapeHtml(`${env.imageIdPrefix}-${env.imageIndex++}`);
+  const image = renderImage([{ ...tokens[index], src: preview.src }], 0, options, env).replace(
+    '<img',
+    `<img id="${id}" data-attachment-id="${attachmentId}" width="${preview.width}" height="${preview.height}" loading="lazy" referrerpolicy="no-referrer"`,
+  );
+  for (let previous = index - 1; previous >= 0; previous--) {
+    if (tokens[previous].type === 'link_close') {
+      break;
+    }
+    if (tokens[previous].type === 'link_open') {
+      return image;
+    }
+  }
+  return `<a href="${utils.escapeHtml(attachmentPreviewUrl(attachmentId, 'original'))}" target="_blank" rel="noreferrer">${image}</a>`;
 };
 markdown.renderer.rules.figure_open = () => '<figure>';
 markdown.renderer.rules.figure_close = () => '</figure>';
 markdown.renderer.rules.figcaption_open = () => '<figcaption>';
 markdown.renderer.rules.figcaption_close = () => '</figcaption>';
-markdown.renderer.rules.youtube_embed = (tokens, index) => {
+markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
   const { caption, url, videoId } = tokens[index];
   const aspectRatio = 1 / getDefaultAspectRatio(url);
-  const captionHtml = caption ? `<figcaption>${renderInline(caption)}</figcaption>` : '';
+  const captionHtml = caption ? `<figcaption>${renderInline(caption, env)}</figcaption>` : '';
 
   return `<figure class="${styles.embed}">
     <div class="${styles.video}" style="--article-video-aspect-ratio:${aspectRatio}">
@@ -95,13 +115,70 @@ function linkMentions(tokens) {
   }
 }
 
-function decorateTokens(tokens) {
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
+function imageCaptionBlocks(open, inline, close, env) {
+  const lines = [{ children: [], separator: null }];
+  for (const child of inline.children) {
+    if (child.type === 'softbreak' || child.type === 'hardbreak') {
+      lines.at(-1).separator = child;
+      lines.push({ children: [], separator: null });
+    } else {
+      lines.at(-1).children.push(child);
+    }
+  }
 
+  const blocks = [];
+  const appendBlock = (type, children) => {
+    blocks.push(
+      { ...open, type: `${type}_open` },
+      { ...inline, children },
+      { ...close, type: `${type}_close` },
+    );
+  };
+  let paragraph = [];
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex].children;
+    const content = line.filter((child) => child.type !== 'text' || child.content.trim());
+    const caption = lines[lineIndex + 1]?.children;
+    if (
+      content.length === 1 &&
+      content[0].type === 'image' &&
+      env.imagePreviews?.has(freefeedAttachmentId(content[0].src)) &&
+      caption?.length > 0 &&
+      !caption.some(({ type }) => type === 'image')
+    ) {
+      if (paragraph.length > 0) {
+        appendBlock('paragraph', paragraph);
+        paragraph = [];
+      }
+      appendBlock('figure', [
+        content[0],
+        { type: 'figcaption_open' },
+        ...caption,
+        { type: 'figcaption_close' },
+      ]);
+      lineIndex++;
+    } else {
+      if (paragraph.length > 0) {
+        paragraph.push(lines[lineIndex - 1].separator);
+      }
+      paragraph.push(...line);
+    }
+  }
+  if (blocks.length > 0 && paragraph.length > 0) {
+    appendBlock('paragraph', paragraph);
+  }
+  return blocks;
+}
+
+function decorateTokens(tokens, env) {
+  for (const token of tokens) {
     if (token.type === 'inline') {
       linkMentions(token.children);
     }
+  }
+
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
 
     if (
       token.type !== 'paragraph_open' ||
@@ -118,30 +195,22 @@ function decorateTokens(tokens) {
       continue;
     }
 
-    const children = inline.children;
-    if (
-      children[0]?.type === 'image' &&
-      isAttachmentUrl(children[0].src) &&
-      children[1]?.type === 'softbreak' &&
-      !children.slice(2).some(({ type }) => type === 'softbreak' || type === 'image')
-    ) {
-      token.type = 'figure_open';
-      tokens[index + 2].type = 'figure_close';
-      children.splice(1, 1, { type: 'figcaption_open' });
-      children.push({ type: 'figcaption_close' });
+    const blocks = imageCaptionBlocks(token, inline, tokens[index + 2], env);
+    if (blocks.length > 0) {
+      tokens.splice(index, 3, ...blocks);
+      index += blocks.length - 1;
     }
   }
 }
 
-function renderInline(source) {
-  const env = {};
+function renderInline(source, env) {
   const [inline] = markdown.parseInline(source, env);
   linkMentions(inline.children);
   return markdown.renderer.renderInline(inline.children, markdown.options, env);
 }
 
-export function renderArticleBody(source) {
-  const env = {};
+export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
+  const env = { imagePreviews, imageIdPrefix, imageIndex: 0 };
   const tokens = markdown.parse(source, env);
   const titleIndex = tokens.findIndex(
     (token) => token.type === 'heading_open' && token.hLevel === 1,
@@ -151,11 +220,53 @@ export function renderArticleBody(source) {
     tokens.splice(titleIndex, 3);
   }
 
-  decorateTokens(tokens);
+  decorateTokens(tokens, env);
   return markdown.renderer.render(tokens, markdown.options, env);
 }
 
 export default function ArticleBody({ source }) {
-  const html = useMemo(() => renderArticleBody(source), [source]);
-  return <div className={styles.body} dangerouslySetInnerHTML={{ __html: html }} />;
+  const elementRef = useRef(null);
+  const imageIdPrefix = useId();
+  const previews = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
+  const attachments = useMemo(
+    () => [...previews.values()].map(({ attachment }) => attachment),
+    [previews],
+  );
+  const lightboxItems = useLightboxItems(attachments);
+  const itemsById = useMemo(
+    () => new Map(attachments.map((attachment, index) => [attachment.id, lightboxItems[index]])),
+    [attachments, lightboxItems],
+  );
+  const html = useMemo(
+    () => renderArticleBody(source, previews, imageIdPrefix),
+    [source, previews, imageIdPrefix],
+  );
+  const onClick = (event) => {
+    if (!isLeftClick(event)) {
+      return;
+    }
+    const target =
+      event.target.closest('img[data-attachment-id]') ??
+      event.target.closest('a')?.querySelector('img[data-attachment-id]');
+    if (!target) {
+      return;
+    }
+    const images = [...elementRef.current.querySelectorAll('img[data-attachment-id]')];
+    const items = images.map((image) => ({
+      ...itemsById.get(image.dataset.attachmentId),
+      pid: image.id,
+      msrc: image.src,
+      caption: image.closest('figure')?.querySelector('figcaption')?.innerHTML ?? '',
+    }));
+    event.preventDefault();
+    openLightbox(images.indexOf(target), items);
+  };
+  return (
+    <div
+      ref={elementRef}
+      className={styles.body}
+      onClick={onClick}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
