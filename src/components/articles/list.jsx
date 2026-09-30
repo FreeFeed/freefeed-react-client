@@ -41,13 +41,14 @@ export default function ListPage() {
         title="Published articles"
         emptyText="No published articles."
         articles={published}
+        published
       />
       <ArticleList title="Drafts" emptyText="No drafts." articles={drafts} />
     </div>
   );
 }
 
-function ArticleList({ title, emptyText, articles }) {
+function ArticleList({ title, emptyText, articles, published = false }) {
   return (
     <section>
       <h3>{title}</h3>
@@ -58,7 +59,15 @@ function ArticleList({ title, emptyText, articles }) {
           {articles.map((article) => (
             <li key={article.id}>
               <strong>
-                <Link to={`/articles/${article.id}/edit`}>{article.title}</Link>
+                <Link
+                  to={
+                    published
+                      ? `/articles/${article.shortId || article.id}`
+                      : `/articles/${article.id}/edit`
+                  }
+                >
+                  {article.title}
+                </Link>
               </strong>
               {article.digest && <p>{article.digest}</p>}
               <TimeDisplay timeStamp={article.updatedAt} />

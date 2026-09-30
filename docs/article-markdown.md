@@ -1,0 +1,146 @@
+# FreeFeed article Markdown
+
+This document defines the portable Markdown dialect for FreeFeed articles. It describes the syntax that clients must render consistently and the metadata that the server derives from the source. Parser-specific extensions not listed here are not part of the dialect.
+
+The article body is the source of truth. The server stores it unchanged. Editing in WYSIWYN or Source mode changes only its presentation in the editor, not the stored format.
+
+## Base syntax
+
+The dialect is based on CommonMark and guarantees these block elements:
+
+- paragraphs and line breaks;
+- ATX and Setext headings;
+- unordered and ordered lists, including nested lists;
+- block quotes;
+- horizontal rules;
+- indented and fenced code blocks.
+
+It guarantees these inline elements:
+
+- emphasis: `*text*` or `_text_`;
+- strong emphasis: `**text**` or `__text__`;
+- inline code: `` `code` ``;
+- links: `[label](https://example.com)`;
+- images: `![alt text](https://example.com/image.jpg)`.
+
+Fenced code blocks may include a language identifier, but syntax highlighting is not part of the dialect:
+
+````markdown
+```javascript
+const answer = 42;
+```
+````
+
+## Article metadata
+
+### Title
+
+The first level-one heading is the article title:
+
+```markdown
+# Article title
+```
+
+The server extracts its text and limits the derived `title` field to 255 characters. The reading view displays that derived title separately and does not repeat the first level-one heading in the body.
+
+An article should contain one level-one heading, preferably as its first block. If it has none, the server uses the first 255 characters of the unprocessed body as the title.
+
+### Digest and tags
+
+The digest and tags are separate article fields. They do not belong in the Markdown body. YAML front matter is not part of the dialect.
+
+### Mentions
+
+`@username` in ordinary text is a FreeFeed mention and is rendered as a profile link. The server extracts unique mentions from Markdown text nodes for notifications. It does not extract mentions from code, link destinations, or image alternative text.
+
+## Additional syntax
+
+### Strikethrough
+
+```markdown
+This is ~~obsolete~~.
+```
+
+### Bare links
+
+An absolute web address does not require explicit link markup:
+
+```markdown
+https://freefeed.net
+```
+
+Reading clients render it as a link. The editor only marks it visually and does not navigate on click.
+
+### Tables
+
+GFM pipe tables are supported. Colons in the delimiter row set column alignment:
+
+```markdown
+| Name | Count | Note |
+| :--- | ----: | :--: |
+| One  |    10 | yes  |
+```
+
+Inline formatting is allowed inside cells. Wide tables may scroll horizontally.
+
+### Images and captions
+
+Images use standard Markdown image syntax. Clients guarantee previews for HTTP and HTTPS URLs:
+
+```markdown
+![Alternative text](https://example.com/image.jpg 'Optional title')
+```
+
+A FreeFeed attachment URL is an ordinary image URL. The server does not extract attachments from the body, associate them with the article, or validate their ownership or current use.
+
+One non-empty line immediately after an image is its caption:
+
+```markdown
+![Alternative text](https://example.com/image.jpg)
+Caption with **bold text**, _emphasis_, [a link](https://example.com), and @username.
+```
+
+The image must occupy its own line. The caption is limited to one line and supports inline Markdown and mentions. A blank line after the image starts a normal paragraph instead:
+
+```markdown
+![Alternative text](https://example.com/image.jpg)
+
+This is not a caption.
+```
+
+### YouTube embeds
+
+A YouTube video is embedded only when its URL is placed in an explicit `embed` block:
+
+```markdown
+::: embed
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+Optional caption with **inline formatting** and @username.
+:::
+```
+
+The compact opening form is equivalent:
+
+```markdown
+:::embed
+https://youtu.be/dQw4w9WgXcQ
+:::
+```
+
+The opening marker, URL, optional caption, and closing marker must each occupy one line, with no blank lines inside the block. The caption is limited to one line and follows the same inline rules as an image caption.
+
+An ordinary YouTube URL outside this block remains a link. Invalid or unsupported embed URLs remain source text. Arbitrary embed HTML is not allowed.
+
+## Security and compatibility
+
+Raw HTML is stored but must not be interpreted as HTML by clients. It is displayed as text. Renderers must reject dangerous link schemes such as `javascript:`.
+
+The only active embedded content currently defined by this dialect is a client-generated YouTube iframe from a recognized `embed` block. User-provided iframe or script markup is never executed.
+
+Unknown syntax remains in the stored source, but clients are not required to render it specially. The following extensions are not currently part of the dialect:
+
+- galleries;
+- Vimeo and other video providers;
+- arbitrary directives or embeds;
+- footnotes, task lists, and definition lists;
+- guaranteed syntax highlighting for code blocks.

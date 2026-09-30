@@ -72,6 +72,10 @@ describe('Articles list', () => {
       'href',
       '/articles/draft-id/edit',
     );
+    expect(screen.getByRole('link', { name: 'Published article' })).toHaveAttribute(
+      'href',
+      '/articles/published-id',
+    );
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
     ).toEqual([{ published: true }, { published: false }]);

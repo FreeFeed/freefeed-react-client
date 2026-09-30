@@ -17,6 +17,7 @@ export const articleListStatuses = asyncStatesMap(GET_ARTICLES, {
 export const article = fromResponse(GET_ARTICLE, ({ payload, request }) => ({
   data: payload.article,
   requestId: request.articleId,
+  users: payload.users || [],
 }));
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);

@@ -15,23 +15,22 @@ const loadingPage = (
   </Delayed>
 );
 
-export default function Layout({ children }) {
-  // Do not allow anonymous access
+export default function Layout({ children, authenticatedOnly = true }) {
   const authenticated = useSelector((state) => state.authenticated);
   const { location, navigate } = useNouter();
   useEffect(
     () =>
       void (
+        authenticatedOnly &&
         !authenticated &&
         navigate(
           `/signin?back=${encodeURIComponent(location.pathname + location.search + location.hash)}`,
         )
       ),
-    [authenticated, navigate, location.hash, location.pathname, location.search],
+    [authenticated, authenticatedOnly, navigate, location.hash, location.pathname, location.search],
   );
 
-  if (!authenticated) {
-    // Do not allow anonymous access
+  if (authenticatedOnly && !authenticated) {
     return null;
   }
 
