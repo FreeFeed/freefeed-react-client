@@ -128,6 +128,10 @@ describe('Article editor page', () => {
           caption.textContent.replace(/\s+/g, ' ').trim(),
         ),
       ).toEqual(captionText);
+      if (types.includes('gallery')) {
+        expect(body).toHaveTextContent('<Gallery>');
+        expect(body).toHaveTextContent('</Gallery>');
+      }
     },
   );
 

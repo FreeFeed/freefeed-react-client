@@ -205,7 +205,7 @@ function renderInline(source, env) {
 export function renderArticleBody(source, imagePreviews, imageIdPrefix = '') {
   source = source.replace(/\r\n?/g, '\n');
   const env = { imagePreviews, imageIdPrefix, imageIndex: 0 };
-  const objects = parseArticleObjects(source);
+  const objects = parseArticleObjects(source).filter(({ type }) => type !== 'gallery');
   const tokens = markdown.parse(source, env);
   const titleIndex = tokens.findIndex(
     (token) => token.type === 'heading_open' && token.hLevel === 1,

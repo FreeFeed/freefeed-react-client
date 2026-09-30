@@ -104,6 +104,11 @@ describe('Article page', () => {
           caption.textContent.replace(/\s+/g, ' ').trim(),
         ),
       ).toEqual(captionText);
+      if (types.includes('gallery')) {
+        expect(document.body).toHaveTextContent('<Gallery>');
+        expect(document.body).toHaveTextContent('</Gallery>');
+        expect(document.querySelector('gallery')).toBeNull();
+      }
     },
   );
 
