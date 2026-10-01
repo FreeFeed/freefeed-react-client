@@ -1,3 +1,5 @@
+@use '../../../styles/helvetica/dark-vars.scss';
+
 .toolbar {
   display: flex;
   gap: 4px;
@@ -6,6 +8,77 @@
 }
 
 .visual {
+  :global(.milkdown) {
+    --crepe-color-background: #fff;
+    --crepe-color-on-background: #333;
+    --crepe-color-surface: #fff;
+    --crepe-color-surface-low: #f5f5f5;
+    --crepe-color-primary: #337ab7;
+    --crepe-color-hover: #eee;
+    --crepe-color-selected: #d9edf7;
+    --crepe-color-on-surface: #333;
+    --crepe-color-on-surface-variant: #555;
+    --crepe-color-outline: #777;
+    --crepe-font-default: Arial, sans-serif;
+
+    position: relative;
+
+    :global(.dark-theme) & {
+      --crepe-color-background: #{dark-vars.$bg-color};
+      --crepe-color-on-background: #{dark-vars.$text-color};
+      --crepe-color-surface: #{dark-vars.$bg-color-lighter};
+      --crepe-color-surface-low: #{dark-vars.$bg-color};
+      --crepe-color-on-surface: #{dark-vars.$text-color};
+      --crepe-color-on-surface-variant: #{dark-vars.$text-color-lighter};
+      --crepe-color-outline: #{dark-vars.$separator-color};
+      --crepe-color-primary: #{dark-vars.$link-color};
+      --crepe-color-hover: #{dark-vars.$bg-color-lightest};
+      --crepe-color-selected: #{dark-vars.$bg-highlight-color};
+    }
+  }
+
+  :global(.milkdown-icon) {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+  }
+
+  :global(.milkdown-list-item-block .label) {
+    color: inherit;
+    font-size: inherit;
+    font-weight: normal;
+    line-height: inherit;
+  }
+
+  :global(.milkdown-top-bar .top-bar-item) {
+    background: none;
+    border: 0;
+    color: var(--crepe-color-on-surface);
+    min-width: 32px;
+    padding: 4px 8px;
+    width: auto;
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-button),
+  :global(.milkdown-top-bar .top-bar-heading-option),
+  :global(.milkdown-toolbar button) {
+    background: none;
+    border: 0;
+  }
+
+  :global(.milkdown-top-bar button:focus-visible) {
+    outline: 2px solid #66afe9;
+  }
+
+  :global(.milkdown-table-block) {
+    margin-bottom: 1em;
+  }
+
+  :global(.milkdown-table-block table) {
+    display: table;
+    margin-bottom: 0;
+  }
+
   :global(.ProseMirror) {
     border: 1px solid #ccc;
     border-radius: 4px;
@@ -21,6 +94,16 @@
 
   :global(.ProseMirror-selectednode) {
     outline: 2px solid #66afe9;
+  }
+}
+
+.insertMedia {
+  border: 1px solid #ccc;
+  margin-bottom: 8px;
+  padding: 8px;
+
+  textarea {
+    margin-bottom: 8px;
   }
 }
 

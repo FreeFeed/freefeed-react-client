@@ -7,17 +7,10 @@ import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import {
-  Editor,
-  defaultValueCtx,
-  editorViewCtx,
-  editorViewOptionsCtx,
-  remarkStringifyOptionsCtx,
-  rootCtx,
-} from '@milkdown/kit/core';
-import { commonmark, htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
-import { gfm } from '@milkdown/kit/preset/gfm';
-import { history } from '@milkdown/kit/plugin/history';
+import { editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
+import { CrepeBuilder } from '@milkdown/crepe/builder';
+import { uploadConfig } from '@milkdown/kit/plugin/upload';
+import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
 import { TextSelection } from '@milkdown/kit/prose/state';
 import { $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
 import '@milkdown/kit/prose/view/style/prosemirror.css';
@@ -28,6 +21,9 @@ import Layout from './layout';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
 import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
+import { addArticleFeatures } from './crepe-features';
+import { isAttachmentUrl } from '../media-links/helpers';
+import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './edit2.module.scss';
 import bodyStyles from './view.module.scss';
 
@@ -219,16 +215,34 @@ export function ExperimentalEditor() {
   const [mode, setMode] = useState('visual');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [insertType, setInsertType] = useState(null);
+  const [mediaUrls, setMediaUrls] = useState('');
+  const [insertError, setInsertError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     const mount = document.createElement('div');
     ref.current.appendChild(mount);
-    const editor = Editor.make()
+    // Crepe's top bar handles pointerdown only; native keyboard activation emits click.
+    mount.addEventListener('click', (event) => {
+      if (event.detail === 0) {
+        event.target
+          .closest('.milkdown-top-bar button')
+          ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      }
+    });
+    const crepe = new CrepeBuilder({ root: mount, defaultValue: sampleMarkdown });
+    addArticleFeatures(crepe, (type) => {
+      setInsertType(type);
+      setMediaUrls('');
+      setInsertError('');
+    });
+    const editor = crepe.editor
       .config((ctx) => {
-        ctx.set(rootCtx, mount);
-        ctx.set(defaultValueCtx, sampleMarkdown);
-        ctx.set(editorViewOptionsCtx, {
+        // Disable local blob uploads: article media must be FreeFeed attachments.
+        ctx.update(uploadConfig.key, (options) => ({ ...options, uploader: async () => [] }));
+        ctx.update(editorViewOptionsCtx, (options) => ({
+          ...options,
           attributes: { 'aria-label': 'Visual Markdown' },
           handleKeyDown: (view, event) => {
             const { $from, $to } = view.state.selection;
@@ -252,7 +266,7 @@ export function ExperimentalEditor() {
             view.dispatch(tr.scrollIntoView());
             return true;
           },
-        });
+        }));
         ctx.update(remarkStringifyOptionsCtx, (options) => ({
           ...options,
           handlers: {
@@ -269,9 +283,6 @@ export function ExperimentalEditor() {
           },
         }));
       })
-      .use(commonmark)
-      .use(gfm)
-      .use(history)
       .use(mediaSyntaxPlugin)
       .use(mediaNodes)
       .use(
@@ -351,10 +362,52 @@ export function ExperimentalEditor() {
         editorRef.current.action((ctx) => ctx.get(editorViewCtx).focus());
       }
       setMode(nextMode);
+      setInsertType(null);
       setError('');
     } catch (error) {
       setError(error.message);
     }
+  };
+
+  const insertMedia = (event) => {
+    event.preventDefault();
+    const urls = mediaUrls.trim().split(/\s+/);
+    const valid =
+      urls.every((url) =>
+        insertType === 'embed'
+          ? getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url)
+          : /^https?:\/\//i.test(url) && isAttachmentUrl(url),
+      ) &&
+      (insertType === 'gallery' || urls.length === 1);
+    if (!valid) {
+      setInsertError(
+        insertType === 'embed' ? 'Enter one YouTube video URL.' : 'Enter FreeFeed attachment URLs.',
+      );
+      return;
+    }
+    const images = urls.map((url) => `![Image](<${new URL(url).href}>)`).join('\n\n');
+    const source =
+      insertType === 'embed'
+        ? `<Embed>${new URL(urls[0]).href}</Embed>`
+        : insertType === 'gallery'
+          ? `<Gallery>\n${images}\n</Gallery>`
+          : images;
+    editorRef.current.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const node = view.state.schema.nodes[`article_${insertType}`].create({ source });
+      const tr = view.state.tr;
+      const { $from } = view.state.selection;
+      if (['article_image', 'article_embed', 'article_gallery'].includes($from.parent.type.name)) {
+        const position = $from.after();
+        tr.insert(position, node);
+        tr.setSelection(TextSelection.create(tr.doc, position + 1));
+      } else {
+        tr.replaceSelectionWith(node);
+      }
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+    });
+    setInsertType(null);
   };
 
   return (
@@ -377,6 +430,32 @@ export function ExperimentalEditor() {
           </button>
         ))}
       </div>
+      {mode === 'visual' && insertType && (
+        <form className={styles.insertMedia} onSubmit={insertMedia} aria-label="Insert media">
+          <label htmlFor="article-media-urls">
+            {insertType === 'gallery' ? 'FreeFeed attachment URLs, one per line' : 'Media URL'}
+          </label>
+          <textarea
+            id="article-media-urls"
+            className="form-control"
+            rows={insertType === 'gallery' ? 3 : 1}
+            value={mediaUrls}
+            onChange={(event) => setMediaUrls(event.target.value)}
+            required
+          />
+          {insertError && <p role="alert">{insertError}</p>}
+          <button type="submit" className="btn btn-default btn-sm">
+            Insert
+          </button>{' '}
+          <button
+            type="button"
+            className="btn btn-default btn-sm"
+            onClick={() => setInsertType(null)}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
       <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
