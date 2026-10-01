@@ -61,6 +61,20 @@ The digest and tags are separate article fields. They do not belong in the Markd
 This is ~~obsolete~~.
 ```
 
+### Explicit line breaks and empty paragraphs
+
+`<br>`, `<br/>`, and `<br />` create a line break. The tag is case-insensitive and accepts whitespace but no attributes:
+
+```markdown
+First line<br>Second line
+
+<br />
+
+Next paragraph
+```
+
+A tag alone between blank lines represents an empty paragraph. Visual editors preserve additional empty paragraphs using this form. Inline breaks also work in captions and table cells. Tags inside code or escaped as `\<br>` remain literal text.
+
 ### Bare links
 
 An absolute web address does not require explicit link markup:
@@ -161,7 +175,7 @@ The same attachment restrictions and size-specific previews apply as for standal
 
 ## Security and compatibility
 
-Raw HTML is stored but must not be interpreted as HTML by clients. It is displayed as text. Renderers must reject dangerous link schemes such as `javascript:`.
+Raw HTML is stored but displayed as text, except for attribute-free `<br>` tags as defined above. Tags with attributes, including `<br class="example">`, remain literal text. Renderers must reject dangerous link schemes such as `javascript:`.
 
 `<Embed>` and `<Gallery>` are Markdown extensions, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
 

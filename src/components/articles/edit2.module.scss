@@ -1,0 +1,68 @@
+.toolbar {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.visual {
+  :global(.ProseMirror) {
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    min-height: 240px;
+    padding: 12px;
+
+    &:focus {
+      border-color: #66afe9;
+      box-shadow: 0 0 0 2px rgb(102 175 233 / 0.25);
+      outline: none;
+    }
+  }
+
+  :global(.ProseMirror-selectednode) {
+    outline: 2px solid #66afe9;
+  }
+}
+
+.media {
+  margin: 1em 0;
+  text-align: center;
+
+  .mediaPreview {
+    white-space: normal;
+
+    figure,
+    p {
+      margin: 0;
+    }
+  }
+
+  img {
+    max-height: 400px;
+  }
+}
+
+.mediaSource {
+  font-family: monospace;
+  margin-top: 8px;
+  resize: vertical;
+  text-align: left;
+}
+
+.mediaControls {
+  margin-top: 8px;
+}
+
+.caption {
+  min-height: 1.6em;
+  position: relative;
+}
+
+.emptyCaption::before {
+  color: #777;
+  content: attr(data-placeholder);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}

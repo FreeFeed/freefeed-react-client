@@ -4,6 +4,7 @@ import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video
 
 // Raw tags must not swallow subsequent Markdown blocks, including fenced code.
 export const articleMarkdownExtension = { remove: ['HTMLBlock'] };
+export const articleBreakPattern = /^<br\s*\/?\s*>/i;
 const articleParser = parser.configure([
   GFM,
   Subscript,

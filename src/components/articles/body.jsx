@@ -11,12 +11,25 @@ import { useLightboxItems } from '../post/attachments/visual/hooks';
 import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
-import { parseArticleObjects } from './markdown-objects';
+import { articleBreakPattern, parseArticleObjects } from './markdown-objects';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
 const renderImage = markdown.renderer.rules.image;
+
+markdown.inline.ruler.before('htmltag', 'article_break', (state, silent) => {
+  const match = articleBreakPattern.exec(state.src.slice(state.pos, state.posMax));
+  if (!match) {
+    return false;
+  }
+  if (!silent) {
+    state.push({ type: 'article_break', level: state.level });
+  }
+  state.pos += match[0].length;
+  return true;
+});
+markdown.renderer.rules.article_break = () => '<br>';
 
 markdown.renderer.rules.image = (...args) => {
   const [tokens, index, options, env] = args;

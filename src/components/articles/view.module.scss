@@ -78,6 +78,7 @@
   table {
     border-collapse: collapse;
     display: block;
+    margin-bottom: 1em;
     max-width: 100%;
     overflow-x: auto;
   }
@@ -149,6 +150,7 @@
 
   iframe {
     border: 0;
+    display: block;
     height: 100%;
     width: 100%;
   }

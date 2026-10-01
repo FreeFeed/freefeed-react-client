@@ -80,6 +80,26 @@ describe('Article page', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each(['<br>', '<br/>', '<br />', '<BR>', '<Br  />'])(
+    'renders only attribute-free breaks outside code: %s',
+    (tag) => {
+      const { container } = render(
+        <ArticleBody
+          source={`First${tag}Second\n\n${tag}\n\n<Gallery>\n</Gallery>\nCaption${tag}line\n\n| Cell |\n| --- |\n| First${tag}Second |\n\n\`${tag}\`\n\n\`\`\`html\n${tag}\n\`\`\`\n\n\\${tag}\n\n&lt;br&gt;\n\n<br onclick="alert(1)">\n\n<br class="example" />\n\n<script>alert(1)</script>`}
+        />,
+      );
+      expect(container.querySelectorAll('br')).toHaveLength(4);
+      expect(container.querySelector('p').innerHTML).toBe('First<br>Second');
+      expect(container.querySelectorAll('p')[1].innerHTML).toBe('<br>');
+      expect(container.querySelector('figcaption').innerHTML).toBe('Caption<br>line');
+      expect(container.querySelector('td').innerHTML).toBe('First<br>Second');
+      expect(container.querySelector('pre code').textContent).toBe(`${tag}\n`);
+      expect(container).toHaveTextContent('<br onclick="alert(1)">');
+      expect(container).toHaveTextContent('<br class="example" />');
+      expect(container.querySelector('script, [onclick], br[class]')).toBeNull();
+    },
+  );
+
   it.each(articleObjectCases)(
     'uses shared object boundaries: $name',
     async ({ source, types, captions, captionText }) => {
