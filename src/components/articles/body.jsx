@@ -13,6 +13,7 @@ import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
 import { articleBreakPattern, parseArticleObjects } from './markdown-objects';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
+import { useGallerySort } from './gallery-order';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
@@ -318,7 +319,7 @@ export function renderArticleBody(source, imagePreviews, imageIdPrefix = '', wid
   return markdown.renderer.render(tokens, markdown.options, env);
 }
 
-export default function ArticleBody({ source }) {
+export default function ArticleBody({ source, onReorderGallery }) {
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
   const { previews, width } = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
@@ -335,6 +336,7 @@ export default function ArticleBody({ source }) {
     () => renderArticleBody(source, previews, imageIdPrefix, width),
     [source, previews, imageIdPrefix, width],
   );
+  useGallerySort(elementRef, html, onReorderGallery);
   const onClick = (event) => {
     if (!isLeftClick(event)) {
       return;

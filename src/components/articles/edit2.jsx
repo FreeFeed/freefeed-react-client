@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Provider, useStore } from 'react-redux';
@@ -12,6 +12,7 @@ import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
 import { TextSelection } from '@milkdown/kit/prose/state';
+import { closeHistory } from '@milkdown/kit/prose/history';
 import { Decoration } from '@milkdown/kit/prose/view';
 import { $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
 import '@milkdown/kit/prose/view/style/prosemirror.css';
@@ -24,6 +25,7 @@ import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
 import { addArticleFeatures } from './crepe-features';
 import { useMilkdownUpload } from './milkdown-upload';
+import { reorderGallery } from './gallery-order';
 import { UploadProgress } from '../uploader/progress';
 import { isAttachmentUrl } from '../media-links/helpers';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
@@ -80,9 +82,13 @@ https://www.youtube.com/watch?v=dQw4w9WgXcQ
 
 function MediaBlock({ source, references, controls, onChange }) {
   const [editing, setEditing] = useState(false);
+  const onReorderGallery = useCallback(
+    (from, order) => onChange(reorderGallery(source, from, order), true),
+    [source, onChange],
+  );
   return (
     <>
-      <ArticleBody source={`${source}\n\n${references}`} />
+      <ArticleBody source={`${source}\n\n${references}`} onReorderGallery={onReorderGallery} />
       {createPortal(
         <>
           <button
@@ -138,12 +144,14 @@ function mediaView(store) {
             source={node.attrs.source}
             references={node.attrs.references}
             controls={controls}
-            onChange={(source) => {
+            onChange={(source, isolateHistory = false) => {
               const position = getPos();
               if (typeof position === 'number') {
-                view.dispatch(
-                  view.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, source }),
-                );
+                const transaction = view.state.tr.setNodeMarkup(position, undefined, {
+                  ...node.attrs,
+                  source,
+                });
+                view.dispatch(isolateHistory ? closeHistory(transaction) : transaction);
               }
             }}
           />

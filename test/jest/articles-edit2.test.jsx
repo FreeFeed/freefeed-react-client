@@ -7,6 +7,7 @@ import { blockConfig } from '@milkdown/kit/plugin/block';
 import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
+import SortableJS from 'sortablejs';
 
 import { ExperimentalEditor, sampleMarkdown } from '../../src/components/articles/edit2';
 import { renderArticleBody } from '../../src/components/articles/body';
@@ -24,6 +25,14 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getAttachmentsInfo: vi.fn(),
   createAttachment: vi.fn(),
+}));
+
+vi.mock('sortablejs', () => ({
+  default: vi.fn(function (el, options) {
+    this.el = el;
+    this.options = options;
+    this.destroy = vi.fn();
+  }),
 }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
@@ -98,6 +107,51 @@ describe('Experimental Markdown editor', () => {
         idsNotFound: [],
       }),
     }));
+  });
+
+  it('reorders gallery images with their captions, supports undo and leaves other galleries alone', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    const first = `![First](${url})\nFirst **caption**`;
+    const second = `![Second](${url})\nSecond *caption*`;
+    const gallery = `<Gallery>\n${first}\n\n${second}\n</Gallery>`;
+    setSource(`${gallery}\nCommon **caption**\n\n${gallery}\nOther caption`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(4));
+    const container = visual.querySelector('[data-gallery-from] > div');
+    await waitFor(() =>
+      expect(
+        SortableJS.mock.instances.findLast((instance) => instance.el === container),
+      ).toBeDefined(),
+    );
+    const sortable = SortableJS.mock.instances.findLast((instance) => instance.el === container);
+    const item = container.firstElementChild;
+    await act(async () => {
+      container.append(item);
+      sortable.options.onEnd({ item, oldIndex: 0, newIndex: 1 });
+    });
+    await waitFor(() => expect(visual.querySelector('img')).toHaveAttribute('alt', 'Second'));
+    const galleries = visual.querySelectorAll('[data-article-media="gallery"]');
+    expect(galleries[0].dataset.source).toBe(`<Gallery>\n${second}\n\n${first}\n</Gallery>`);
+    expect(galleries[1].dataset.source).toBe(gallery);
+    expect(screen.getAllByRole('textbox', { name: 'Gallery caption' })[0]).toHaveTextContent(
+      'Common caption',
+    );
+    expect(sortable.destroy).toHaveBeenCalled();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await waitFor(() => expect(galleries[0].dataset.source).toBe(gallery));
+    await act(async () =>
+      fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+    );
+    await waitFor(() => expect(galleries[0].dataset.source).toContain(`${second}\n\n${first}`));
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    expect(sourceView().state.doc.toString()).toContain(
+      `${second}\n\n${first}\n</Gallery>\nCommon **caption**`,
+    );
+    expect(sourceView().state.doc.toString()).toContain(`${gallery}\nOther caption`);
+    await act(async () => unmount());
   });
 
   it.each(['paste', 'drop'])('uploads a single image through Redux on %s', async (method) => {

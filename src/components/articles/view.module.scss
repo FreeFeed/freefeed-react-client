@@ -142,6 +142,15 @@
   }
 }
 
+.sortableGallery > figure,
+.sortableGallery img {
+  cursor: grab;
+}
+
+.galleryGhost {
+  opacity: 0.35;
+}
+
 .video {
   aspect-ratio: var(--article-video-aspect-ratio);
   background: #000;
