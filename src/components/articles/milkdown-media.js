@@ -118,6 +118,7 @@ export const mediaNodes = ['embed', 'gallery', 'image', 'reference'].map((name) 
     group: 'block',
     ...(name === 'reference' ? { atom: true } : { content: 'inline*', defining: true }),
     isolating: true,
+    draggable: name !== 'reference',
     attrs: {
       source: { default: '', validate: 'string' },
       references: { default: '', validate: 'string' },

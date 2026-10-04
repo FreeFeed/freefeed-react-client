@@ -11,7 +11,7 @@ import { editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx } from '
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
-import { TextSelection } from '@milkdown/kit/prose/state';
+import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
 import { Decoration } from '@milkdown/kit/prose/view';
 import { $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
@@ -127,6 +127,7 @@ function mediaView(store) {
     const preview = document.createElement('div');
     preview.className = styles.mediaPreview;
     preview.contentEditable = 'false';
+    preview.draggable = true;
     const contentDOM = document.createElement('figcaption');
     contentDOM.className = styles.caption;
     const label = {
@@ -205,7 +206,29 @@ function mediaView(store) {
         }
         return true;
       },
-      stopEvent: (event) => preview.contains(event.target) || controls.contains(event.target),
+      stopEvent: (event) => {
+        if (event.type.startsWith('drag') || event.type === 'drop') {
+          // Gallery sorting owns its item drags; ProseMirror moves whole media blocks.
+          if (
+            event.target.closest('[data-gallery-item], button') ||
+            controls.contains(event.target)
+          ) {
+            return true;
+          }
+          if (event.type === 'dragstart' && preview.contains(event.target)) {
+            const position = getPos();
+            if (typeof position === 'number') {
+              view.dispatch(
+                closeHistory(
+                  view.state.tr.setSelection(NodeSelection.create(view.state.doc, position)),
+                ),
+              );
+            }
+          }
+          return false;
+        }
+        return preview.contains(event.target) || controls.contains(event.target);
+      },
       ignoreMutation: (mutation) =>
         mutation.type !== 'selection' && !contentDOM.contains(mutation.target),
       destroy: () => queueMicrotask(() => root.unmount()),

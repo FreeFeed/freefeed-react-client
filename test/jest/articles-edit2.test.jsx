@@ -142,6 +142,77 @@ describe('Experimental Markdown editor', () => {
     },
   );
 
+  it.each(['image', 'embed', 'gallery'])(
+    'moves a whole %s block with its caption and supports undo/redo',
+    async (type) => {
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+      const source = {
+        image: `![Photo](${url})`,
+        embed: '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>',
+        gallery: `<Gallery>\n![First](${url})\nFirst *caption*\n\n![Second](${url})\nSecond **caption**\n</Gallery>`,
+      }[type];
+      setSource(`Before\n\n${source}\nCaption with **formatting** and @david.\n\nAfter`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const block = visual.querySelector('[data-article-media]');
+      if (type !== 'embed') {
+        await waitFor(() => expect(block.querySelector('img')).not.toBeNull());
+      }
+      const data = new Map();
+      const dataTransfer = {
+        files: [],
+        clearData: () => data.clear(),
+        setData: (type, value) => data.set(type, value),
+        getData: (type) => data.get(type) ?? '',
+      };
+      const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({
+        pos: 0,
+        inside: -1,
+      });
+      const updates = vi.spyOn(ProseMirrorView.prototype, 'updateState');
+      try {
+        // Images start from the actual preview, other blocks from its surrounding area.
+        const target = type === 'image' ? block.querySelector('img') : block.firstChild;
+        await act(async () => fireEvent.dragStart(target, { dataTransfer }));
+        const view = updates.mock.contexts.at(-1);
+        expect(view.dragging.slice.content.firstChild.type.name).toBe(`article_${type}`);
+        expect(view.dragging.slice.content.firstChild.textContent).toBe(
+          'Caption with formatting and @david.',
+        );
+        expect(data.get('text/html')).toContain(`data-article-media="${type}"`);
+        for (const [index, element] of [...visual.children].entries()) {
+          vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+            new DOMRect(0, index * 100, 600, 100),
+          );
+        }
+        coords.mockReturnValue({ pos: view.state.doc.content.size, inside: -1 });
+        await act(async () => fireEvent.drop(visual, { dataTransfer, clientY: 1000 }));
+        expect(view.state.doc.child(1).textContent).toBe('After');
+        expect(view.state.doc.child(2).type.name).toBe(`article_${type}`);
+        expect(visual.querySelectorAll('[data-article-media]')).toHaveLength(1);
+        expect(createAttachment).not.toHaveBeenCalled();
+        await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+        expect(view.state.doc.child(1).type.name).toBe(`article_${type}`);
+        await act(async () =>
+          fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+        );
+        expect(view.state.doc.child(2).type.name).toBe(`article_${type}`);
+        await act(async () => fireEvent.click(screen.getByText('Source')));
+        expect(sourceView().state.doc.toString().trim()).toBe(
+          `Before\n\nAfter\n\n${source}\nCaption with **formatting** and @david.`,
+        );
+      } finally {
+        coords.mockRestore();
+        updates.mockRestore();
+        // Crepe's drop indicator hides asynchronously before its context is destroyed.
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+        await act(async () => unmount());
+      }
+    },
+  );
+
   it.each([false, true])(
     'removes a standalone image and supports undo/redo (caption: %s)',
     async (caption) => {
@@ -262,6 +333,13 @@ describe('Experimental Markdown editor', () => {
       ).toBeDefined(),
     );
     const sortable = SortableJS.mock.instances.findLast((instance) => instance.el === container);
+    const setData = vi.fn();
+    await act(async () =>
+      fireEvent.dragStart(container.querySelector('img'), {
+        dataTransfer: { files: [], setData, clearData: vi.fn() },
+      }),
+    );
+    expect(setData).not.toHaveBeenCalled();
     const item = container.firstElementChild;
     await act(async () => {
       container.append(item);
