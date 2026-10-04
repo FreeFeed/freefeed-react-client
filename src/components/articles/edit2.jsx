@@ -92,6 +92,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
         source={`${source}\n\n${references}`}
         onReorderGallery={onReorderGallery}
         onRemoveImage={onRemoveImage}
+        maxImageHeight={400}
       />
       {createPortal(
         <>

@@ -340,10 +340,15 @@ export function renderArticleBody(
   return markdown.renderer.render(tokens, markdown.options, env);
 }
 
-export default function ArticleBody({ source, onReorderGallery, onRemoveImage }) {
+export default function ArticleBody({
+  source,
+  onReorderGallery,
+  onRemoveImage,
+  maxImageHeight = window.innerHeight * 0.8,
+}) {
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
-  const { previews, width } = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
+  const { previews, width } = useArticleImagePreviews(source, elementRef, maxImageHeight);
   const attachments = useMemo(
     () => [...previews.values()].map(({ attachment }) => attachment),
     [previews],

@@ -112,6 +112,36 @@ describe('Experimental Markdown editor', () => {
     }));
   });
 
+  it.each([
+    [1200, 1600, 300, 400],
+    [1200, 900, 533, 400],
+    [1600, 800, 600, 300],
+    [200, 100, 200, 100],
+  ])(
+    'fits a %s × %s image into the editor without changing its proportions',
+    async (width, height, previewWidth, previewHeight) => {
+      getAttachmentsInfo.mockImplementation(async (ids) => ({
+        json: async () => ({
+          attachments: ids.map((id) => ({ id, mediaType: 'image', width, height })),
+          idsNotFound: [],
+        }),
+      }));
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const id = `11111111-2222-3333-4444-${String(width * 10000 + height).padStart(12, '0')}`;
+      setSource(`![Photo](${attachmentPreviewUrl(id, 'image')})`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const image = await screen.findByRole('img', { name: 'Photo' });
+      expect(image).toHaveAttribute('width', String(previewWidth));
+      expect(image).toHaveAttribute('height', String(previewHeight));
+      expect(image).toHaveAttribute(
+        'src',
+        attachmentPreviewUrl(id, 'image', previewWidth, previewHeight),
+      );
+      await act(async () => unmount());
+    },
+  );
+
   it.each([false, true])(
     'removes a standalone image and supports undo/redo (caption: %s)',
     async (caption) => {
