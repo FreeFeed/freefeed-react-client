@@ -4,37 +4,75 @@ import { EditorView } from 'codemirror';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
+import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
+import { applyMiddleware, combineReducers, createStore } from 'redux';
+import { Provider } from 'react-redux';
 
 import { ExperimentalEditor, sampleMarkdown } from '../../src/components/articles/edit2';
 import { renderArticleBody } from '../../src/components/articles/body';
 import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
-import { attachmentPreviewUrl, getAttachmentsInfo } from '../../src/services/api';
-import { StateProvider } from './state-provider';
+import { attachmentPreviewUrl, getAttachmentsInfo, createAttachment } from '../../src/services/api';
 import { addArticleFeatures } from '../../src/components/articles/crepe-features';
+import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
+import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
+import {
+  attachmentUploads,
+  attachmentUploadStatuses,
+} from '../../src/redux/reducers/attachment-uploads';
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getAttachmentsInfo: vi.fn(),
+  createAttachment: vi.fn(),
 }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
 const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
 beforeAll(() => {
+  vi.stubGlobal(
+    'ClipboardEvent',
+    class extends Event {
+      constructor(type, options) {
+        super(type, options);
+        this.clipboardData = options.clipboardData;
+      }
+    },
+  );
+  vi.stubGlobal(
+    'DragEvent',
+    class extends MouseEvent {
+      constructor(type, options) {
+        super(type, options);
+        this.dataTransfer = options.dataTransfer;
+      }
+    },
+  );
   Range.prototype.getClientRects = () => [];
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
 afterAll(() => {
+  vi.unstubAllGlobals();
   Range.prototype.getClientRects = originalRangeGetClientRects;
   Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
 });
 
 async function openEditor() {
+  const store = createStore(
+    combineReducers({
+      attachmentUploads,
+      attachmentUploadStatuses,
+      serverInfo: (state = { attachments: { fileSizeLimit: Infinity } }) => state,
+      serverInfoStatus: (state = { initial: false, success: true }) => state,
+      showHDRImages: (state = false) => state,
+    }),
+    applyMiddleware(abortableUploadMiddleware, asyncMiddleware),
+  );
   let result;
   await act(async () => {
     result = render(
-      <StateProvider state={{ showHDRImages: false }}>
+      <Provider store={store}>
         <ExperimentalEditor />
-      </StateProvider>,
+      </Provider>,
     );
   });
   await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
@@ -53,12 +91,176 @@ function setSource(source) {
 
 describe('Experimental Markdown editor', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     getAttachmentsInfo.mockImplementation(async (ids) => ({
       json: async () => ({
         attachments: ids.map((id) => ({ id, mediaType: 'image', width: 1200, height: 900 })),
         idsNotFound: [],
       }),
     }));
+  });
+
+  it.each(['paste', 'drop'])('uploads a single image through Redux on %s', async (method) => {
+    let finish;
+    createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    setSource('Before');
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const file = new File(['image'], 'photo[1].png', { type: 'image/png' });
+    const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({ pos: 1 });
+    fireEvent[method](visual, {
+      clipboardData: {
+        files: [file],
+        getData: (type) => (type === 'text/html' ? '<img src="file:///photo.png">' : ''),
+      },
+      dataTransfer: { files: [file], types: ['Files'], getData: () => '' },
+    });
+    coords.mockRestore();
+    await waitFor(() =>
+      expect(createAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ file, name: file.name }),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
+      ),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
+    expect(screen.getByText('Source')).toBeDisabled();
+    const id = '11111111-2222-3333-4444-555555555555';
+    await act(async () => finish({ attachments: { id, fileName: file.name, mediaType: 'image' } }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(visual.querySelector('[data-article-media="image"]')).not.toBeNull();
+    expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull();
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toContain(
+      `![photo\\[1\\].png](${attachmentPreviewUrl(id, 'image')})`,
+    );
+    expect(sourceView().state.doc.toString()).toContain('Before');
+    await act(async () => unmount());
+  });
+
+  it.each(['paste', 'drop'])(
+    'groups images on %s in file order at the mapped position',
+    async (method) => {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
+      );
+      const { unmount } = await openEditor();
+      fireEvent.click(screen.getByText('Source'));
+      setSource('Before after');
+      fireEvent.click(screen.getByText('Visual'));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      await act(async () => {
+        visual.focus();
+        window.getSelection().collapse(visual.querySelector('p').firstChild, 7);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      const files = [
+        new File(['image'], 'first.png', { type: 'image/png' }),
+        new File(['text'], 'text.txt', { type: 'text/plain' }),
+        new File(['image'], 'second.png', { type: 'image/png' }),
+      ];
+      const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({ pos: 8 });
+      fireEvent[method](visual, {
+        clipboardData: { files, getData: () => '' },
+        dataTransfer: { files, types: ['Files'], getData: () => '' },
+      });
+      coords.mockRestore();
+      await waitFor(() => expect(uploads.size).toBe(2));
+      await act(async () => {
+        const text = visual.querySelector('p').firstChild;
+        text.textContent = 'Edited ' + text.textContent;
+      });
+      const firstId = '11111111-2222-3333-4444-555555555555';
+      const secondId = '77777777-7777-4777-8777-777777777777';
+      await act(async () =>
+        uploads.get('second.png')({ attachments: { id: secondId, fileName: 'second.png' } }),
+      );
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      await act(async () =>
+        uploads.get('first.png')({ attachments: { id: firstId, fileName: 'first.png' } }),
+      );
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(1);
+      fireEvent.click(screen.getByText('Source'));
+      const source = sourceView().state.doc.toString();
+      expect(source).toContain(
+        `Edited Before \n\n<Gallery>\n![first.png](${attachmentPreviewUrl(firstId, 'image')})\n\n![second.png](${attachmentPreviewUrl(secondId, 'image')})\n</Gallery>\n\nafter`,
+      );
+      await act(async () => unmount());
+    },
+  );
+
+  it.each([false, true])(
+    'clears the placeholder after upload failures (all failed: %s)',
+    async (allFailed) => {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve, reject) => uploads.set(file.name, { resolve, reject })),
+      );
+      const { unmount } = await openEditor();
+      fireEvent.click(screen.getByText('Source'));
+      setSource('Before');
+      fireEvent.click(screen.getByText('Visual'));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const files = ['first.png', 'second.png'].map(
+        (name) => new File(['image'], name, { type: 'image/png' }),
+      );
+      fireEvent.paste(visual, { clipboardData: { files, getData: () => '' } });
+      await waitFor(() => expect(uploads.size).toBe(2));
+      await act(async () => uploads.get('second.png').reject(new Error('Network error')));
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(screen.getByText('Network error')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      await act(async () => {
+        if (allFailed) {
+          uploads.get('first.png').reject(new Error('First upload failed'));
+        } else {
+          uploads.get('first.png').resolve({
+            attachments: { id: '11111111-2222-3333-4444-555555555555', fileName: 'first.png' },
+          });
+        }
+      });
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(screen.getByText('Source')).toBeEnabled();
+      expect(visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(
+        allFailed ? 0 : 1,
+      );
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain('Before');
+      expect(sourceView().state.doc.toString()).not.toContain('second.png');
+      await act(async () => unmount());
+    },
+  );
+
+  it('aborts an upload without inserting an image', async () => {
+    let signal;
+    let failUpload;
+    createAttachment.mockImplementation((params, options) => {
+      signal = options.signal;
+      return new Promise((resolve, reject) => (failUpload = reject));
+    });
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    setSource('Before');
+    fireEvent.click(screen.getByText('Visual'));
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Visual Markdown' }), {
+      clipboardData: {
+        files: [new File(['image'], 'photo.png', { type: 'image/png' })],
+        getData: () => '',
+      },
+    });
+    await waitFor(() => expect(signal).toBeDefined());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByTitle('Abort'));
+    confirm.mockRestore();
+    expect(signal.aborted).toBe(true);
+    await act(async () => failUpload(new Error('Request aborted')));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toBe('Before\n');
+    await act(async () => unmount());
   });
 
   it('disables block handles without removing the slash menu or toolbars', async () => {
@@ -81,7 +283,7 @@ describe('Experimental Markdown editor', () => {
         });
       });
       expect(root.querySelector('.milkdown-block-handle')).toHaveAttribute('data-show', 'false');
-      expect(root.querySelector('.milkdown-slash-menu')).not.toBeNull();
+      await waitFor(() => expect(root.querySelector('.milkdown-slash-menu')).not.toBeNull());
       expect(root.querySelector('.milkdown-top-bar')).not.toBeNull();
       expect(root.querySelector('.milkdown-toolbar')).not.toBeNull();
       // Confirm that the simulated pointer movement would show an enabled handle.

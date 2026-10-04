@@ -9,9 +9,10 @@ import { markdown } from '@codemirror/lang-markdown';
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
-import { uploadConfig } from '@milkdown/kit/plugin/upload';
+import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
 import { TextSelection } from '@milkdown/kit/prose/state';
+import { Decoration } from '@milkdown/kit/prose/view';
 import { $view, getMarkdown, replaceAll } from '@milkdown/kit/utils';
 import '@milkdown/kit/prose/view/style/prosemirror.css';
 
@@ -22,6 +23,8 @@ import { articleBreakPattern, articleMarkdownExtension } from './markdown-object
 import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
 import { addArticleFeatures } from './crepe-features';
+import { useMilkdownUpload } from './milkdown-upload';
+import { UploadProgress } from '../uploader/progress';
 import { isAttachmentUrl } from '../media-links/helpers';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './edit2.module.scss';
@@ -218,6 +221,7 @@ export function ExperimentalEditor() {
   const [insertType, setInsertType] = useState(null);
   const [mediaUrls, setMediaUrls] = useState('');
   const [insertError, setInsertError] = useState('');
+  const { uploader, isUploading, uploadProgressProps } = useMilkdownUpload();
 
   useEffect(() => {
     let cancelled = false;
@@ -239,11 +243,38 @@ export function ExperimentalEditor() {
     });
     const editor = crepe.editor
       .config((ctx) => {
-        // Disable local blob uploads: article media must be FreeFeed attachments.
-        ctx.update(uploadConfig.key, (options) => ({ ...options, uploader: async () => [] }));
+        ctx.update(uploadConfig.key, (options) => ({
+          ...options,
+          uploader,
+          enableHtmlFileUploader: true,
+          getInsertPos: (event, ctx, position) => {
+            const { doc } = ctx.get(editorViewCtx).state;
+            const $position = doc.resolve(position);
+            return ['article_image', 'article_embed', 'article_gallery'].includes(
+              $position.parent.type.name,
+            )
+              ? $position.after()
+              : position;
+          },
+          uploadWidgetFactory: (position, spec) => {
+            const placeholder = document.createElement('span');
+            placeholder.className = styles.uploadPlaceholder;
+            placeholder.setAttribute('role', 'status');
+            const spinner = document.createElement('span');
+            spinner.className = styles.uploadSpinner;
+            spinner.setAttribute('aria-hidden', 'true');
+            placeholder.append(spinner, ' Uploading image…');
+            return Decoration.widget(position, placeholder, spec);
+          },
+        }));
         ctx.update(editorViewOptionsCtx, (options) => ({
           ...options,
           attributes: { 'aria-label': 'Visual Markdown' },
+          // File pastes take precedence over Crepe's HTML clipboard handler.
+          handlePaste: (view, event, slice) =>
+            Array.from(event.clipboardData?.files ?? []).some((file) =>
+              file.type.startsWith('image/'),
+            ) && uploadPlugin.key().get(view.state).props.handlePaste(view, event, slice),
           handleKeyDown: (view, event) => {
             const { $from, $to } = view.state.selection;
             if (
@@ -348,7 +379,7 @@ export function ExperimentalEditor() {
       }
       mount.remove();
     };
-  }, [store]);
+  }, [store, uploader]);
 
   const selectMode = (nextMode) => {
     if (nextMode === mode) {
@@ -423,7 +454,7 @@ export function ExperimentalEditor() {
             key={value}
             className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
             aria-pressed={mode === value}
-            disabled={!ready && (value === 'visual' || !error)}
+            disabled={isUploading || (!ready && (value === 'visual' || !error))}
             onClick={() => selectMode(value)}
           >
             {label}
@@ -459,6 +490,7 @@ export function ExperimentalEditor() {
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
       <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
+      <UploadProgress {...uploadProgressProps} allowRetry={false} />
       {mode === 'source' && <SourceEditor value={source} onChange={setSource} />}
     </>
   );

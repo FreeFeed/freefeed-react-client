@@ -132,6 +132,29 @@
   text-align: left;
 }
 
+.uploadPlaceholder {
+  align-items: center;
+  color: #777;
+  display: inline-flex;
+  gap: 8px;
+  padding: 8px;
+}
+
+.uploadSpinner {
+  animation: upload-spin 0.8s linear infinite;
+  border: 2px solid #bbb;
+  border-radius: 50%;
+  border-top-color: #337ab7;
+  height: 18px;
+  width: 18px;
+}
+
+@keyframes upload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .mediaControls {
   margin-top: 8px;
 }
