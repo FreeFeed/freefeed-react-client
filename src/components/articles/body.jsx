@@ -2,6 +2,7 @@ import { useId, useMemo, useRef } from 'react';
 import { Remarkable, utils } from 'remarkable';
 import { linkify } from 'remarkable/linkify';
 import { mentions } from 'social-text-tokenizer';
+import { faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import { getDefaultAspectRatio } from '../link-preview/video';
 import styles from './view.module.scss';
@@ -14,10 +15,13 @@ import { isLeftClick } from '../../utils';
 import { articleBreakPattern, parseArticleObjects } from './markdown-objects';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
 import { useGallerySort } from './gallery-order';
+import attachmentStyles from '../post/attachments/visual/visual.module.scss';
 
 const tokenizeMentions = mentions();
 const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
 const renderImage = markdown.renderer.rules.image;
+const [iconWidth, iconHeight, , , iconPath] = faTimes.icon;
+const removeIcon = `<svg class="fa-icon" aria-hidden="true" focusable="false" viewBox="0 0 ${iconWidth} ${iconHeight}"><path fill="currentColor" d="${iconPath}" /></svg>`;
 
 markdown.inline.ruler.before('htmltag', 'article_break', (state, silent) => {
   const match = articleBreakPattern.exec(state.src.slice(state.pos, state.posMax));
@@ -54,15 +58,26 @@ markdown.renderer.rules.image = (...args) => {
     '<img',
     `<img id="${id}" data-attachment-id="${attachmentId}"${tokens[index].articleFrom !== undefined ? ` data-source-from="${tokens[index].articleFrom}"` : ''} width="${dimensions.width}" height="${dimensions.height}" loading="lazy" referrerpolicy="no-referrer"`,
   );
+  const withRemoveButton = (content) => {
+    if (!env.editableImages || tokens[index].articleFrom === undefined) {
+      return content;
+    }
+    const label = utils.escapeHtml(
+      `Remove image${tokens[index].alt ? `: ${tokens[index].alt}` : ''}`,
+    );
+    return `<span class="${styles.removableImage}">${content}<button type="button" class="${attachmentStyles.overlay} ${attachmentStyles['overlay--remove']} ${attachmentStyles['overlay--button']}" data-remove-image="${tokens[index].articleFrom}" aria-label="${label}" title="Remove image">${removeIcon}</button></span>`;
+  };
   for (let previous = index - 1; previous >= 0; previous--) {
     if (tokens[previous].type === 'link_close') {
       break;
     }
     if (tokens[previous].type === 'link_open') {
-      return image;
+      return withRemoveButton(image);
     }
   }
-  return `<a href="${utils.escapeHtml(attachmentPreviewUrl(attachmentId, 'original'))}" target="_blank" rel="noreferrer">${image}</a>`;
+  return withRemoveButton(
+    `<a href="${utils.escapeHtml(attachmentPreviewUrl(attachmentId, 'original'))}" target="_blank" rel="noreferrer">${image}</a>`,
+  );
 };
 markdown.renderer.rules.figure_open = (tokens, index, options, env) => {
   const size = env.gallerySizes?.[env.galleryImageIndex];
@@ -179,7 +194,7 @@ function mediaBlocks(open, inline, close, objects, source, from, to, env) {
       object.type === 'image' && parseInline(source.slice(object.from, object.to), env)[0];
     if (
       object.type === 'image' &&
-      ((!object.caption && !env.gallerySizes) ||
+      ((!object.caption && !env.gallerySizes && !env.editableImages) ||
         !env.imagePreviews?.has(freefeedAttachmentId(image?.src)))
     ) {
       continue;
@@ -302,9 +317,15 @@ function renderInline(source, env) {
   return markdown.renderer.renderInline(parseInline(source, env), markdown.options, env);
 }
 
-export function renderArticleBody(source, imagePreviews, imageIdPrefix = '', width = 600) {
+export function renderArticleBody(
+  source,
+  imagePreviews,
+  imageIdPrefix = '',
+  width = 600,
+  editableImages = false,
+) {
   source = source.replace(/\r\n?/g, '\n');
-  const env = { source, width, imagePreviews, imageIdPrefix, imageIndex: 0 };
+  const env = { source, width, imagePreviews, imageIdPrefix, imageIndex: 0, editableImages };
   const objects = parseArticleObjects(source);
   const tokens = markdown.parse(source, env);
   const titleIndex = tokens.findIndex(
@@ -319,7 +340,7 @@ export function renderArticleBody(source, imagePreviews, imageIdPrefix = '', wid
   return markdown.renderer.render(tokens, markdown.options, env);
 }
 
-export default function ArticleBody({ source, onReorderGallery }) {
+export default function ArticleBody({ source, onReorderGallery, onRemoveImage }) {
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
   const { previews, width } = useArticleImagePreviews(source, elementRef, window.innerHeight * 0.8);
@@ -333,11 +354,18 @@ export default function ArticleBody({ source, onReorderGallery }) {
     [attachments, lightboxItems],
   );
   const html = useMemo(
-    () => renderArticleBody(source, previews, imageIdPrefix, width),
-    [source, previews, imageIdPrefix, width],
+    () => renderArticleBody(source, previews, imageIdPrefix, width, Boolean(onRemoveImage)),
+    [source, previews, imageIdPrefix, width, onRemoveImage],
   );
   useGallerySort(elementRef, html, onReorderGallery);
   const onClick = (event) => {
+    const removeButton = event.target.closest('button[data-remove-image]');
+    if (removeButton && onRemoveImage) {
+      event.preventDefault();
+      event.stopPropagation();
+      onRemoveImage(Number(removeButton.dataset.removeImage));
+      return;
+    }
     if (!isLeftClick(event)) {
       return;
     }

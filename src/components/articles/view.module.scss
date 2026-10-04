@@ -151,6 +151,17 @@
   opacity: 0.35;
 }
 
+.removableImage {
+  display: inline-block;
+  max-width: 100%;
+  position: relative;
+  vertical-align: top;
+
+  img {
+    display: block;
+  }
+}
+
 .video {
   aspect-ratio: var(--article-video-aspect-ratio);
   background: #000;

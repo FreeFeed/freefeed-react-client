@@ -25,7 +25,7 @@ import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
 import { addArticleFeatures } from './crepe-features';
 import { useMilkdownUpload } from './milkdown-upload';
-import { reorderGallery } from './gallery-order';
+import { removeGalleryImage, reorderGallery } from './gallery-order';
 import { UploadProgress } from '../uploader/progress';
 import { isAttachmentUrl } from '../media-links/helpers';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
@@ -80,7 +80,7 @@ https://www.youtube.com/watch?v=dQw4w9WgXcQ
 Последний абзац.
 `;
 
-function MediaBlock({ source, references, controls, onChange }) {
+function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
   const [editing, setEditing] = useState(false);
   const onReorderGallery = useCallback(
     (from, order) => onChange(reorderGallery(source, from, order), true),
@@ -88,7 +88,11 @@ function MediaBlock({ source, references, controls, onChange }) {
   );
   return (
     <>
-      <ArticleBody source={`${source}\n\n${references}`} onReorderGallery={onReorderGallery} />
+      <ArticleBody
+        source={`${source}\n\n${references}`}
+        onReorderGallery={onReorderGallery}
+        onRemoveImage={onRemoveImage}
+      />
       {createPortal(
         <>
           <button
@@ -144,6 +148,25 @@ function mediaView(store) {
             source={node.attrs.source}
             references={node.attrs.references}
             controls={controls}
+            onRemoveImage={(from) => {
+              const position = getPos();
+              if (typeof position !== 'number') {
+                return;
+              }
+              const transaction = view.state.tr;
+              if (node.type.name === 'article_image') {
+                transaction.delete(position, position + node.nodeSize);
+              } else if (node.type.name === 'article_gallery') {
+                transaction.setNodeMarkup(position, undefined, {
+                  ...node.attrs,
+                  source: removeGalleryImage(node.attrs.source, from),
+                });
+              } else {
+                return;
+              }
+              view.dispatch(closeHistory(transaction).scrollIntoView());
+              view.focus();
+            }}
             onChange={(source, isolateHistory = false) => {
               const position = getPos();
               if (typeof position === 'number') {

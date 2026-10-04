@@ -142,6 +142,7 @@ describe('Article page', () => {
     render(<ArticleBody source={source} />);
     const first = await screen.findByRole('img', { name: 'First' });
     const second = screen.getByRole('img', { name: 'Second' });
+    expect(screen.queryByRole('button', { name: /^Remove image/ })).toBeNull();
     const gallery = first.closest('figure[data-gallery-from]');
     expect(gallery.querySelector(':scope > figcaption')).toHaveTextContent(
       'Common caption second line',

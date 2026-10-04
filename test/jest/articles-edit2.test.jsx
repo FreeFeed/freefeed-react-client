@@ -12,6 +12,7 @@ import SortableJS from 'sortablejs';
 import { ExperimentalEditor, sampleMarkdown } from '../../src/components/articles/edit2';
 import { renderArticleBody } from '../../src/components/articles/body';
 import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
+import { openLightbox } from '../../src/services/lightbox';
 import { attachmentPreviewUrl, getAttachmentsInfo, createAttachment } from '../../src/services/api';
 import { addArticleFeatures } from '../../src/components/articles/crepe-features';
 import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
@@ -34,6 +35,8 @@ vi.mock('sortablejs', () => ({
     this.destroy = vi.fn();
   }),
 }));
+
+vi.mock('../../src/services/lightbox', () => ({ openLightbox: vi.fn() }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
 const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
@@ -107,6 +110,108 @@ describe('Experimental Markdown editor', () => {
         idsNotFound: [],
       }),
     }));
+  });
+
+  it.each([false, true])(
+    'removes a standalone image and supports undo/redo (caption: %s)',
+    async (caption) => {
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+      const image = `![Photo](${url})${caption ? '\nPhoto **caption**' : ''}`;
+      setSource(`Before\n\n${image}\n\nAfter`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const button = await screen.findByRole('button', { name: 'Remove image: Photo' });
+      expect(button).toHaveAttribute('type', 'button');
+      await act(async () => fireEvent.click(button));
+      expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+      expect(visual).toHaveFocus();
+      expect(visual).toHaveTextContent('Before');
+      expect(visual).toHaveTextContent('After');
+      expect(openLightbox).not.toHaveBeenCalled();
+      await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+      await screen.findByRole('button', { name: 'Remove image: Photo' });
+      if (caption) {
+        expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+          'Photo caption',
+        );
+      }
+      await act(async () =>
+        fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+      );
+      expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      expect(sourceView().state.doc.toString().trim()).toBe('Before\n\nAfter');
+      await act(async () => unmount());
+    },
+  );
+
+  it('keeps the editor usable after removing its only image and restores it with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`![Only image](${url})\nOnly **caption**`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove image: Only image' })),
+    );
+    expect(visual.querySelector('[data-article-media]')).toBeNull();
+    expect(visual.querySelector('p')).not.toBeNull();
+    expect(visual).toHaveFocus();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: Only image' });
+    expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+      'Only caption',
+    );
+    await act(async () => unmount());
+  });
+
+  it('removes a gallery image independently, retains captions and restores the last image with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    const first = `![First](${url})\nFirst **caption**`;
+    const second = `![Second](${url})\nSecond *caption*`;
+    const gallery = `<Gallery>\n${first}\n\n${second}\n</Gallery>`;
+    setSource(`${gallery}\nCommon **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const button = await screen.findByRole('button', { name: 'Remove image: Second' });
+    await act(async () => fireEvent.click(button.querySelector('path')));
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    const node = visual.querySelector('[data-article-media="gallery"]');
+    expect(node.dataset.source).toContain(first);
+    expect(node.dataset.source).not.toContain(second);
+    expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
+      'Common caption',
+    );
+    expect(openLightbox).not.toHaveBeenCalled();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: Second' });
+    expect(node.dataset.source).toBe(gallery);
+    await act(async () =>
+      fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Remove image: First' })),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(0));
+    expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
+      'Common caption',
+    );
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: First' });
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const source = sourceView().state.doc.toString();
+    expect(source).toContain(first);
+    expect(source).not.toContain(second);
+    expect(source).toContain('</Gallery>\nCommon **caption**');
+    expect(source).toContain('After');
+    await act(async () => unmount());
   });
 
   it('reorders gallery images with their captions, supports undo and leaves other galleries alone', async () => {

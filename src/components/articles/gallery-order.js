@@ -2,6 +2,23 @@ import { useEffect } from 'react';
 
 import { parseArticleObjects } from './markdown-objects';
 import styles from './view.module.scss';
+import attachmentStyles from '../post/attachments/visual/visual.module.scss';
+
+export function removeGalleryImage(source, imageFrom) {
+  const objects = parseArticleObjects(source);
+  const image = objects.find(({ type, from }) => type === 'image' && from === imageFrom);
+  if (
+    !image ||
+    !objects.some(
+      ({ type, contentFrom, contentTo }) =>
+        type === 'gallery' && image.from >= contentFrom && image.to <= contentTo,
+    )
+  ) {
+    return source;
+  }
+  const end = image.caption?.to ?? image.to;
+  return source.slice(0, image.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));
+}
 
 export function reorderGallery(source, galleryFrom, order) {
   const objects = parseArticleObjects(source);
@@ -60,6 +77,8 @@ export function useGallerySort(elementRef, html, onReorder) {
             draggable: '> figure[data-gallery-item]',
             animation: 150,
             ghostClass: styles.galleryGhost,
+            filter: `.${attachmentStyles['overlay--button']}`,
+            preventOnFilter: false,
             onEnd({ item, oldIndex, newIndex }) {
               if (oldIndex === newIndex) {
                 return;
