@@ -565,6 +565,152 @@ Video **caption**
     );
   });
 
+  it('wraps list items in paragraphs only in loose lists', () => {
+    const { container } = render(
+      <ArticleBody
+        source={
+          '- Tight one\n- Tight two\n  - Nested\n\n3. Third\n4. Fourth\n\n- Loose one\n\n- Loose two'
+        }
+      />,
+    );
+    const lists = container.querySelectorAll(':scope > div > ul, :scope > div > ol');
+    expect(lists).toHaveLength(3);
+    expect(lists[0].querySelector('li > p')).toBeNull();
+    expect(lists[0].children[0].innerHTML).toBe('Tight one');
+    expect(lists[0].querySelector('li li').innerHTML).toBe('Nested');
+    expect(lists[1].tagName).toBe('OL');
+    expect(lists[1]).toHaveAttribute('start', '3');
+    expect(lists[1].querySelector('p')).toBeNull();
+    expect(lists[2].querySelectorAll(':scope > li > p')).toHaveLength(2);
+  });
+
+  it.each([
+    ['[Link](https://example.com/path)', 'https://example.com/path'],
+    ['[Link](http://example.com)', 'http://example.com'],
+    ['[Link](mailto:me@example.com)', 'mailto:me@example.com'],
+    ['[Link](/relative/path?q=1#hash)', '/relative/path?q=1#hash'],
+    ['[Link](relative.html)', 'relative.html'],
+    ['[Link](//example.com/x)', '//example.com/x'],
+    ['[Link][ref]\n\n[ref]: https://example.com', 'https://example.com'],
+  ])('links safe URLs: %s', (source, href) => {
+    render(<ArticleBody source={source} />);
+    expect(screen.getByRole('link', { name: 'Link' })).toHaveAttribute('href', href);
+  });
+
+  it.each([
+    '[Link](javascript:alert(1))',
+    '[Link](JavaScript:alert(1))',
+    '[Link](<java&#x09;script:alert(1)>)',
+    '[Link](&#106;avascript:alert(1))',
+    '[Link](vbscript:msgbox(1))',
+    '[Link](data:text/html;base64,PHNjcmlwdD4=)',
+    '[Link](file:///etc/passwd)',
+    '[Link][ref]\n\n[ref]: javascript:alert(1)',
+  ])('does not link unsafe URLs: %s', (source) => {
+    const { container } = render(<ArticleBody source={source} />);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('p')).toHaveTextContent('Link');
+  });
+
+  it('links mentions in text but not in links or code', () => {
+    const { container } = render(
+      <ArticleBody
+        source={
+          'Hi @alice and **@bob**, [@carol](https://example.com) `@dave` https://example.com/@erin\n\n```\n@frank\n```\n\n# Title\n\n## @grace'
+        }
+      />,
+    );
+    expect(
+      [...container.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]),
+    ).toEqual([
+      ['@alice', '/alice'],
+      ['@bob', '/bob'],
+      ['@carol', 'https://example.com'],
+      ['https://example.com/@erin', 'https://example.com/@erin'],
+      ['@grace', '/grace'],
+    ]);
+    expect(container.querySelector('p code').textContent).toBe('@dave');
+    expect(container.querySelector('pre code').textContent).toBe('@frank\n');
+  });
+
+  it('renders reference-style links and images', async () => {
+    const { container } = render(
+      <ArticleBody
+        source={`[Full][one] and [collapsed][] and [shortcut] and [missing][nothing]\n\nInline ![Pic][photo] and ![Other][nothing]\n\n![Block][photo]\n\n[one]: https://example.com/1 "Title one"\n[collapsed]: https://example.com/2\n[shortcut]: /three\n[photo]: ${imageUrl}`}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Full' })).toHaveAttribute(
+      'href',
+      'https://example.com/1',
+    );
+    expect(screen.getByRole('link', { name: 'Full' })).toHaveAttribute('title', 'Title one');
+    expect(screen.getByRole('link', { name: 'collapsed' })).toHaveAttribute(
+      'href',
+      'https://example.com/2',
+    );
+    expect(screen.getByRole('link', { name: 'shortcut' })).toHaveAttribute('href', '/three');
+    expect(screen.queryByRole('link', { name: 'missing' })).toBeNull();
+    expect(await screen.findAllByRole('img', { name: /Pic|Block/ })).toHaveLength(2);
+    expect(screen.getByRole('img', { name: 'Pic' }).closest('p')).toHaveTextContent('Inline');
+    expect(container).toHaveTextContent('[missing][nothing]');
+    expect(container).toHaveTextContent('![Other][nothing]');
+    expect(container).not.toHaveTextContent('[one]:');
+  });
+
+  it('shows raw HTML as text', () => {
+    const { container } = render(
+      <ArticleBody
+        source={
+          '<div class="x">Block</div>\n\nInline <b>bold</b> and <img src=x onerror=alert(1)>\n\n<iframe src="https://example.com"></iframe>\n\n<a href="https://example.com">raw link</a>'
+        }
+      />,
+    );
+    expect(container.querySelector('.body div, b, img, iframe, a, [onerror]')).toBeNull();
+    expect(container).toHaveTextContent('<div class="x">Block</div>');
+    expect(container).toHaveTextContent('Inline <b>bold</b> and <img src=x onerror=alert(1)>');
+    expect(container).toHaveTextContent('<iframe src="https://example.com"></iframe>');
+    expect(container).toHaveTextContent('<a href="https://example.com">raw link</a>');
+  });
+
+  it('does not render the first level-one heading, the article title', () => {
+    const { container } = render(
+      <ArticleBody
+        source={
+          'Intro\n\n# Article title\n\nText\n\n# Second heading\n\n## Section\n\nSetext\n======='
+        }
+      />,
+    );
+    expect([...container.querySelectorAll('h1, h2')].map((h) => h.textContent)).toEqual([
+      'Second heading',
+      'Section',
+      'Setext',
+    ]);
+    expect(container).not.toHaveTextContent('Article title');
+    expect(container).toHaveTextContent('Intro');
+  });
+
+  it('renders code blocks, quotes, rules, hard breaks and tables with alignment', () => {
+    const { container } = render(
+      <ArticleBody
+        source={
+          '```javascript\nconst a = 1;\n```\n\n    indented\n\n> Quote *em*\n\n---\n\n~~old~~ `code` line  \nbreak\n\n| L | C | R | N |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |'
+        }
+      />,
+    );
+    expect(container.querySelector('pre > code.language-javascript').textContent).toBe(
+      'const a = 1;\n',
+    );
+    expect(container.querySelectorAll('pre')[1].querySelector('code').className).toBe('');
+    expect(container.querySelector('blockquote em')).toHaveTextContent('em');
+    expect(container.querySelector('hr')).not.toBeNull();
+    expect(container.querySelector('del')).toHaveTextContent('old');
+    expect(container.querySelector('p br')).not.toBeNull();
+    const aligns = (selector) =>
+      [...container.querySelectorAll(selector)].map((c) => c.style.textAlign);
+    expect(aligns('thead th')).toEqual(['left', 'center', 'right', '']);
+    expect(aligns('tbody td')).toEqual(['left', 'center', 'right', '']);
+  });
+
   it('shows an article loading error', async () => {
     getArticleRequest.mockResolvedValue({
       status: 404,

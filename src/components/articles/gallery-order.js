@@ -49,7 +49,7 @@ export function reorderGallery(source, galleryFrom, order) {
   return source;
 }
 
-export function useGallerySort(elementRef, html, onReorder) {
+export function useGallerySort(elementRef, content, onReorder) {
   useEffect(() => {
     if (!onReorder) {
       return;
@@ -118,5 +118,5 @@ export function useGallerySort(elementRef, html, onReorder) {
         sortable.destroy();
       }
     };
-  }, [elementRef, html, onReorder]);
+  }, [elementRef, content, onReorder]);
 }

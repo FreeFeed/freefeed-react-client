@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Remarkable } from 'remarkable';
 
 import { attachmentPreviewUrl } from '../../services/api';
 import { getAttachmentInfo } from '../../services/batch-attachments-info';
@@ -7,24 +6,13 @@ import { freefeedAttachmentId } from '../media-links/helpers';
 import { usePixelRatio } from '../hooks/pixel-ratio';
 import { fitIntoBox } from '../post/attachments/visual/geometry';
 import { useWidthOf } from '../post/attachments/visual/hooks';
+import { getImageUrls } from './article-mdast';
 
-const markdown = new Remarkable({ html: false });
-
-export function useArticleImagePreviews(source, elementRef, maxHeight, horizontalPadding = 0) {
+export function useArticleImagePreviews(tree, elementRef, maxHeight, horizontalPadding = 0) {
   const idsKey = useMemo(() => {
-    const ids = new Set();
-    for (const token of markdown.parse(source, {})) {
-      for (const child of token.children ?? []) {
-        if (child.type === 'image') {
-          const id = freefeedAttachmentId(child.src);
-          if (id) {
-            ids.add(id);
-          }
-        }
-      }
-    }
+    const ids = new Set(getImageUrls(tree).map(freefeedAttachmentId).filter(Boolean));
     return [...ids].sort().join(',');
-  }, [source]);
+  }, [tree]);
   const [attachments, setAttachments] = useState(new Map());
   const width = useWidthOf(elementRef) - horizontalPadding;
   const pixelRatio = usePixelRatio();

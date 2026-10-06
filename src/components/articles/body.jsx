@@ -1,6 +1,4 @@
-import { useId, useMemo, useRef } from 'react';
-import { Remarkable, utils } from 'remarkable';
-import { linkify } from 'remarkable/linkify';
+import { Fragment, useId, useMemo, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
 import { faTimes } from '@fortawesome/free-solid-svg-icons';
 
@@ -12,38 +10,95 @@ import { useLightboxItems } from '../post/attachments/visual/hooks';
 import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
-import { articleBreakPattern, parseArticleObjects } from './markdown-objects';
+import { articleBreakPattern } from './markdown-objects';
+import { getDefinitions, normalizeSource, parseArticle } from './article-mdast';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
 import { useGallerySort } from './gallery-order';
 import attachmentStyles from '../post/attachments/visual/visual.module.scss';
 
 const tokenizeMentions = mentions();
-const markdown = new Remarkable({ html: false, typographer: false }).use(linkify);
-const renderImage = markdown.renderer.rules.image;
 const [iconWidth, iconHeight, , , iconPath] = faTimes.icon;
-const removeIcon = `<svg class="fa-icon" aria-hidden="true" focusable="false" viewBox="0 0 ${iconWidth} ${iconHeight}"><path fill="currentColor" d="${iconPath}" /></svg>`;
+const safeProtocols = new Set(['http', 'https', 'mailto']);
 
-markdown.inline.ruler.before('htmltag', 'article_break', (state, silent) => {
-  const match = articleBreakPattern.exec(state.src.slice(state.pos, state.posMax));
-  if (!match) {
-    return false;
-  }
-  if (!silent) {
-    state.push({ type: 'article_break', level: state.level });
-  }
-  state.pos += match[0].length;
-  return true;
-});
-markdown.renderer.rules.article_break = () => '<br>';
+// Only web, mail and relative URLs are safe to link.
+function isSafeUrl(url) {
+  const protocol = /^([^/?#:]+):/.exec(url.replace(/[\p{Cc}\s]/gu, ''))?.[1];
+  return !protocol || safeProtocols.has(protocol.toLowerCase());
+}
 
-markdown.renderer.rules.image = (...args) => {
-  const [tokens, index, options, env] = args;
-  const preview = env.imagePreviews?.get(freefeedAttachmentId(tokens[index].src));
+function findTitle(node) {
+  if (node.type === 'heading' && node.depth === 1) {
+    return node;
+  }
+  for (const child of node.children ?? []) {
+    const title = findTitle(child);
+    if (title) {
+      return title;
+    }
+  }
+  return null;
+}
+
+const renderChildren = (node, ctx) =>
+  node.children?.map((child, index) => renderNode(child, ctx, index)) ?? [];
+
+// The source text of a node that cannot be rendered.
+const sourceText = ({ position }, ctx) =>
+  ctx.source.slice(position.start.offset, position.end.offset);
+
+function renderText({ value }, ctx, key) {
+  const found = ctx.inLink ? [] : tokenizeMentions(value);
+  if (found.length === 0) {
+    return value;
+  }
+  const parts = [];
+  let position = 0;
+  for (const mention of found) {
+    parts.push(
+      value.slice(position, mention.offset),
+      <a key={mention.offset} href={`/${mention.text.slice(1)}`}>
+        {mention.text}
+      </a>,
+    );
+    position = mention.offset + mention.text.length;
+  }
+  parts.push(value.slice(position));
+  return <Fragment key={key}>{parts}</Fragment>;
+}
+
+function renderLink({ url, title }, node, ctx, key) {
+  const content = renderChildren(node, { ...ctx, inLink: true });
+  return isSafeUrl(url) ? (
+    <a key={key} href={url} title={title ?? undefined}>
+      {content}
+    </a>
+  ) : (
+    <Fragment key={key}>{content}</Fragment>
+  );
+}
+
+function resolveImage(node, ctx) {
+  const target = node.type === 'imageReference' ? ctx.definitions.get(node.identifier) : node;
+  return target && { url: target.url, title: target.title, alt: node.alt };
+}
+
+const getPreview = (node, ctx) => {
+  const image = resolveImage(node, ctx);
+  return image && ctx.previews?.get(freefeedAttachmentId(image.url));
+};
+
+// An image with a loaded preview becomes a sized <img>, any other image becomes its alt text.
+// The size is set for gallery images; the source offset for the editable media images.
+function renderImage(node, ctx, key, { size, sourceFrom } = {}) {
+  const image = resolveImage(node, ctx);
+  if (!image) {
+    return sourceText(node, ctx);
+  }
+  const preview = getPreview(node, ctx);
   if (!preview) {
-    return utils.escapeHtml(tokens[index].alt || '');
+    return image.alt || '';
   }
   const attachmentId = preview.attachment.id;
-  const size = env.gallerySizes?.[env.galleryImageIndex++];
   const dimensions = size ?? preview;
   const src = size
     ? attachmentPreviewUrl(
@@ -53,256 +108,257 @@ markdown.renderer.rules.image = (...args) => {
         Math.max(1, Math.round(size.height * (preview.pixelRatio ?? 1))),
       )
     : preview.src;
-  const id = utils.escapeHtml(`${env.imageIdPrefix}-${env.imageIndex++}`);
-  const image = renderImage([{ ...tokens[index], src }], 0, options, env).replace(
-    '<img',
-    `<img id="${id}" data-attachment-id="${attachmentId}"${tokens[index].articleFrom !== undefined ? ` data-source-from="${tokens[index].articleFrom}"` : ''} width="${dimensions.width}" height="${dimensions.height}" loading="lazy" referrerpolicy="no-referrer"`,
+  const element = (
+    <img
+      src={src}
+      alt={image.alt || ''}
+      title={image.title ?? undefined}
+      id={`${ctx.idPrefix}-${ctx.counter.index++}`}
+      data-attachment-id={attachmentId}
+      data-source-from={sourceFrom}
+      width={dimensions.width}
+      height={dimensions.height}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+    />
   );
-  const withRemoveButton = (content) => {
-    if (!env.editableImages || tokens[index].articleFrom === undefined) {
-      return content;
-    }
-    const label = utils.escapeHtml(
-      `Remove image${tokens[index].alt ? `: ${tokens[index].alt}` : ''}`,
-    );
-    return `<span class="${styles.removableImage}">${content}<button type="button" class="${attachmentStyles.overlay} ${attachmentStyles['overlay--remove']} ${attachmentStyles['overlay--button']}" data-remove-image="${tokens[index].articleFrom}" aria-label="${label}" title="Remove image">${removeIcon}</button></span>`;
-  };
-  for (let previous = index - 1; previous >= 0; previous--) {
-    if (tokens[previous].type === 'link_close') {
-      break;
-    }
-    if (tokens[previous].type === 'link_open') {
-      return withRemoveButton(image);
-    }
-  }
-  return withRemoveButton(
-    `<a href="${utils.escapeHtml(attachmentPreviewUrl(attachmentId, 'original'))}" target="_blank" rel="noreferrer">${image}</a>`,
+  const content = ctx.inLink ? (
+    element
+  ) : (
+    <a href={attachmentPreviewUrl(attachmentId, 'original')} target="_blank" rel="noreferrer">
+      {element}
+    </a>
   );
-};
-markdown.renderer.rules.figure_open = (tokens, index, options, env) => {
-  const size = env.gallerySizes?.[env.galleryImageIndex];
-  return size ? `<figure style="width:${size.width}px">` : '<figure>';
-};
-markdown.renderer.rules.figure_close = () => '</figure>';
-markdown.renderer.rules.figcaption_open = () => '<figcaption>';
-markdown.renderer.rules.figcaption_close = () => '</figcaption>';
-markdown.renderer.rules.article_gallery = (tokens, index, options, env) =>
-  renderGallery(env.source, tokens[index].gallery, env);
-
-function renderGallery(source, gallery, env) {
-  const body = source.slice(gallery.contentFrom, gallery.contentTo);
-  const galleryEnv = {
-    ...env,
-    source: body,
-    galleryImageIndex: 0,
-    contentFrom: gallery.contentFrom,
-  };
-  const tokens = markdown.parse(body, galleryEnv);
-  const sizes = tokens
-    .flatMap((token) => token.children ?? [])
-    .filter((token) => token.type === 'image')
-    .map((token) => env.imagePreviews?.get(freefeedAttachmentId(token.src)))
-    .filter(Boolean)
-    .map(({ attachment }) => attachment);
-  galleryEnv.gallerySizes = getGallerySizes(sizes, Math.max(1, Math.floor(env.width))).flatMap(
-    ({ items }) => items,
+  if (!ctx.editable || sourceFrom === undefined) {
+    return <Fragment key={key}>{content}</Fragment>;
+  }
+  return (
+    <span key={key} className={styles.removableImage}>
+      {content}
+      <button
+        type="button"
+        className={`${attachmentStyles.overlay} ${attachmentStyles['overlay--remove']} ${attachmentStyles['overlay--button']}`}
+        data-remove-image={sourceFrom}
+        aria-label={`Remove image${image.alt ? `: ${image.alt}` : ''}`}
+        title="Remove image"
+      >
+        <svg
+          className="fa-icon"
+          aria-hidden="true"
+          focusable="false"
+          viewBox={`0 0 ${iconWidth} ${iconHeight}`}
+        >
+          <path fill="currentColor" d={iconPath} />
+        </svg>
+      </button>
+    </span>
   );
-  decorateTokens(tokens, body, parseArticleObjects(body), galleryEnv);
-  const content = markdown.renderer.render(tokens, markdown.options, galleryEnv);
-  env.imageIndex = galleryEnv.imageIndex;
-  const caption = gallery.caption
-    ? `<figcaption>${renderInline(gallery.caption.text, env)}</figcaption>`
-    : '';
-  return `<figure class="${styles.gallery}" data-gallery-from="${gallery.from}"><div class="${styles.galleryImages}" style="--gallery-gap:${gap}px">${content}</div>${caption}</figure>`;
 }
 
-markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
-  const { caption, url, videoId } = tokens[index];
-  const aspectRatio = 1 / getDefaultAspectRatio(url);
-  const captionHtml = caption ? `<figcaption>${renderInline(caption.text, env)}</figcaption>` : '';
+// A standalone or gallery image with an optional caption. Images without a preview, and
+// captionless images outside galleries (unless editable), stay inline in a paragraph.
+function renderMediaImage(node, ctx, key) {
+  const size = ctx.sizes?.get(node);
+  const caption = node.children;
+  if (
+    !node.image ||
+    !getPreview(node.image, ctx) ||
+    (caption.length === 0 && !ctx.sizes && !ctx.editable)
+  ) {
+    return (
+      <p key={key}>
+        {node.image ? renderNode(node.image, ctx, 0) : node.value}
+        {caption.length > 0 && ['\n', renderChildren(node, ctx)]}
+      </p>
+    );
+  }
+  const image = renderImage(node.image, ctx, 0, {
+    size,
+    sourceFrom: node.image.position.start.offset,
+  });
+  return (
+    <figure key={key} style={size ? { width: size.width } : undefined}>
+      {image}
+      {caption.length > 0 && <figcaption>{renderChildren(node, ctx)}</figcaption>}
+    </figure>
+  );
+}
 
-  return `<figure class="${styles.embed}">
-    <div class="${styles.video}" style="--article-video-aspect-ratio:${aspectRatio}">
-      <iframe
-        src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}"
-        title="YouTube video player"
-        loading="lazy"
-        referrerpolicy="strict-origin-when-cross-origin"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowfullscreen></iframe>
-    </div>${captionHtml}
-  </figure>`;
+function renderGallery(node, ctx, key) {
+  const images = node.blocks.filter(
+    (block) => block.type === 'article_image' && block.image && getPreview(block.image, ctx),
+  );
+  const layout = getGallerySizes(
+    images.map((block) => getPreview(block.image, ctx).attachment),
+    Math.max(1, Math.floor(ctx.width)),
+  ).flatMap(({ items }) => items);
+  const inner = { ...ctx, sizes: new Map(images.map((block, index) => [block, layout[index]])) };
+  return (
+    <figure key={key} className={styles.gallery} data-gallery-from={node.position.start.offset}>
+      <div className={styles.galleryImages} style={{ '--gallery-gap': `${gap}px` }}>
+        {node.blocks.map((block, index) => renderNode(block, inner, index))}
+      </div>
+      {node.children.length > 0 && <figcaption>{renderChildren(node, ctx)}</figcaption>}
+    </figure>
+  );
+}
+
+function renderEmbed(node, ctx, key) {
+  return (
+    <figure key={key} className={styles.embed}>
+      <div
+        className={styles.video}
+        style={{ '--article-video-aspect-ratio': 1 / getDefaultAspectRatio(node.url) }}
+      >
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(node.videoId)}`}
+          title="YouTube video player"
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+      </div>
+      {node.children.length > 0 && <figcaption>{renderChildren(node, ctx)}</figcaption>}
+    </figure>
+  );
+}
+
+// Like mdast-util-to-hast: a list is loose if it or any of its items is spread.
+function isLooseList({ spread, children }) {
+  return spread || children.some((item) => item.spread ?? item.children.length > 1);
+}
+
+function renderListItem(node, ctx, key, tight) {
+  return (
+    <li key={key}>
+      {typeof node.checked === 'boolean' && (
+        <input type="checkbox" checked={node.checked} disabled readOnly />
+      )}
+      {node.children.map((child, index) =>
+        tight && child.type === 'paragraph' ? (
+          <Fragment key={index}>{renderChildren(child, ctx)}</Fragment>
+        ) : (
+          renderNode(child, ctx, index)
+        ),
+      )}
+    </li>
+  );
+}
+
+function renderTable(node, ctx, key) {
+  const [head, ...body] = node.children;
+  const renderRow = (row, Cell, index) => (
+    <tr key={index}>
+      {row.children.map((cell, column) => (
+        <Cell
+          key={column}
+          style={node.align?.[column] ? { textAlign: node.align[column] } : undefined}
+        >
+          {renderChildren(cell, ctx)}
+        </Cell>
+      ))}
+    </tr>
+  );
+  return (
+    <table key={key}>
+      <thead>{renderRow(head, 'th', 0)}</thead>
+      {body.length > 0 && <tbody>{body.map((row, index) => renderRow(row, 'td', index))}</tbody>}
+    </table>
+  );
+}
+
+const elements = {
+  paragraph: 'p',
+  emphasis: 'em',
+  strong: 'strong',
+  delete: 'del',
+  blockquote: 'blockquote',
 };
 
-function linkMentions(tokens) {
-  let linkDepth = 0;
-
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-
-    if (token.type === 'link_open') {
-      linkDepth++;
-    } else if (token.type === 'link_close') {
-      linkDepth--;
-    } else if (token.type === 'text' && linkDepth === 0) {
-      const found = tokenizeMentions(token.content);
-      if (found.length === 0) {
-        continue;
-      }
-
-      const replacement = [];
-      let position = 0;
-      for (const mention of found) {
-        replacement.push({ ...token, content: token.content.slice(position, mention.offset) });
-        replacement.push({ type: 'link_open', href: `/${mention.text.slice(1)}`, title: '' });
-        replacement.push({ ...token, content: mention.text });
-        replacement.push({ type: 'link_close' });
-        position = mention.offset + mention.text.length;
-      }
-      replacement.push({ ...token, content: token.content.slice(position) });
-      tokens.splice(index, 1, ...replacement);
-      index += replacement.length - 1;
-    }
-  }
+function renderHeading(node, ctx, key) {
+  const Heading = `h${node.depth}`;
+  return node === ctx.title ? null : <Heading key={key}>{renderChildren(node, ctx)}</Heading>;
 }
 
-function mediaBlocks(open, inline, close, objects, source, from, to, env) {
-  const blocks = [];
-  const appendBlock = (type, text) => {
-    const children = parseInline(text, env);
-    blocks.push(
-      { ...open, type: `${type}_open` },
-      { ...inline, children },
-      { ...close, type: `${type}_close` },
-    );
+function renderList(node, ctx, key) {
+  const List = node.ordered ? 'ol' : 'ul';
+  const tight = !isLooseList(node);
+  return (
+    <List key={key} start={node.ordered && node.start !== 1 ? node.start : undefined}>
+      {node.children.map((item, index) => renderListItem(item, ctx, index, tight))}
+    </List>
+  );
+}
+
+function renderLinkReference(node, ctx, key) {
+  const definition = ctx.definitions.get(node.identifier);
+  return definition ? renderLink(definition, node, ctx, key) : sourceText(node, ctx);
+}
+
+// Only a bare <br> is HTML that is rendered, any other HTML is shown as text.
+function renderHtml({ value }, ctx, key) {
+  const match = articleBreakPattern.exec(value);
+  return match?.[0].length === value.length ? <br key={key} /> : value;
+}
+
+const renderers = {
+  text: renderText,
+  heading: renderHeading,
+  inlineCode: (node, ctx, key) => <code key={key}>{node.value}</code>,
+  code: (node, ctx, key) => (
+    <pre key={key}>
+      <code className={node.lang ? `language-${node.lang}` : undefined}>{`${node.value}\n`}</code>
+    </pre>
+  ),
+  list: renderList,
+  thematicBreak: (node, ctx, key) => <hr key={key} />,
+  break: (node, ctx, key) => <br key={key} />,
+  link: (node, ctx, key) => renderLink(node, node, ctx, key),
+  linkReference: renderLinkReference,
+  image: renderImage,
+  imageReference: renderImage,
+  definition: () => null,
+  html: renderHtml,
+  table: renderTable,
+  footnoteReference: sourceText,
+  footnoteDefinition: (node, ctx, key) => <p key={key}>{sourceText(node, ctx)}</p>,
+  article_image: renderMediaImage,
+  article_embed: renderEmbed,
+  article_gallery: renderGallery,
+};
+
+// Unknown nodes are replaced with their children.
+function renderNode(node, ctx, key) {
+  const Element = elements[node.type];
+  if (Element) {
+    return <Element key={key}>{renderChildren(node, ctx)}</Element>;
+  }
+  const render = renderers[node.type];
+  if (render) {
+    return render(node, ctx, key);
+  }
+  return node.children ? <Fragment key={key}>{renderChildren(node, ctx)}</Fragment> : null;
+}
+
+// Renders a tree made by parseArticle() into React elements. The source is used for the
+// constructs that are shown as is.
+export function renderArticle(
+  tree,
+  source,
+  { previews, imageIdPrefix = '', width = 600, editableImages = false },
+) {
+  const ctx = {
+    source,
+    previews,
+    width,
+    idPrefix: imageIdPrefix,
+    editable: editableImages,
+    definitions: getDefinitions(tree),
+    title: findTitle(tree),
+    counter: { index: 0 },
   };
-  let position = from;
-  for (const object of objects) {
-    const image =
-      object.type === 'image' && parseInline(source.slice(object.from, object.to), env)[0];
-    if (
-      object.type === 'image' &&
-      ((!object.caption && !env.gallerySizes && !env.editableImages) ||
-        !env.imagePreviews?.has(freefeedAttachmentId(image?.src)))
-    ) {
-      continue;
-    }
-    const before = source.slice(position, object.from).trim();
-    if (before) {
-      appendBlock('paragraph', before);
-    }
-    if (object.type === 'gallery_open' || object.type === 'gallery_close') {
-      blocks.push(object);
-    } else if (object.type === 'embed') {
-      blocks.push({ ...object, type: 'youtube_embed' });
-    } else {
-      image.articleFrom = object.from + (env.contentFrom ?? 0);
-      blocks.push(
-        { ...open, type: 'figure_open' },
-        {
-          ...inline,
-          children: [
-            image,
-            ...(object.caption
-              ? [
-                  { type: 'figcaption_open' },
-                  ...parseInline(object.caption.text, env),
-                  { type: 'figcaption_close' },
-                ]
-              : []),
-          ],
-        },
-        { ...close, type: 'figure_close' },
-      );
-    }
-    position = object.caption?.to ?? object.to;
-  }
-  const after = source.slice(position, to).trim();
-  if (blocks.length > 0 && after) {
-    appendBlock('paragraph', after);
-  }
-  return blocks;
-}
-
-function decorateTokens(tokens, source, objects, env) {
-  objects = objects
-    .flatMap((object) =>
-      object.type === 'gallery'
-        ? [
-            { ...object.opening, type: 'gallery_open', gallery: object, caption: null },
-            { ...object.closing, type: 'gallery_close', gallery: object, caption: object.caption },
-          ]
-        : [object],
-    )
-    .sort((a, b) => a.from - b.from);
-  const lineOffsets = [0];
-  let offset = 0;
-  for (const line of source.split('\n')) {
-    offset += line.length + 1;
-    lineOffsets.push(offset);
-  }
-  for (const token of tokens) {
-    if (token.type === 'inline') {
-      linkMentions(token.children);
-    }
-  }
-
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index];
-
-    if (
-      token.type !== 'paragraph_open' ||
-      tokens[index + 1]?.type !== 'inline' ||
-      tokens[index + 2]?.type !== 'paragraph_close'
-    ) {
-      continue;
-    }
-
-    const inline = tokens[index + 1];
-    const lineFrom = lineOffsets[token.lines[0]];
-    const lineTo = Math.min(lineOffsets[token.lines[1]], source.length);
-    const paragraphObjects = objects.filter(
-      (object) => object.from >= lineFrom && object.to <= lineTo,
-    );
-    const from = paragraphObjects[0]?.paragraph.from ?? lineFrom;
-    const to = paragraphObjects.at(-1)?.paragraph.to ?? lineTo;
-    const blocks = mediaBlocks(
-      token,
-      inline,
-      tokens[index + 2],
-      paragraphObjects,
-      source,
-      from,
-      to,
-      env,
-    );
-    if (blocks.length > 0) {
-      tokens.splice(index, 3, ...blocks);
-      index += blocks.length - 1;
-    }
-  }
-  for (let index = 0; index < tokens.length; index++) {
-    if (tokens[index].type !== 'gallery_open') {
-      continue;
-    }
-    const closing = tokens.findIndex(
-      (token, position) => position > index && token.type === 'gallery_close',
-    );
-    tokens.splice(index, closing - index + 1, {
-      type: 'article_gallery',
-      gallery: tokens[index].gallery,
-    });
-  }
-}
-
-function parseInline(source, env) {
-  const [inline] = markdown.parseInline(source, env);
-  linkMentions(inline.children);
-  return inline.children;
-}
-
-function renderInline(source, env) {
-  return markdown.renderer.renderInline(parseInline(source, env), markdown.options, env);
+  return renderChildren(tree, ctx);
 }
 
 export function renderArticleBody(
@@ -312,20 +368,13 @@ export function renderArticleBody(
   width = 600,
   editableImages = false,
 ) {
-  source = source.replace(/\r\n?/g, '\n');
-  const env = { source, width, imagePreviews, imageIdPrefix, imageIndex: 0, editableImages };
-  const objects = parseArticleObjects(source);
-  const tokens = markdown.parse(source, env);
-  const titleIndex = tokens.findIndex(
-    (token) => token.type === 'heading_open' && token.hLevel === 1,
-  );
-
-  if (titleIndex >= 0) {
-    tokens.splice(titleIndex, 3);
-  }
-
-  decorateTokens(tokens, source, objects, env);
-  return markdown.renderer.render(tokens, markdown.options, env);
+  source = normalizeSource(source);
+  return renderArticle(parseArticle(source), source, {
+    previews: imagePreviews,
+    imageIdPrefix,
+    width,
+    editableImages,
+  });
 }
 
 export default function ArticleBody({
@@ -336,7 +385,8 @@ export default function ArticleBody({
 }) {
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
-  const { previews, width } = useArticleImagePreviews(source, elementRef, maxImageHeight);
+  const tree = useMemo(() => parseArticle(source), [source]);
+  const { previews, width } = useArticleImagePreviews(tree, elementRef, maxImageHeight);
   const attachments = useMemo(
     () => [...previews.values()].map(({ attachment }) => attachment),
     [previews],
@@ -346,11 +396,18 @@ export default function ArticleBody({
     () => new Map(attachments.map((attachment, index) => [attachment.id, lightboxItems[index]])),
     [attachments, lightboxItems],
   );
-  const html = useMemo(
-    () => renderArticleBody(source, previews, imageIdPrefix, width, Boolean(onRemoveImage)),
-    [source, previews, imageIdPrefix, width, onRemoveImage],
+  const editableImages = Boolean(onRemoveImage);
+  const content = useMemo(
+    () =>
+      renderArticle(tree, normalizeSource(source), {
+        previews,
+        imageIdPrefix,
+        width,
+        editableImages,
+      }),
+    [tree, source, previews, imageIdPrefix, width, editableImages],
   );
-  useGallerySort(elementRef, html, onReorderGallery);
+  useGallerySort(elementRef, content, onReorderGallery);
   const onClick = (event) => {
     const removeButton = event.target.closest('button[data-remove-image]');
     if (removeButton && onRemoveImage) {
@@ -379,11 +436,8 @@ export default function ArticleBody({
     openLightbox(images.indexOf(target), items);
   };
   return (
-    <div
-      ref={elementRef}
-      className={styles.body}
-      onClick={onClick}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <div ref={elementRef} className={styles.body} onClick={onClick}>
+      {content}
+    </div>
   );
 }

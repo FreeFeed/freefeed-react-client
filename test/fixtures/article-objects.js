@@ -57,7 +57,8 @@ export const articleObjectCases = [
     source: `- Intro\n  ${image}\n  Caption\n\nAfter`,
     types: ['image'],
     captions: ['  Caption'],
-    captionText: ['Caption'],
+    // The renderers show only top-level images as media, so the list item keeps its text.
+    captionText: [],
   },
   {
     name: 'literal embed tags in nested blocks',

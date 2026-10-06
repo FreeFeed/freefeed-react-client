@@ -8,6 +8,7 @@ import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 import SortableJS from 'sortablejs';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import ArticleEditor from '../../src/components/articles/editor';
 import { renderArticleBody } from '../../src/components/articles/body';
@@ -676,7 +677,7 @@ describe('Article editor', () => {
     expect(output).toContain('Caption<br>line');
     expect(output).toContain('<br onclick="alert(1)">');
     const reading = document.createElement('div');
-    reading.innerHTML = renderArticleBody(output);
+    reading.innerHTML = renderToStaticMarkup(renderArticleBody(output));
     expect(reading.querySelectorAll('br')).toHaveLength(11);
     expect(reading.querySelector('script, [onclick], br.example')).toBeNull();
     fireEvent.click(screen.getByText('Visual'));
