@@ -72,13 +72,25 @@ export function useGallerySort(elementRef, html, onReorder) {
           figure.dataset.galleryItem = '';
         }
         container.classList.add(styles.sortableGallery);
+        const dragContainer = container.closest('[draggable="true"]');
         sortables.push(
           new Sortable(container, {
             draggable: '> figure[data-gallery-item]',
+            forceFallback: true,
             animation: 150,
             ghostClass: styles.galleryGhost,
             filter: `.${attachmentStyles['overlay--button']}`,
             preventOnFilter: false,
+            onChoose() {
+              if (dragContainer) {
+                dragContainer.draggable = false;
+              }
+            },
+            onUnchoose() {
+              if (dragContainer) {
+                dragContainer.draggable = true;
+              }
+            },
             onEnd({ item, oldIndex, newIndex }) {
               if (oldIndex === newIndex) {
                 return;
@@ -102,6 +114,7 @@ export function useGallerySort(elementRef, html, onReorder) {
       cancelled = true;
       for (const sortable of sortables) {
         sortable.el.classList.remove(styles.sortableGallery);
+        sortable.options.onUnchoose();
         sortable.destroy();
       }
     };

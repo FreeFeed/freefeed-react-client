@@ -333,12 +333,19 @@ describe('Experimental Markdown editor', () => {
       ).toBeDefined(),
     );
     const sortable = SortableJS.mock.instances.findLast((instance) => instance.el === container);
+    expect(sortable.options.forceFallback).toBe(true);
+    const preview = container.closest('[draggable="true"]');
+    sortable.options.onChoose();
+    expect(preview.draggable).toBe(false);
+    sortable.options.onUnchoose();
+    expect(preview.draggable).toBe(true);
     const setData = vi.fn();
-    await act(async () =>
-      fireEvent.dragStart(container.querySelector('img'), {
-        dataTransfer: { files: [], setData, clearData: vi.fn() },
-      }),
-    );
+    const dataTransfer = {
+      files: [],
+      setData,
+      clearData: vi.fn(),
+    };
+    await act(async () => fireEvent.dragStart(container.querySelector('img'), { dataTransfer }));
     expect(setData).not.toHaveBeenCalled();
     const item = container.firstElementChild;
     await act(async () => {
