@@ -40,6 +40,10 @@ vi.mock('../../src/services/lightbox', () => ({ openLightbox: vi.fn() }));
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
 const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
+const originalDialog = {
+  showModal: HTMLDialogElement.prototype.showModal,
+  close: HTMLDialogElement.prototype.close,
+};
 beforeAll(() => {
   vi.stubGlobal(
     'ClipboardEvent',
@@ -61,11 +65,22 @@ beforeAll(() => {
   );
   Range.prototype.getClientRects = () => [];
   Range.prototype.getBoundingClientRect = () => new DOMRect();
+  // jsdom does not implement modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    if (this.open) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    }
+  };
 });
 afterAll(() => {
   vi.unstubAllGlobals();
   Range.prototype.getClientRects = originalRangeGetClientRects;
   Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
+  Object.assign(HTMLDialogElement.prototype, originalDialog);
 });
 
 async function openEditor() {
@@ -785,7 +800,7 @@ inline ![external](https://outside.example/inline.png)
   it('formats text and inserts an embed from the Crepe top bar', async () => {
     const { unmount } = await openEditor();
     fireEvent.click(screen.getByText('Source'));
-    setSource('Text');
+    setSource('Text\n\nMiddle\n\nEnd');
     fireEvent.click(screen.getByText('Visual'));
     const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
     await act(async () => {
@@ -804,21 +819,32 @@ inline ![external](https://outside.example/inline.png)
       window.getSelection().collapse(last, last.childNodes.length);
       fireEvent(document, new Event('selectionchange'));
     });
-    await act(async () =>
-      fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
-    );
-    fireEvent.change(screen.getByLabelText('Media URL'), {
+    const openDialog = () =>
+      act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+      );
+    await openDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveTextContent('Only YouTube links are supported');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+    expect(dialog).not.toHaveAttribute('open');
+    expect(visual.querySelector('[data-article-media]')).toBeNull();
+
+    await openDialog();
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
       target: { value: 'https://outside.example/image.png' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true }));
     expect(screen.getByRole('alert')).toHaveTextContent('YouTube');
-    fireEvent.change(screen.getByLabelText('Media URL'), {
+    expect(dialog).toHaveAttribute('open');
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
       target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
     });
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
     );
-    expect(screen.queryByRole('form', { name: 'Insert media' })).toBeNull();
+    expect(dialog).not.toHaveAttribute('open');
     expect(visual.querySelector('[data-article-media="embed"]')).not.toBeNull();
     await act(async () => {
       screen.getByRole('textbox', { name: 'Video caption' }).textContent = 'Video caption';
@@ -829,7 +855,7 @@ inline ![external](https://outside.example/inline.png)
     expect(output).toContain('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption');
     expect(createAttachment).not.toHaveBeenCalled();
     await act(async () => unmount());
-  });
+  }, 15000);
 
   describe('uploading from the Crepe top bar', () => {
     const ids = ['11111111-2222-3333-4444-555555555555', '77777777-7777-4777-8777-777777777777'];

@@ -99,11 +99,26 @@
 
 .insertMedia {
   border: 1px solid #ccc;
-  margin-bottom: 8px;
-  padding: 8px;
+  border-radius: 4px;
+  padding: 16px;
+  width: min(32rem, calc(100vw - 32px));
 
-  textarea {
-    margin-bottom: 8px;
+  // A dialog does not inherit page colors.
+  background: #fff;
+  color: #333;
+
+  :global(.dark-theme) & {
+    background: #{dark-vars.$bg-color-lighter};
+    border-color: #{dark-vars.$separator-color};
+    color: #{dark-vars.$text-color};
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  h4 {
+    margin-top: 0;
   }
 }
 

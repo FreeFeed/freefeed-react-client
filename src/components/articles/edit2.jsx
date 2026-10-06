@@ -277,7 +277,7 @@ export function ExperimentalEditor() {
   const [mode, setMode] = useState('visual');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
-  const [insertType, setInsertType] = useState(null);
+  const dialogRef = useRef(null);
   const [mediaUrls, setMediaUrls] = useState('');
   const [insertError, setInsertError] = useState('');
   const fileInputRef = useRef(null);
@@ -299,9 +299,9 @@ export function ExperimentalEditor() {
     const crepe = new CrepeBuilder({ root: mount, defaultValue: sampleMarkdown });
     addArticleFeatures(crepe, (type) => {
       if (type === 'embed') {
-        setInsertType(type);
         setMediaUrls('');
         setInsertError('');
+        dialogRef.current.showModal();
       } else {
         galleryPicker.current = type === 'gallery';
         fileInputRef.current.multiple = galleryPicker.current;
@@ -451,7 +451,6 @@ export function ExperimentalEditor() {
         editorRef.current.action((ctx) => ctx.get(editorViewCtx).focus());
       }
       setMode(nextMode);
-      setInsertType(null);
       setError('');
     } catch (error) {
       setError(error.message);
@@ -475,7 +474,7 @@ export function ExperimentalEditor() {
     event.preventDefault();
     const url = mediaUrls.trim();
     if (!(getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url))) {
-      setInsertError('Enter one YouTube video URL.');
+      setInsertError('Enter a YouTube video URL.');
       return;
     }
     const source = `<Embed>${new URL(url).href}</Embed>`;
@@ -492,10 +491,12 @@ export function ExperimentalEditor() {
         tr.replaceSelectionWith(node);
       }
       view.dispatch(tr.scrollIntoView());
-      view.focus();
     });
-    setInsertType(null);
+    dialogRef.current.close();
   };
+
+  // The modal dialog moves focus away; the editor keeps its selection in state.
+  const focusEditor = () => editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());
 
   return (
     <>
@@ -525,17 +526,28 @@ export function ExperimentalEditor() {
         onChange={pickFiles}
         aria-label="Choose images"
       />
-      {mode === 'visual' && insertType && (
-        <form className={styles.insertMedia} onSubmit={insertMedia} aria-label="Insert media">
-          <label htmlFor="article-media-urls">Media URL</label>
-          <textarea
-            id="article-media-urls"
+      <dialog
+        ref={dialogRef}
+        className={styles.insertMedia}
+        aria-labelledby="article-media-title"
+        onClose={focusEditor}
+      >
+        <form onSubmit={insertMedia}>
+          <h4 id="article-media-title">Embed a YouTube video</h4>
+          <label htmlFor="article-media-url">YouTube video URL</label>
+          <input
+            id="article-media-url"
+            type="url"
             className="form-control"
-            rows={1}
             value={mediaUrls}
             onChange={(event) => setMediaUrls(event.target.value)}
+            aria-describedby="article-media-url-hint"
             required
           />
+          <p id="article-media-url-hint" className="help-block">
+            Only YouTube links are supported, e.g. https://www.youtube.com/watch?v=… or
+            https://youtu.be/…
+          </p>
           {insertError && <p role="alert">{insertError}</p>}
           <button type="submit" className="btn btn-default btn-sm">
             Insert
@@ -543,12 +555,12 @@ export function ExperimentalEditor() {
           <button
             type="button"
             className="btn btn-default btn-sm"
-            onClick={() => setInsertType(null)}
+            onClick={() => dialogRef.current.close()}
           >
             Cancel
           </button>
         </form>
-      )}
+      </dialog>
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
       <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
