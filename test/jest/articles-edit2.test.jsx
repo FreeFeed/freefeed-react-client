@@ -882,6 +882,7 @@ inline ![external](https://outside.example/inline.png)
       );
       expect(click).toHaveBeenCalledTimes(1);
       expect(input).toHaveAttribute('accept', 'image/*');
+      expect(input).toHaveStyle({ display: 'none' });
       expect(input.multiple).toBe(label === 'Gallery');
       const files = names.map((name) => new File(['image'], name, { type: 'image/png' }));
       await act(async () => fireEvent.change(input, { target: { files } }));

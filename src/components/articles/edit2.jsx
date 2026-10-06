@@ -521,7 +521,7 @@ export function ExperimentalEditor() {
       <input
         type="file"
         accept="image/*"
-        hidden
+        style={{ display: 'none' }}
         ref={fileInputRef}
         onChange={pickFiles}
         aria-label="Choose images"
