@@ -191,6 +191,13 @@ describe('drafts', () => {
 
       expect(hasDraft(key), 'to be true');
     });
+
+    it('keeps a draft with an attached article', () => {
+      loadStoredDraft({ text: ' ', articleId: 'article-id' });
+      deleteEmptyDraft(key);
+
+      expect(hasDraft(key), 'to be true');
+    });
   });
 
   describe('posts and comments', () => {
@@ -219,6 +226,56 @@ describe('drafts', () => {
       deleteDraft(key);
 
       expect(hasDraft(key), 'to be false');
+    });
+
+    describe('attached article', () => {
+      const articleId = 'article-id';
+
+      it('keeps a post draft with an attached article only', () => {
+        setDraftField(key, 'articleId', articleId);
+
+        expect(getDraft(key), 'to satisfy', { articleId });
+      });
+
+      it('keeps a post draft with blank text and an attached article', () => {
+        setDraftField(key, 'text', '  ');
+        setDraftField(key, 'articleId', articleId);
+
+        expect(hasDraft(key), 'to be true');
+      });
+
+      it('persists the article id to localStorage', () => {
+        // A separate key, because the saving timers of the other keys are not reset between tests
+        const storedKey = newPostURI('/persisted');
+        setDraftField(storedKey, 'articleId', articleId);
+        vi.advanceTimersByTime(1000);
+
+        expect(JSON.parse(localStorage.getItem(`draft:${storedKey}`)), 'to satisfy', { articleId });
+      });
+
+      it('removes the draft when the only article is detached', () => {
+        setDraftField(key, 'articleId', articleId);
+        setDraftFields(key, { articleId: undefined });
+
+        expect(hasDraft(key), 'to be false');
+      });
+
+      it('keeps the other fields when the article is detached', () => {
+        setDraftField(key, 'text', 'Hello');
+        setDraftField(key, 'articleId', articleId);
+        setDraftFields(key, { articleId: undefined });
+
+        expect(getDraft(key), 'to satisfy', { text: 'Hello' });
+        expect(getDraft(key), 'not to have key', 'articleId');
+      });
+
+      it('keeps the draft when the text is cleared but the article stays', () => {
+        setDraftField(key, 'text', 'Hello');
+        setDraftField(key, 'articleId', articleId);
+        setDraftField(key, 'text', '');
+
+        expect(getDraft(key), 'to satisfy', { articleId });
+      });
     });
   });
 });

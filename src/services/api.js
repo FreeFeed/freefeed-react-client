@@ -159,6 +159,7 @@ export function createPost({ feeds, postText, attachmentIds, more }) {
       post: {
         body: postText,
         attachments: attachmentIds,
+        ...(more.articleId ? { articleId: more.articleId } : {}),
       },
       meta: {
         feeds,

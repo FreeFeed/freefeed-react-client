@@ -103,6 +103,11 @@ function DraftEntry({ draftKey, data }) {
     deleteDraft(draftKey);
   }, [draftKey]);
 
+  const attachments = [
+    data.files?.length > 0 && pluralForm(data.files.length, 'file'),
+    data.articleId && 'article',
+  ].filter(Boolean);
+
   const [absTimestamps, toggleAbsTimestamps] = useBool(false);
 
   return (
@@ -116,7 +121,7 @@ function DraftEntry({ draftKey, data }) {
       </div>
       <div className="single-event__headline">
         <Link to={uri}>You&#x2019;re {typeTitle}</Link>
-        {data.files?.length > 0 && <em> with {pluralForm(data.files.length, 'file')}</em>}
+        {attachments.length > 0 && <em> with {attachments.join(' and ')}</em>}
         <button className="btn btn-default btn-xs pull-right" type="button" onClick={onDelete}>
           Delete
         </button>

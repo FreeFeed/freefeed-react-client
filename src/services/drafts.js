@@ -8,6 +8,7 @@ import { EventEmitter } from './drafts-events';
 
 /**
  * @typedef {{ id: string }} File
+ * New post drafts keep the id of the attached unpublished article in `articleId`.
  * Article drafts keep the Markdown body in `text`, the raw comma-separated tags
  * string in `tags` and (for existing articles) the article version in `version`.
  *
@@ -16,6 +17,7 @@ import { EventEmitter } from './drafts-events';
  *   feeds?: string[],
  *   files?: File[],
  *   fileIds?: string[],
+ *   articleId?: string,
  *   digest?: string,
  *   tags?: string,
  *   version?: number,
@@ -98,6 +100,10 @@ export function setDraftField(key, field, value) {
 export function setDraftFields(key, fields) {
   const oldData = getDraft(key);
   const newData = { ...oldData, ...fields, ts: Date.now() };
+  for (const [field, value] of Object.entries(fields)) {
+    // Fields set to undefined are removed from the draft
+    value === undefined && Reflect.deleteProperty(newData, field);
+  }
   if ('files' in fields) {
     fillFileIds(newData);
   }
@@ -146,7 +152,13 @@ export function doneEditingIfEmpty(key) {
  */
 export function deleteEmptyDraft(key) {
   const data = getDraft(key);
-  if (data && !data.text?.trim() && !data.files?.length && !hasArticleFields(data)) {
+  if (
+    data &&
+    !data.text?.trim() &&
+    !data.files?.length &&
+    !data.articleId &&
+    !hasArticleFields(data)
+  ) {
     deleteDraft(key);
   }
 }
@@ -407,7 +419,11 @@ function isUnchangedData(data1, data2) {
 function isEmptyData(data) {
   return (
     !data ||
-    (!data.text?.trim() && !data.files?.length && !data.feeds?.length && !hasArticleFields(data))
+    (!data.text?.trim() &&
+      !data.files?.length &&
+      !data.feeds?.length &&
+      !data.articleId &&
+      !hasArticleFields(data))
   );
 }
 

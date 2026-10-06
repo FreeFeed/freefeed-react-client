@@ -10,6 +10,7 @@ import {
   deleteAllDrafts,
   existingArticleURI,
   newArticleURI,
+  newPostURI,
   setDraftField,
   setSavingEnabled,
 } from '../../src/services/drafts';
@@ -73,6 +74,42 @@ describe('Drafts page', () => {
     renderPage();
 
     expect(screen.getByRole('link', { name: /creating a new article/ })).toBeInTheDocument();
+  });
+
+  describe('new post drafts', () => {
+    const postKey = newPostURI('/');
+
+    it('mentions an attached article', () => {
+      setDraftField(postKey, 'text', 'Draft body text');
+      setDraftField(postKey, 'articleId', 'article-id');
+      renderPage();
+
+      expect(screen.getByText(/with article/)).toBeInTheDocument();
+      expect(screen.getByText(/Draft body text/)).toBeInTheDocument();
+    });
+
+    it('shows a draft that has only an attached article', () => {
+      setDraftField(postKey, 'articleId', 'article-id');
+      renderPage();
+
+      expect(screen.getByRole('link', { name: /creating a new post at Home/ })).toBeInTheDocument();
+      expect(screen.getByText(/with article/)).toBeInTheDocument();
+    });
+
+    it('combines files and an attached article', () => {
+      setDraftField(postKey, 'files', [{ id: 'file-1' }, { id: 'file-2' }]);
+      setDraftField(postKey, 'articleId', 'article-id');
+      renderPage();
+
+      expect(screen.getByText(/with 2 files and article/)).toBeInTheDocument();
+    });
+
+    it('does not mention an article for a draft without it', () => {
+      setDraftField(postKey, 'text', 'Plain post');
+      renderPage();
+
+      expect(screen.queryByText(/with article/)).not.toBeInTheDocument();
+    });
   });
 
   it('removes the entry when the draft is deleted', () => {

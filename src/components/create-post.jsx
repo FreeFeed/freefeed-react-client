@@ -22,6 +22,7 @@ import { useFileChooser } from './uploader/file-chooser';
 import { useUploader } from './uploader/uploader';
 import { UploadProgress } from './uploader/progress';
 import { useBool } from './hooks/bool';
+import { useAttachedArticle } from './hooks/attached-article';
 import { useServerValue } from './hooks/server-info';
 import { Selector } from './feeds-selector/selector';
 import { CREATE_DIRECT, CREATE_REGULAR } from './feeds-selector/constants';
@@ -30,6 +31,7 @@ import { usePrivacyCheck } from './feeds-selector/privacy-check';
 import { PreventPageLeaving } from './prevent-page-leaving';
 import { Autocomplete } from './autocomplete/autocomplete';
 import { Attachments } from './post/attachments/attachments';
+import { ArticlePicker, AttachedArticle } from './article-picker';
 
 const selectMaxFilesCount = (serverInfo) => serverInfo.attachments.maxCountPerPost;
 const selectMaxPostLength = (serverInfo) => serverInfo.maxTextLength.post;
@@ -69,11 +71,22 @@ export default function CreatePost({ sendTo, isDirects }) {
 
   const [feeds, setFeeds] = useState(() => getDraft(draftKey)?.feeds ?? defaultFeedNames);
 
+  const {
+    articleId,
+    article,
+    loadError: articleLoadError,
+    warning: articleWarning,
+    attach: attachArticle,
+    detach: detachArticle,
+    reset: resetArticle,
+  } = useAttachedArticle(draftKey);
+
   const resetLocalState = useCallback(() => {
+    resetArticle();
     toggleCommentsDisabled(false);
     toggleIsMoreOpen(false);
     setPostText(sendTo.invitation || '');
-  }, [sendTo.invitation, toggleCommentsDisabled, toggleIsMoreOpen]);
+  }, [resetArticle, sendTo.invitation, toggleCommentsDisabled, toggleIsMoreOpen]);
 
   // Uploading files
   const {
@@ -97,9 +110,16 @@ export default function CreatePost({ sendTo, isDirects }) {
     [canUploadMore, doChooseFiles],
   );
 
-  const isFormDirty = useMemo(
+  // The post can be submitted only if it has a text or files (the attached article
+  // alone is not enough)
+  const hasPostContent = useMemo(
     () => (postText.trim() !== '' || fileIds.length > 0) && !isUploading,
     [fileIds.length, isUploading, postText],
+  );
+
+  const isFormDirty = useMemo(
+    () => hasPostContent || (!!articleId && !isUploading),
+    [articleId, hasPostContent, isUploading],
   );
 
   const resetForm = useCallback(() => {
@@ -124,16 +144,22 @@ export default function CreatePost({ sendTo, isDirects }) {
   const [hasFeedsError, setHasFeedsError] = useState(false);
 
   const canSubmitForm = useMemo(() => {
-    return isFormDirty && !createPostStatus.loading && feeds.length > 0 && !hasFeedsError;
-  }, [createPostStatus.loading, feeds.length, hasFeedsError, isFormDirty]);
+    return hasPostContent && !createPostStatus.loading && feeds.length > 0 && !hasFeedsError;
+  }, [createPostStatus.loading, feeds.length, hasFeedsError, hasPostContent]);
 
   const doCreatePost = useCallback(
     (e) => {
       e?.preventDefault?.();
       canSubmitForm &&
-        dispatch(createPost(feeds, postText, fileIds, { commentsDisabled, draftKey }));
+        dispatch(
+          createPost(feeds, postText, fileIds, {
+            commentsDisabled,
+            draftKey,
+            articleId,
+          }),
+        );
     },
-    [canSubmitForm, dispatch, feeds, postText, fileIds, commentsDisabled, draftKey],
+    [canSubmitForm, dispatch, feeds, postText, fileIds, commentsDisabled, draftKey, articleId],
   );
 
   const handleCommentsDisable = useCallback(
@@ -267,6 +293,8 @@ export default function CreatePost({ sendTo, isDirects }) {
               <Icon icon={faPaperclip} className="upload-icon" /> Add photos or files
             </ButtonLink>
 
+            {!articleId && <ArticlePicker onChoose={attachArticle} />}
+
             <ButtonLink className="post-edit-more-trigger" onClick={toggleIsMoreOpen}>
               <MoreWithTriangle />
             </ButtonLink>
@@ -315,6 +343,14 @@ export default function CreatePost({ sendTo, isDirects }) {
           false
         )}
 
+        {articleWarning && <div className="alert alert-warning">{articleWarning}</div>}
+        {articleId && (
+          <AttachedArticle
+            article={article}
+            loadError={articleLoadError}
+            onRemove={detachArticle}
+          />
+        )}
         <UploadProgress {...uploadProgressProps} />
         <Attachments {...postAttachmentsProps} />
       </ErrorBoundary>

@@ -164,11 +164,11 @@ export function getUserStats(username) {
   };
 }
 
-export function getArticles(published) {
+export function getArticles(published, extra = {}) {
   return {
     type: ActionTypes.GET_ARTICLES,
     apiRequest: Api.getArticles,
-    payload: { published },
+    payload: { published, ...extra },
   };
 }
 
