@@ -1,5 +1,5 @@
 /* global describe, it, expect, vi */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createStore } from 'redux';
 import * as reactRedux from 'react-redux';
@@ -64,6 +64,7 @@ const defaultState = {
   translationStates: {},
   translationResults: {},
   posts: {},
+  articles: {},
 };
 
 const renderPost = (props = {}, options = {}) => {
@@ -73,6 +74,7 @@ const renderPost = (props = {}, options = {}) => {
     ...defaultState,
     posts: { 'post-id': { id: 'post-id', shortId: 'post-id' } },
     submitMode: options.submitMode || 'enter',
+    ...options.state,
   });
 
   const defaultProps = {
@@ -174,6 +176,68 @@ describe('Post', () => {
       attachments: ['a1', 'a2'],
     });
     expect(screen.getByText('Mocked 2 attachments')).toBeInTheDocument();
+  });
+
+  describe('Post article', () => {
+    const article = {
+      id: 'article-id',
+      shortId: 'short-id',
+      title: 'The article title',
+      digest: 'The article digest that is long enough to be wrapped',
+    };
+    const state = { articles: { [article.id]: article } };
+
+    it('Displays the card of the article linked to the post', () => {
+      renderPost({ articleId: article.id }, { state });
+      const card = screen.getByRole('group', { name: 'Post article' });
+      const link = within(card).getByRole('link', { name: article.title });
+      expect(link).toHaveAttribute('href', '/articles/short-id');
+      expect(link).not.toHaveAttribute('target');
+      expect(within(card).getByText(article.digest)).toBeInTheDocument();
+    });
+
+    it('Displays the card after the post text and before the attachments', () => {
+      renderPost({ articleId: article.id, attachments: ['a2'] }, { state });
+      const text = screen.getByText('Line 1', { exact: false });
+      const card = screen.getByRole('group', { name: 'Post article' });
+      const attachments = screen.getByText('Mocked 1 attachments');
+      const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(follows(text, card)).toBe(true);
+      expect(follows(card, attachments)).toBe(true);
+    });
+
+    it("Doesn't display the card if the article is not in the store", () => {
+      renderPost({ articleId: 'unknown-id' });
+      expect(screen.queryByRole('group', { name: 'Post article' })).not.toBeInTheDocument();
+      expect(screen.getByText('Line 1', { exact: false })).toBeInTheDocument();
+    });
+
+    it("Doesn't display the card in the edit mode if the article is not in the store", () => {
+      renderPost({ articleId: 'unknown-id', isEditing: true, isEditable: true });
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: 'Post article' })).not.toBeInTheDocument();
+    });
+
+    it('Removes the card when the article is detached from the post', () => {
+      const { rerender } = renderPost({ articleId: article.id }, { state });
+      expect(screen.getByRole('group', { name: 'Post article' })).toBeInTheDocument();
+
+      rerender({ articleId: null }, { state });
+      expect(screen.queryByRole('group', { name: 'Post article' })).not.toBeInTheDocument();
+    });
+
+    it("Doesn't display the card for a post without an article", () => {
+      renderPost({}, { state });
+      expect(screen.queryByRole('group', { name: 'Post article' })).not.toBeInTheDocument();
+    });
+
+    it('Displays the read-only card when the post is being edited', () => {
+      renderPost({ articleId: article.id, isEditing: true, isEditable: true }, { state });
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      const card = screen.getByRole('group', { name: 'Post article' });
+      expect(within(card).getByRole('link', { name: article.title })).toBeInTheDocument();
+      expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+    });
   });
 
   it('Displays NSFW warning for a NSFW post with image attachments', () => {

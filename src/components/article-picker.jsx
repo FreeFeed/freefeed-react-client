@@ -6,7 +6,7 @@ import { faNewspaper } from '@fortawesome/free-regular-svg-icons';
 import { faTimes } from '@fortawesome/free-solid-svg-icons';
 import { getArticles } from '../redux/action-creators';
 import { initialAsyncState } from '../redux/async-helpers';
-import { Link } from '../services/nouter';
+import { ArticleCard } from './article-card';
 import { ButtonLink } from './button-link';
 import { Icon } from './fontawesome-icons';
 import { CLOSE_ON_CLICK_OUTSIDE } from './hooks/drop-down';
@@ -126,30 +126,24 @@ function ArticleOption({ article, onChoose }) {
  */
 export function AttachedArticle({ article, loadError = false, onRemove }) {
   return (
-    <div className={styles.card} role="group" aria-label="Attached article">
-      <Icon icon={faNewspaper} className={styles.cardIcon} />
-      <div className={styles.cardBody}>
-        {article ? (
-          <>
-            <Link
-              className={styles.cardTitle}
-              to={`/articles/${article.shortId || article.id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {article.title}
-            </Link>
-            {article.digest && <div className={styles.cardDigest}>{article.digest}</div>}
-          </>
-        ) : loadError ? (
+    <ArticleCard
+      className={styles.card}
+      aria-label="Attached article"
+      article={article}
+      truncate
+      newTab
+      placeholder={
+        loadError ? (
           <span className={styles.cardError}>Cannot load the attached article.</span>
         ) : (
-          <span className={styles.cardDigest}>Loading article…</span>
-        )}
-      </div>
-      <ButtonLink className={styles.cardRemove} aria-label="Remove article" onClick={onRemove}>
-        <Icon icon={faTimes} />
-      </ButtonLink>
-    </div>
+          <span className={styles.cardLoading}>Loading article…</span>
+        )
+      }
+      actions={
+        <ButtonLink className={styles.cardRemove} aria-label="Remove article" onClick={onRemove}>
+          <Icon icon={faTimes} />
+        </ButtonLink>
+      }
+    />
   );
 }

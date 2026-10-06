@@ -28,45 +28,11 @@
 }
 
 .card {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5em;
   margin-bottom: 1em;
-  padding: 0.5em 0.75em;
-  background-color: #f6f6f6;
-  border: 1px solid #ddd;
-  border-radius: 3px;
-
-  :global(.dark-theme) & {
-    background-color: dark-vars.$bg-color-lighter;
-    border-color: dark-vars.$separator-color;
-  }
 }
 
-.cardIcon {
-  flex: none;
-  margin-top: 0.2em;
-  opacity: 0.6;
-}
-
-.cardBody {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.cardTitle {
-  display: block;
-  font-weight: bold;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cardDigest {
+.cardLoading {
   color: #666;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;

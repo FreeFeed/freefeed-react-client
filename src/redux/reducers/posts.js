@@ -138,6 +138,7 @@ export function posts(state = {}, action) {
           updatedAt: action.payload.posts.updatedAt,
           attachments: action.payload.posts.attachments || [],
           postedTo: action.payload.posts.postedTo,
+          articleId: action.payload.posts.articleId ?? null,
         },
       };
     }
@@ -487,6 +488,8 @@ export function posts(state = {}, action) {
           backlinksCount: action.post.backlinksCount,
           notifyOfAllComments: action.post.notifyOfAllComments,
           pinnedIn: action.post.pinnedIn,
+          // The article can be detached from the post, so it is updated too
+          articleId: action.post.articleId ?? null,
         },
       };
     }

@@ -1,0 +1,145 @@
+import { describe, it } from 'vitest';
+import expect from 'unexpected';
+
+import { articles, posts } from '../../../../src/redux/reducers';
+import {
+  COMPLETE_POST_COMMENTS,
+  CREATE_ARTICLE,
+  CREATE_POST,
+  GET_ARTICLE,
+  GET_ARTICLES,
+  GET_POST_FOR_PREVIEW,
+  GET_POSTS_BY_IDS,
+  GET_SINGLE_POST,
+  HOME,
+  REALTIME_COMMENT_NEW,
+  REALTIME_LIKE_NEW,
+  REALTIME_POST_NEW,
+  REALTIME_POST_UPDATE,
+  SAVE_EDITING_POST,
+  UPDATE_ARTICLE,
+} from '../../../../src/redux/action-types';
+import { response } from '../../../../src/redux/async-helpers';
+import { unauthenticated } from '../../../../src/redux/action-creators';
+
+const a1 = { id: 'a1', shortId: 's1', title: 'Article 1', digest: 'Digest 1', postId: 'p1' };
+const a2 = { id: 'a2', shortId: 's2', title: 'Article 2', digest: '', postId: 'p2' };
+
+describe('articles() sidecar', () => {
+  it('has an empty initial state', () => {
+    expect(articles(undefined, { type: 'UNKNOWN' }), 'to equal', {});
+  });
+
+  for (const type of [HOME, GET_POSTS_BY_IDS]) {
+    it(`merges articles from the ${type} collection response`, () => {
+      const action = { type: response(type), payload: { posts: [], articles: [a1] } };
+      expect(articles({ a2 }, action), 'to equal', { a1, a2 });
+    });
+  }
+
+  it('does not change the state if the collection response has no articles', () => {
+    const before = { a1 };
+    expect(articles(before, { type: response(HOME), payload: { posts: [] } }), 'to be', before);
+  });
+
+  it('updates existing articles', () => {
+    const action = {
+      type: response(HOME),
+      payload: { posts: [], articles: [{ ...a1, title: 'Updated' }] },
+    };
+    expect(articles({ a1 }, action).a1.title, 'to be', 'Updated');
+  });
+
+  for (const type of [GET_SINGLE_POST, GET_POST_FOR_PREVIEW, COMPLETE_POST_COMMENTS, CREATE_POST]) {
+    it(`merges articles from the ${type} response`, () => {
+      const action = { type: response(type), payload: { posts: {}, articles: [a1] } };
+      expect(articles({}, action), 'to equal', { a1 });
+    });
+  }
+
+  for (const type of [REALTIME_POST_NEW, REALTIME_POST_UPDATE]) {
+    it(`merges articles from the ${type} action`, () => {
+      expect(articles({ a2 }, { type, post: {}, articles: [a1] }), 'to equal', { a1, a2 });
+    });
+
+    it(`ignores the ${type} action without articles`, () => {
+      const before = { a2 };
+      expect(articles(before, { type, post: {} }), 'to be', before);
+    });
+  }
+
+  for (const type of [REALTIME_COMMENT_NEW, REALTIME_LIKE_NEW]) {
+    it(`merges articles from the post of the ${type} action`, () => {
+      const action = { type, post: { posts: {}, articles: [a1] } };
+      expect(articles({ a2 }, action), 'to equal', { a1, a2 });
+    });
+
+    it(`ignores the ${type} action without the loaded post`, () => {
+      const before = { a2 };
+      expect(articles(before, { type }), 'to be', before);
+    });
+  }
+
+  it('merges the article list (GET_ARTICLES) response', () => {
+    const action = { type: response(GET_ARTICLES), payload: { articles: [a1, a2] } };
+    expect(articles({}, action), 'to equal', { a1, a2 });
+  });
+
+  for (const type of [GET_ARTICLE, CREATE_ARTICLE, UPDATE_ARTICLE]) {
+    it(`stores the article from the ${type} response without the body`, () => {
+      const action = {
+        type: response(type),
+        payload: { article: { ...a1, title: 'Fresh', body: 'Long text' }, posts: [] },
+      };
+      expect(articles({ a1 }, action), 'to equal', { a1: { ...a1, title: 'Fresh' } });
+    });
+  }
+
+  it('merges both the article and the sidecar of the article response', () => {
+    const action = {
+      type: response(GET_ARTICLE),
+      payload: { article: { ...a2, body: 'x' }, articles: [a1] },
+    };
+    expect(articles({}, action), 'to equal', { a1, a2 });
+  });
+
+  it('is cleared on unauthenticated', () => {
+    expect(articles({ a1, a2 }, unauthenticated()), 'to equal', {});
+  });
+});
+
+describe('posts() articleId', () => {
+  const post = { id: 'p1', body: 'body', articleId: 'a1', attachments: [], postedTo: [] };
+  const state = { p1: post };
+
+  it('is cleared by REALTIME_POST_UPDATE when the article is detached', () => {
+    const action = { type: REALTIME_POST_UPDATE, post: { ...post, articleId: null } };
+    expect(posts(state, action).p1.articleId, 'to be null');
+  });
+
+  it('is cleared by REALTIME_POST_UPDATE when the event has no articleId', () => {
+    const { articleId: _, ...postWithoutArticle } = post;
+    const action = { type: REALTIME_POST_UPDATE, post: postWithoutArticle };
+    expect(posts(state, action).p1.articleId, 'to be null');
+  });
+
+  it('is set by REALTIME_POST_UPDATE', () => {
+    const action = { type: REALTIME_POST_UPDATE, post: { ...post, articleId: 'a2' } };
+    expect(posts({ p1: { ...post, articleId: null } }, action).p1.articleId, 'to be', 'a2');
+  });
+
+  it('is kept by REALTIME_POST_UPDATE if it is not changed', () => {
+    const action = { type: REALTIME_POST_UPDATE, post };
+    expect(posts(state, action).p1.articleId, 'to be', 'a1');
+  });
+
+  it('is taken from the server post by SAVE_EDITING_POST', () => {
+    const action = {
+      type: response(SAVE_EDITING_POST),
+      payload: { posts: { ...post, articleId: null } },
+    };
+    expect(posts(state, action).p1.articleId, 'to be null');
+    const action2 = { type: response(SAVE_EDITING_POST), payload: { posts: post } };
+    expect(posts(state, action2).p1.articleId, 'to be', 'a1');
+  });
+});

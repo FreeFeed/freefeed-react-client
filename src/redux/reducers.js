@@ -2043,6 +2043,7 @@ export {
   articleLoadStatus,
   articleSaveStatus,
 } from './reducers/articles';
+export { articles } from './reducers/article-summaries';
 
 export function postHideCriteria(state = [], action) {
   if (ActionHelpers.isUserChangeResponse(action)) {

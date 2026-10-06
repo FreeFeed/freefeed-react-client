@@ -25,11 +25,20 @@ import { usePrivacyCheck } from '../feeds-selector/privacy-check';
 import { doneEditingAndDeleteDraft, existingPostURI, getDraft } from '../../services/drafts';
 import { Autocomplete } from '../autocomplete/autocomplete';
 import { Attachments } from './attachments/attachments';
+import { PostArticle } from './post-article';
 
 const selectMaxFilesCount = (serverInfo) => serverInfo.attachments.maxCountPerPost;
 const selectMaxPostLength = (serverInfo) => serverInfo.maxTextLength.post;
 
-export function PostEditForm({ id, isDirect, recipients, createdBy, body, attachments }) {
+export function PostEditForm({
+  id,
+  isDirect,
+  recipients,
+  createdBy,
+  body,
+  attachments,
+  articleId,
+}) {
   const dispatch = useDispatch();
   const draftKey = useSelector((state) => existingPostURI(state.posts[id].shortId));
   const saveState = useSelector((state) => state.saveEditingPostStatuses[id] ?? initialAsyncState);
@@ -188,6 +197,9 @@ export function PostEditForm({ id, isDirect, recipients, createdBy, body, attach
           />
           <Autocomplete inputRef={textareaRef} />
         </div>
+
+        {/* The article can't be changed in the existing post, so it is read-only */}
+        {articleId && <PostArticle articleId={articleId} />}
 
         <div className="post-edit-actions">
           <div className="post-edit-buttons">
