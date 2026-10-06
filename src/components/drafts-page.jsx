@@ -26,8 +26,8 @@ export default function DraftsPage() {
         <div className="box-body">
           <div style={{ marginBottom: '2em' }}>
             <p>
-              This page contains unsaved drafts of posts and comments. Follow the links to finish
-              editing and posting them.
+              This page contains unsaved drafts of posts, comments and articles. Follow the links to
+              finish editing and saving them.
             </p>
             <p>
               Keep in mind that unsaved drafts are stored locally in your browser and are not
@@ -80,6 +80,12 @@ function DraftEntry({ draftKey, data }) {
       case 'comment': {
         return 'editing a comment';
       }
+      case 'new-article': {
+        return 'creating a new article';
+      }
+      case 'article': {
+        return 'editing an article';
+      }
       default:
         type;
     }
@@ -87,7 +93,7 @@ function DraftEntry({ draftKey, data }) {
 
   const commentIcon = type === 'comment' ? faComment : faCommentPlus;
 
-  const isPost = type.includes('post');
+  const isPost = type.includes('post') || type.includes('article');
 
   const onDelete = useCallback(() => {
     if (!confirm('Discard unsaved changes?')) {

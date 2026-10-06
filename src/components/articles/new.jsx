@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import {
@@ -8,22 +8,38 @@ import {
   resetSaveArticle,
   updateArticle,
 } from '../../redux/action-creators';
+import {
+  deleteDraft,
+  deleteEmptyDraft,
+  doneEditingAndDeleteDraft,
+  existingArticleURI,
+  getDraft,
+  hasDraft,
+  newArticleURI,
+  setDraftFields,
+} from '../../services/drafts';
 import { Link, useNouter } from '../../services/nouter';
+import { PreventPageLeaving } from '../prevent-page-leaving';
 import ArticleEditor from './editor';
 import styles from './new.module.scss';
+
+const parseTags = (tags) =>
+  tags
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+
+// Body is compared without trailing whitespace because the editor normalizes it
+const isSameAsArticle = ({ text, digest, tags }, article) =>
+  text.trim() === article.body.trim() &&
+  digest === article.digest &&
+  parseTags(tags).join('\n') === article.tags.join('\n');
 
 export default function ArticleEditorPage() {
   const dispatch = useDispatch();
   const loadedArticle = useSelector((state) => state.article);
   const loadStatus = useSelector((state) => state.articleLoadStatus);
-  const saveStatus = useSelector((state) => state.articleSaveStatus);
-  const { navigate, params } = useNouter();
-  const { articleId } = params;
-  const [digest, setDigest] = useState('');
-  const [tags, setTags] = useState('');
-  const [body, setBody] = useState('');
-  const [formArticleId, setFormArticleId] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const { articleId } = useNouter().params;
 
   useEffect(() => {
     if (articleId) {
@@ -36,22 +52,105 @@ export default function ArticleEditorPage() {
     };
   }, [articleId, dispatch]);
 
-  useEffect(() => {
-    if (articleId && loadedArticle?.requestId === articleId) {
-      setDigest(loadedArticle.data.digest);
-      setTags(loadedArticle.data.tags.join(', '));
-      setBody(loadedArticle.data.body);
-      setFormArticleId(articleId);
-    }
-  }, [articleId, loadedArticle]);
-
   if (articleId && loadStatus.error) {
     return <p className="alert alert-danger">Cannot load article: {loadStatus.errorText}</p>;
   }
 
-  if (articleId && formArticleId !== articleId) {
+  if (articleId && loadedArticle?.requestId !== articleId) {
     return <p>Loading article...</p>;
   }
+
+  return (
+    <ArticleForm
+      key={articleId ?? 'new'}
+      articleId={articleId}
+      article={articleId ? loadedArticle.data : null}
+    />
+  );
+}
+
+function ArticleForm({ articleId, article }) {
+  const dispatch = useDispatch();
+  const { navigate } = useNouter();
+  const saveStatus = useSelector((state) => state.articleSaveStatus);
+  const saveDrafts = useSelector((state) => state.user.frontendPreferences.saveDrafts);
+
+  // The draft key is based on the loaded article id: the route may contain a short id
+  const draftKey = article ? existingArticleURI(article.id) : newArticleURI();
+
+  // Cleaning up new article draft before the first render
+  useMemo(() => !articleId && deleteEmptyDraft(draftKey), [articleId, draftKey]);
+
+  const [digest, setDigest] = useState(() => getDraft(draftKey)?.digest ?? article?.digest ?? '');
+  const [tags, setTags] = useState(
+    () => getDraft(draftKey)?.tags ?? article?.tags.join(', ') ?? '',
+  );
+  const [body, setBody] = useState(() => getDraft(draftKey)?.text ?? article?.body ?? '');
+  const [isStale, setIsStale] = useState(() => {
+    const draftVersion = getDraft(draftKey)?.version;
+    return !!article && draftVersion !== undefined && draftVersion !== article.version;
+  });
+  // The editor is uncontrolled, so it is remounted to reset its content
+  const [editorKey, setEditorKey] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const isFormDirty = article
+    ? !isSameAsArticle({ text: body, digest, tags }, article)
+    : !!(body.trim() || digest.trim() || tags.trim());
+
+  // Saves the changed field to the draft or drops the draft if nothing differs from the article
+  const changeField = (field, value) => {
+    const values = { text: body, digest, tags, [field]: value };
+    if (article && isSameAsArticle(values, article)) {
+      deleteDraft(draftKey);
+      setIsStale(false);
+      return;
+    }
+    // An existing article draft is always stored as a whole, together with its base version
+    setDraftFields(
+      draftKey,
+      article
+        ? { ...values, version: getDraft(draftKey)?.version ?? article.version }
+        : { [field]: value },
+    );
+  };
+
+  const onBodyChange = (text) => {
+    setBody(text);
+    changeField('text', text);
+  };
+
+  const onDigestChange = (event) => {
+    setDigest(event.target.value);
+    changeField('digest', event.target.value);
+  };
+
+  const onTagsChange = (event) => {
+    setTags(event.target.value);
+    changeField('tags', event.target.value);
+  };
+
+  const discardDraft = () => {
+    deleteDraft(draftKey);
+    setBody(article.body);
+    setDigest(article.digest);
+    setTags(article.tags.join(', '));
+    setIsStale(false);
+    setEditorKey((key) => key + 1);
+  };
+
+  const onCancel = (event) => {
+    if (hasDraft(draftKey) && !confirm('Discard unsaved changes?')) {
+      event.preventDefault();
+      return;
+    }
+    doneEditingAndDeleteDraft(draftKey);
+  };
+
+  // The navigation happens after PreventPageLeaving is released
+  useEffect(() => {
+    saveStatus.success && navigate('/articles');
+  }, [saveStatus.success, navigate]);
 
   const onSubmit = (event) => {
     event.preventDefault();
@@ -59,30 +158,38 @@ export default function ArticleEditorPage() {
       return;
     }
 
-    const content = {
-      digest,
-      body,
-      tags: tags
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean),
-    };
-    const onResponse = () => navigate('/articles');
+    const content = { digest, body, tags: parseTags(tags) };
+    const extra = { draftKey };
 
     dispatch(
       articleId
-        ? updateArticle(articleId, loadedArticle.data.version, content, onResponse)
-        : createArticle(content, onResponse),
+        ? updateArticle(articleId, article.version, content, extra)
+        : createArticle(content, extra),
     );
   };
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
+      <PreventPageLeaving prevent={!saveDrafts && isFormDirty && !saveStatus.success} />
+      {isStale && (
+        <div className="alert alert-warning">
+          This draft was started from an older version of the article. Saving it will overwrite the
+          newer changes.{' '}
+          <button type="button" className="btn btn-default btn-xs" onClick={discardDraft}>
+            Discard draft
+          </button>
+        </div>
+      )}
       {saveStatus.error && (
         <p className="alert alert-danger">Cannot save article: {saveStatus.errorText}</p>
       )}
       <div className={styles.field}>
-        <ArticleEditor value={body} onChange={setBody} onUploadingChange={setIsUploading} />
+        <ArticleEditor
+          key={editorKey}
+          value={body}
+          onChange={onBodyChange}
+          onUploadingChange={setIsUploading}
+        />
         <span className={styles.hint}>Use # for the article title.</span>
       </div>
       <div className={styles.field}>
@@ -91,7 +198,7 @@ export default function ArticleEditorPage() {
           id="article-digest"
           className={`form-control ${styles.textarea}`}
           value={digest}
-          onChange={(event) => setDigest(event.target.value)}
+          onChange={onDigestChange}
           maxLength={2000}
           rows={3}
         />
@@ -102,7 +209,7 @@ export default function ArticleEditorPage() {
           id="article-tags"
           className={`form-control ${styles.input}`}
           value={tags}
-          onChange={(event) => setTags(event.target.value)}
+          onChange={onTagsChange}
           placeholder="Comma-separated tags"
         />
       </div>
@@ -114,7 +221,7 @@ export default function ArticleEditorPage() {
         >
           {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
         </button>
-        <Link to="/articles" className="btn btn-default">
+        <Link to="/articles" className="btn btn-default" onClick={onCancel}>
           Cancel
         </Link>
       </div>

@@ -3,7 +3,9 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import { combineAsyncStates, initialAsyncState } from '../../redux/async-helpers';
 import { getArticles } from '../../redux/action-creators';
+import { existingArticleURI, newArticleURI } from '../../services/drafts';
 import { Link } from '../../services/nouter';
+import { DraftIndicator } from '../post/draft-indicator';
 import TimeDisplay from '../time-display';
 
 const emptyArticles = [];
@@ -35,7 +37,8 @@ export default function ListPage() {
   return (
     <div>
       <p>
-        <Link to="/articles/new">Create a new article</Link>
+        <Link to="/articles/new">Create a new article</Link>{' '}
+        <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
       </p>
       <ArticleList title="Drafts" emptyText="No drafts." articles={drafts} />
       <ArticleList
@@ -61,7 +64,11 @@ function ArticleList({ title, emptyText, articles }) {
                 <Link to={`/articles/${article.shortId || article.id}`}>{article.title}</Link>
               </strong>
               {article.digest && <p>{article.digest}</p>}
-              <TimeDisplay timeStamp={article.updatedAt} />
+              <TimeDisplay timeStamp={article.updatedAt} />{' '}
+              <DraftIndicator
+                draftKey={existingArticleURI(article.id)}
+                to={`/articles/${article.id}/edit`}
+              />
             </li>
           ))}
         </ul>

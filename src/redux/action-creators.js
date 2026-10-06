@@ -172,12 +172,12 @@ export function getArticles(published) {
   };
 }
 
-export function createArticle(article, onResponse) {
+export function createArticle(article, extra) {
   return {
     type: ActionTypes.CREATE_ARTICLE,
     apiRequest: Api.createArticle,
     payload: article,
-    extra: { onResponse },
+    extra,
   };
 }
 
@@ -189,12 +189,12 @@ export function getArticle(articleId) {
   };
 }
 
-export function updateArticle(articleId, expectedVersion, article, onResponse) {
+export function updateArticle(articleId, expectedVersion, article, extra) {
   return {
     type: ActionTypes.UPDATE_ARTICLE,
     apiRequest: Api.updateArticle,
     payload: { articleId, expectedVersion, ...article },
-    extra: { onResponse },
+    extra,
   };
 }
 
