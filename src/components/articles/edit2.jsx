@@ -24,10 +24,14 @@ import { articleBreakPattern, articleMarkdownExtension } from './markdown-object
 import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
 import { addArticleFeatures } from './crepe-features';
-import { useMilkdownUpload } from './milkdown-upload';
+import {
+  getMediaInsertPos,
+  insertUploaded,
+  mediaNodeNames,
+  useMilkdownUpload,
+} from './milkdown-upload';
 import { removeGalleryImage, reorderGallery } from './gallery-order';
 import { UploadProgress } from '../uploader/progress';
-import { isAttachmentUrl } from '../media-links/helpers';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './edit2.module.scss';
 import bodyStyles from './view.module.scss';
@@ -276,7 +280,9 @@ export function ExperimentalEditor() {
   const [insertType, setInsertType] = useState(null);
   const [mediaUrls, setMediaUrls] = useState('');
   const [insertError, setInsertError] = useState('');
-  const { uploader, isUploading, uploadProgressProps } = useMilkdownUpload();
+  const fileInputRef = useRef(null);
+  const galleryPicker = useRef(false);
+  const { uploader, uploadImages, isUploading, uploadProgressProps } = useMilkdownUpload();
 
   useEffect(() => {
     let cancelled = false;
@@ -292,9 +298,15 @@ export function ExperimentalEditor() {
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: sampleMarkdown });
     addArticleFeatures(crepe, (type) => {
-      setInsertType(type);
-      setMediaUrls('');
-      setInsertError('');
+      if (type === 'embed') {
+        setInsertType(type);
+        setMediaUrls('');
+        setInsertError('');
+      } else {
+        galleryPicker.current = type === 'gallery';
+        fileInputRef.current.multiple = galleryPicker.current;
+        fileInputRef.current.click();
+      }
     });
     const editor = crepe.editor
       .config((ctx) => {
@@ -302,15 +314,8 @@ export function ExperimentalEditor() {
           ...options,
           uploader,
           enableHtmlFileUploader: true,
-          getInsertPos: (event, ctx, position) => {
-            const { doc } = ctx.get(editorViewCtx).state;
-            const $position = doc.resolve(position);
-            return ['article_image', 'article_embed', 'article_gallery'].includes(
-              $position.parent.type.name,
-            )
-              ? $position.after()
-              : position;
-          },
+          getInsertPos: (event, ctx, position) =>
+            getMediaInsertPos(ctx.get(editorViewCtx).state.doc, position),
           uploadWidgetFactory: (position, spec) => {
             const placeholder = document.createElement('span');
             placeholder.className = styles.uploadPlaceholder;
@@ -335,9 +340,7 @@ export function ExperimentalEditor() {
             if (
               event.key !== 'Enter' ||
               !$from.sameParent($to) ||
-              !['article_image', 'article_embed', 'article_gallery'].includes(
-                $from.parent.type.name,
-              )
+              !mediaNodeNames.has($from.parent.type.name)
             ) {
               return false;
             }
@@ -455,36 +458,34 @@ export function ExperimentalEditor() {
     }
   };
 
+  const pickFiles = (event) => {
+    const input = event.target;
+    const files = Array.from(input.files);
+    // Allow choosing the same file again.
+    input.value = '';
+    if (files.length > 0) {
+      const gallery = galleryPicker.current;
+      editorRef.current?.action((ctx) =>
+        insertUploaded(ctx, (schema) => uploadImages(files, schema, { gallery })),
+      );
+    }
+  };
+
   const insertMedia = (event) => {
     event.preventDefault();
-    const urls = mediaUrls.trim().split(/\s+/);
-    const valid =
-      urls.every((url) =>
-        insertType === 'embed'
-          ? getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url)
-          : /^https?:\/\//i.test(url) && isAttachmentUrl(url),
-      ) &&
-      (insertType === 'gallery' || urls.length === 1);
-    if (!valid) {
-      setInsertError(
-        insertType === 'embed' ? 'Enter one YouTube video URL.' : 'Enter FreeFeed attachment URLs.',
-      );
+    const url = mediaUrls.trim();
+    if (!(getVideoType(url) === T_YOUTUBE_VIDEO && getVideoId(url))) {
+      setInsertError('Enter one YouTube video URL.');
       return;
     }
-    const images = urls.map((url) => `![Image](<${new URL(url).href}>)`).join('\n\n');
-    const source =
-      insertType === 'embed'
-        ? `<Embed>${new URL(urls[0]).href}</Embed>`
-        : insertType === 'gallery'
-          ? `<Gallery>\n${images}\n</Gallery>`
-          : images;
+    const source = `<Embed>${new URL(url).href}</Embed>`;
     editorRef.current.action((ctx) => {
       const view = ctx.get(editorViewCtx);
-      const node = view.state.schema.nodes[`article_${insertType}`].create({ source });
+      const node = view.state.schema.nodes.article_embed.create({ source });
       const tr = view.state.tr;
-      const { $from } = view.state.selection;
-      if (['article_image', 'article_embed', 'article_gallery'].includes($from.parent.type.name)) {
-        const position = $from.after();
+      const { from } = view.state.selection;
+      const position = getMediaInsertPos(view.state.doc, from);
+      if (position !== from) {
         tr.insert(position, node);
         tr.setSelection(TextSelection.create(tr.doc, position + 1));
       } else {
@@ -516,15 +517,21 @@ export function ExperimentalEditor() {
           </button>
         ))}
       </div>
+      <input
+        type="file"
+        accept="image/*"
+        hidden
+        ref={fileInputRef}
+        onChange={pickFiles}
+        aria-label="Choose images"
+      />
       {mode === 'visual' && insertType && (
         <form className={styles.insertMedia} onSubmit={insertMedia} aria-label="Insert media">
-          <label htmlFor="article-media-urls">
-            {insertType === 'gallery' ? 'FreeFeed attachment URLs, one per line' : 'Media URL'}
-          </label>
+          <label htmlFor="article-media-urls">Media URL</label>
           <textarea
             id="article-media-urls"
             className="form-control"
-            rows={insertType === 'gallery' ? 3 : 1}
+            rows={1}
             value={mediaUrls}
             onChange={(event) => setMediaUrls(event.target.value)}
             required

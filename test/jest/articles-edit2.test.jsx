@@ -782,7 +782,7 @@ inline ![external](https://outside.example/inline.png)
     await act(async () => unmount());
   });
 
-  it('formats text and inserts our media nodes from the Crepe top bar', async () => {
+  it('formats text and inserts an embed from the Crepe top bar', async () => {
     const { unmount } = await openEditor();
     fireEvent.click(screen.getByText('Source'));
     setSource('Text');
@@ -798,65 +798,159 @@ inline ![external](https://outside.example/inline.png)
     );
     expect(visual.querySelector('strong')).toHaveTextContent('Text');
 
-    const image = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
-    const secondImage = attachmentPreviewUrl('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'image');
-    for (const [label, urls, type] of [
-      ['Image', image, 'image'],
-      ['Embed', 'https://youtu.be/dQw4w9WgXcQ', 'embed'],
-      ['Gallery', `${image}\n${secondImage}`, 'gallery'],
-    ]) {
-      // eslint-disable-next-line no-await-in-loop
-      await act(async () => {
-        visual.focus();
-        if (type === 'gallery') {
-          const caption = screen.getByRole('textbox', { name: 'Video caption' });
-          window.getSelection().collapse(caption.firstChild, 6);
-        } else {
-          const last = visual.lastChild;
-          window.getSelection().collapse(last, last.childNodes.length);
-        }
-        fireEvent(document, new Event('selectionchange'));
-      });
-      // eslint-disable-next-line no-await-in-loop
-      await act(async () =>
-        fireEvent.click(screen.getByRole('button', { name: label, exact: true }), { detail: 0 }),
-      );
-      fireEvent.change(screen.getByLabelText(/Media URL|FreeFeed attachment URLs/), {
-        target: { value: 'https://outside.example/image.png' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true }));
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        label === 'Embed' ? 'YouTube' : 'FreeFeed',
-      );
-      fireEvent.change(screen.getByLabelText(/Media URL|FreeFeed attachment URLs/), {
-        target: { value: urls },
-      });
-      // eslint-disable-next-line no-await-in-loop
-      await act(async () =>
-        fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
-      );
-      expect(screen.queryByRole('form', { name: 'Insert media' })).toBeNull();
-      expect(visual.querySelector(`[data-article-media="${type}"]`)).not.toBeNull();
-      if (type === 'embed') {
-        // eslint-disable-next-line no-await-in-loop
-        await act(async () => {
-          screen.getByRole('textbox', { name: 'Video caption' }).textContent = 'Video caption';
-        });
-      }
-    }
+    await act(async () => {
+      visual.focus();
+      const last = visual.lastChild;
+      window.getSelection().collapse(last, last.childNodes.length);
+      fireEvent(document, new Event('selectionchange'));
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+    );
+    fireEvent.change(screen.getByLabelText('Media URL'), {
+      target: { value: 'https://outside.example/image.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('YouTube');
+    fireEvent.change(screen.getByLabelText('Media URL'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
+    );
+    expect(screen.queryByRole('form', { name: 'Insert media' })).toBeNull();
+    expect(visual.querySelector('[data-article-media="embed"]')).not.toBeNull();
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Video caption' }).textContent = 'Video caption';
+    });
     fireEvent.click(screen.getByText('Source'));
     const output = sourceView().state.doc.toString();
     expect(output).toContain('**Text**');
     expect(output).toContain('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption');
-    expect(parseArticleObjects(output).map(({ type }) => type)).toEqual([
-      'image',
-      'embed',
-      'gallery',
-      'image',
-      'image',
-    ]);
-    fireEvent.click(screen.getByText('Visual'));
-    expect(visual.querySelectorAll('[data-article-media]')).toHaveLength(3);
+    expect(createAttachment).not.toHaveBeenCalled();
     await act(async () => unmount());
+  });
+
+  describe('uploading from the Crepe top bar', () => {
+    const ids = ['11111111-2222-3333-4444-555555555555', '77777777-7777-4777-8777-777777777777'];
+
+    async function setup(label, names, markdown = 'Before after') {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
+      );
+      const result = await openEditor();
+      fireEvent.click(screen.getByText('Source'));
+      setSource(markdown);
+      fireEvent.click(screen.getByText('Visual'));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      return { ...result, uploads, visual, label, names };
+    }
+
+    async function choose({ label, names, visual }) {
+      const mediaCount = visual.querySelectorAll('[data-article-media]').length;
+      const input = document.querySelector('input[type="file"]');
+      const click = vi.spyOn(input, 'click');
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: label, exact: true }), { detail: 0 }),
+      );
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(input).toHaveAttribute('accept', 'image/*');
+      expect(input.multiple).toBe(label === 'Gallery');
+      const files = names.map((name) => new File(['image'], name, { type: 'image/png' }));
+      await act(async () => fireEvent.change(input, { target: { files } }));
+      await waitFor(() => expect(createAttachment).toHaveBeenCalledTimes(names.length));
+      expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
+      expect(screen.getByText('Source')).toBeDisabled();
+      expect(visual.querySelectorAll('[data-article-media]')).toHaveLength(mediaCount);
+      return input;
+    }
+
+    const finishAll = (uploads, names) =>
+      act(async () =>
+        names.forEach((name, index) =>
+          uploads.get(name)({ attachments: { id: ids[index], fileName: name } }),
+        ),
+      );
+
+    it('inserts an image at the mapped cursor position and ignores a cancelled picker', async () => {
+      const state = await setup('Image', ['photo.png']);
+      const { visual, uploads } = state;
+      await act(async () => {
+        visual.focus();
+        window.getSelection().collapse(visual.querySelector('p').firstChild, 7);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      const input = document.querySelector('input[type="file"]');
+      await act(async () => fireEvent.change(input, { target: { files: [] } }));
+      expect(screen.queryByRole('status')).toBeNull();
+      await choose(state);
+      await act(async () => {
+        const text = visual.querySelector('p').firstChild;
+        text.textContent = 'Edited ' + text.textContent;
+      });
+      await finishAll(uploads, ['photo.png']);
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(screen.getByText('Source')).toBeEnabled();
+      expect(visual.querySelectorAll('[data-article-media="image"]')).toHaveLength(1);
+      expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull();
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain(
+        `Edited Before \n\n![photo.png](${attachmentPreviewUrl(ids[0], 'image')})\n\nafter`,
+      );
+      await act(async () => state.unmount());
+    });
+
+    it.each([[['first.png', 'second.png']], [['only.png']]])(
+      'always inserts a gallery from the Gallery button (%j)',
+      async (names) => {
+        const state = await setup('Gallery', names);
+        await choose(state);
+        await finishAll(state.uploads, names);
+        await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+        expect(state.visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(1);
+        expect(state.visual.querySelector('[data-article-media="image"]')).toBeNull();
+        fireEvent.click(screen.getByText('Source'));
+        const images = names
+          .map((name, index) => `![${name}](${attachmentPreviewUrl(ids[index], 'image')})`)
+          .join('\n\n');
+        expect(sourceView().state.doc.toString()).toContain(`<Gallery>\n${images}\n</Gallery>`);
+        await act(async () => state.unmount());
+      },
+    );
+
+    it('resets the input and inserts nothing when every upload fails', async () => {
+      let fail;
+      const state = await setup('Gallery', ['photo.png']);
+      createAttachment.mockImplementation(() => new Promise((resolve, reject) => (fail = reject)));
+      const input = await choose(state);
+      expect(input.value).toBe('');
+      await act(async () => fail(new Error('Network error')));
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(state.visual.querySelector('[data-article-media]')).toBeNull();
+      expect(screen.getByText('Source')).toBeEnabled();
+      await act(async () => state.unmount());
+    });
+
+    it('inserts after the media block when the cursor is inside its caption', async () => {
+      const url = attachmentPreviewUrl('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'image');
+      const state = await setup('Image', ['photo.png'], `![Old](${url})\nCaption text\n\nAfter`);
+      const { visual, uploads } = state;
+      await act(async () => {
+        visual.focus();
+        const caption = screen.getByRole('textbox', { name: 'Image caption' });
+        window.getSelection().collapse(caption.firstChild, 3);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      await choose(state);
+      await finishAll(uploads, ['photo.png']);
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(visual.querySelectorAll('[data-article-media="image"]')).toHaveLength(2);
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain(
+        `![Old](${url})\nCaption text\n\n![photo.png](${attachmentPreviewUrl(ids[0], 'image')})\n\nAfter`,
+      );
+      await act(async () => state.unmount());
+    });
   });
 });
