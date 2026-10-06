@@ -10,6 +10,8 @@ import { useLightboxItems } from '../post/attachments/visual/hooks';
 import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
+import { isLocalLink, trimOrigin } from '../../utils/parse-text';
+import { Link } from '../../services/nouter';
 import { articleBreakPattern } from './markdown-objects';
 import { getDefinitions, normalizeSource, parseArticle } from './article-mdast';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
@@ -24,6 +26,12 @@ const safeProtocols = new Set(['http', 'https', 'mailto']);
 function isSafeUrl(url) {
   const protocol = /^([^/?#:]+):/.exec(url.replace(/[\p{Cc}\s]/gu, ''))?.[1];
   return !protocol || safeProtocols.has(protocol.toLowerCase());
+}
+
+// A safe URL that is neither absolute, protocol-relative nor a fragment of this page.
+function isRelativeUrl(url) {
+  const clean = url.replace(/[\p{Cc}\s]/gu, '');
+  return clean !== '' && isSafeUrl(clean) && !/^([^/?#:]+:|#|[/\\]{2})/.test(clean);
 }
 
 function findTitle(node) {
@@ -56,9 +64,9 @@ function renderText({ value }, ctx, key) {
   for (const mention of found) {
     parts.push(
       value.slice(position, mention.offset),
-      <a key={mention.offset} href={`/${mention.text.slice(1)}`}>
+      <Link key={mention.offset} to={`/${mention.text.slice(1)}`}>
         {mention.text}
-      </a>,
+      </Link>,
     );
     position = mention.offset + mention.text.length;
   }
@@ -66,8 +74,24 @@ function renderText({ value }, ctx, key) {
   return <Fragment key={key}>{parts}</Fragment>;
 }
 
+// Relative links and links to the site's own domains go through the router.
+function getRouterPath(url) {
+  if (isRelativeUrl(url)) {
+    return url;
+  }
+  return /^https?:\/\//i.test(url) && isLocalLink(url) ? trimOrigin(url) : null;
+}
+
 function renderLink({ url, title }, node, ctx, key) {
   const content = renderChildren(node, { ...ctx, inLink: true });
+  const to = getRouterPath(url);
+  if (to !== null) {
+    return (
+      <Link key={key} to={to} title={title ?? undefined}>
+        {content}
+      </Link>
+    );
+  }
   return isSafeUrl(url) ? (
     <a key={key} href={url} title={title ?? undefined}>
       {content}

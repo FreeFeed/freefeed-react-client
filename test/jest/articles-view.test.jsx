@@ -1,4 +1,4 @@
-/* global vi, beforeEach, afterEach, describe, expect, it */
+/* global CONFIG, vi, beforeEach, afterEach, describe, expect, it */
 import { createMemoryHistory } from 'history';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
@@ -631,6 +631,168 @@ Video **caption**
     ]);
     expect(container.querySelector('p code').textContent).toBe('@dave');
     expect(container.querySelector('pre code').textContent).toBe('@frank\n');
+  });
+
+  it('navigates to mentioned users through the router', () => {
+    const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+    const push = vi.spyOn(history, 'push');
+    let prevented;
+    const { container } = render(
+      <div
+        onClick={(event) => {
+          prevented = event.defaultPrevented;
+          event.preventDefault();
+        }}
+      >
+        <Router history={history}>
+          <ArticleBody source="Hi @alice!" />
+        </Router>
+      </div>,
+    );
+    expect(container.querySelector('p').innerHTML).toBe('Hi <a href="/alice">@alice</a>!');
+    fireEvent.click(screen.getByRole('link', { name: '@alice' }));
+    expect(push).toHaveBeenCalledExactlyOnceWith('/alice');
+    expect(prevented).toBe(true);
+  });
+
+  it.each([
+    ['[x](/path)', '/path'],
+    ['[x](path?q=1)', 'path?q=1'],
+    ['[x][ref]\n\n[ref]: /path "Title"', '/path'],
+  ])('navigates relative links through the router: %s', (source, to) => {
+    const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+    const push = vi.spyOn(history, 'push');
+    let prevented;
+    render(
+      <div
+        onClick={(event) => {
+          prevented = event.defaultPrevented;
+          event.preventDefault();
+        }}
+      >
+        <Router history={history}>
+          <ArticleBody source={source} />
+        </Router>
+      </div>,
+    );
+    const link = screen.getByRole('link', { name: 'x' });
+    expect(link).toHaveAttribute('href', to);
+    if (source.includes('Title')) {
+      expect(link).toHaveAttribute('title', 'Title');
+    }
+    fireEvent.click(link);
+    expect(push).toHaveBeenCalledExactlyOnceWith(to);
+    expect(prevented).toBe(true);
+  });
+
+  describe('absolute links', () => {
+    const [mainDomain, otherDomain] = CONFIG.siteDomains;
+
+    it.each([
+      [`https://${mainDomain}/user/post-id`, '/user/post-id'],
+      [`http://${mainDomain}/user/post-id?a=1#b`, '/user/post-id?a=1#b'],
+      [`https://${mainDomain}/`, '/'],
+      [`https://${otherDomain}/some/path`, '/some/path'],
+    ])('navigates links to site domains through the router: %s', (url, to) => {
+      const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+      const push = vi.spyOn(history, 'push');
+      let prevented;
+      render(
+        <div
+          onClick={(event) => {
+            prevented = event.defaultPrevented;
+            event.preventDefault();
+          }}
+        >
+          <Router history={history}>
+            <ArticleBody
+              source={`[${url}](${url} "Title")
+
+[x][ref]
+
+[ref]: ${url}`}
+            />
+          </Router>
+        </div>,
+      );
+      const [link, referenceLink] = screen.getAllByRole('link');
+      expect(link).toHaveAttribute('href', to);
+      expect(link).toHaveAttribute('title', 'Title');
+      // The link text is not shortened
+      expect(link).toHaveTextContent(url);
+      expect(referenceLink).toHaveAttribute('href', to);
+      fireEvent.click(link);
+      expect(push).toHaveBeenCalledExactlyOnceWith(to);
+      expect(prevented).toBe(true);
+    });
+
+    it.each([`https://${otherDomain}/`, 'https://example.com/x', 'https://example.com'])(
+      'leaves other absolute links to the browser: %s',
+      (url) => {
+        const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+        const push = vi.spyOn(history, 'push');
+        let prevented;
+        render(
+          <div
+            onClick={(event) => {
+              prevented = event.defaultPrevented;
+              event.preventDefault();
+            }}
+          >
+            <Router history={history}>
+              <ArticleBody source={`[x](${url})`} />
+            </Router>
+          </div>,
+        );
+        expect(screen.getByRole('link', { name: 'x' })).toHaveAttribute('href', url);
+        fireEvent.click(screen.getByRole('link', { name: 'x' }));
+        expect(push).not.toHaveBeenCalled();
+        expect(prevented).toBe(false);
+      },
+    );
+  });
+
+  it.each(['#top', '//example.com', 'https://example.com', 'mailto:me@example.com'])(
+    'leaves non-relative links to the browser: %s',
+    (url) => {
+      const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+      const push = vi.spyOn(history, 'push');
+      let prevented;
+      render(
+        <div
+          onClick={(event) => {
+            prevented = event.defaultPrevented;
+            event.preventDefault();
+          }}
+        >
+          <Router history={history}>
+            <ArticleBody source={`[x](${url})`} />
+          </Router>
+        </div>,
+      );
+      const link = screen.getByRole('link', { name: 'x' });
+      expect(link).toHaveAttribute('href', url);
+      fireEvent.click(link);
+      expect(push).not.toHaveBeenCalled();
+      expect(prevented).toBe(false);
+    },
+  );
+
+  it('links mentions natively outside of a router', () => {
+    let prevented;
+    render(
+      <div
+        onClick={(event) => {
+          prevented = event.defaultPrevented;
+          event.preventDefault();
+        }}
+      >
+        <ArticleBody source="Hi @alice!" />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('link', { name: '@alice' }));
+    expect(screen.getByRole('link', { name: '@alice' })).toHaveAttribute('href', '/alice');
+    expect(prevented).toBe(false);
   });
 
   it('renders reference-style links and images', async () => {
