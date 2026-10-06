@@ -2,7 +2,7 @@
 
 This document defines the portable Markdown dialect for FreeFeed articles. It describes the syntax that clients must render consistently and the metadata that the server derives from the source. Parser-specific extensions not listed here are not part of the dialect.
 
-The article body is the source of truth. The server stores it unchanged. Editing in WYSIWYN or Source mode changes only its presentation in the editor, not the stored format.
+The article body is the source of truth. The server stores it unchanged. Editing in Visual or Source mode changes only its presentation in the editor, not the stored format.
 
 ## Base syntax
 
@@ -171,7 +171,7 @@ The opening and closing tags occupy separate lines. They are case-sensitive and 
 
 Image captions follow the same rules as standalone images. They are hidden in the gallery and displayed in the lightbox. The common caption immediately after `</Gallery>` follows the paragraph and inline-formatting rules of embed captions. A blank line separates the gallery from an ordinary paragraph.
 
-The same attachment restrictions and size-specific previews apply as for standalone images. In WYSIWYN mode, selecting the gallery reveals its source beneath the preview. Source mode displays the original markup.
+The same attachment restrictions and size-specific previews apply as for standalone images. In Visual mode, the gallery source is available through the "Edit Markdown" button under the preview. Source mode displays the original markup.
 
 ## Security and compatibility
 

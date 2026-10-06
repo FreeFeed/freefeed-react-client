@@ -23,6 +23,7 @@ export default function ArticleEditorPage() {
   const [tags, setTags] = useState('');
   const [body, setBody] = useState('');
   const [formArticleId, setFormArticleId] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     if (articleId) {
@@ -54,7 +55,7 @@ export default function ArticleEditorPage() {
 
   const onSubmit = (event) => {
     event.preventDefault();
-    if (!body.trim() || saveStatus.loading) {
+    if (!body.trim() || saveStatus.loading || isUploading) {
       return;
     }
 
@@ -81,8 +82,7 @@ export default function ArticleEditorPage() {
         <p className="alert alert-danger">Cannot save article: {saveStatus.errorText}</p>
       )}
       <div className={styles.field}>
-        <strong>Body</strong>
-        <ArticleEditor value={body} onChange={setBody} />
+        <ArticleEditor value={body} onChange={setBody} onUploadingChange={setIsUploading} />
         <span className={styles.hint}>Use # for the article title.</span>
       </div>
       <div className={styles.field}>
@@ -110,7 +110,7 @@ export default function ArticleEditorPage() {
         <button
           type="submit"
           className="btn btn-primary"
-          disabled={!body.trim() || saveStatus.loading}
+          disabled={!body.trim() || saveStatus.loading || isUploading}
         >
           {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
         </button>

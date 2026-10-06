@@ -3,9 +3,9 @@
 
 import { useEffect } from 'react';
 
-export function withEventListener(element, event, handler, capture = false) {
-  element.addEventListener(event, handler, capture);
-  return () => element.removeEventListener(event, handler, capture);
+export function withEventListener(element, event, handler) {
+  element.addEventListener(event, handler);
+  return () => element.removeEventListener(event, handler);
 }
 
 export function withListener(emitter, event, handler) {
@@ -23,9 +23,9 @@ export function withInterval(handler, timeout) {
   return () => window.clearInterval(timer);
 }
 
-export function useEventListener(ref, eventName, handler, capture = false) {
+export function useEventListener(ref, eventName, handler) {
   useEffect(() => {
     const el = ref.current;
-    return el ? withEventListener(el, eventName, handler, capture) : undefined;
-  }, [ref, eventName, handler, capture]);
+    return el ? withEventListener(el, eventName, handler) : undefined;
+  }, [ref, eventName, handler]);
 }

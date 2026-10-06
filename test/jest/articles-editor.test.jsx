@@ -9,7 +9,7 @@ import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 import SortableJS from 'sortablejs';
 
-import { ExperimentalEditor, sampleMarkdown } from '../../src/components/articles/edit2';
+import ArticleEditor from '../../src/components/articles/editor';
 import { renderArticleBody } from '../../src/components/articles/body';
 import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
 import { openLightbox } from '../../src/services/lightbox';
@@ -83,7 +83,7 @@ afterAll(() => {
   Object.assign(HTMLDialogElement.prototype, originalDialog);
 });
 
-async function openEditor() {
+async function openEditor({ value = sampleMarkdown, onChange, onUploadingChange } = {}) {
   const store = createStore(
     combineReducers({
       attachmentUploads,
@@ -98,7 +98,7 @@ async function openEditor() {
   await act(async () => {
     result = render(
       <Provider store={store}>
-        <ExperimentalEditor />
+        <ArticleEditor value={value} onChange={onChange} onUploadingChange={onUploadingChange} />
       </Provider>,
     );
   });
@@ -106,6 +106,10 @@ async function openEditor() {
   expect(screen.queryByRole('alert')).toBeNull();
   return result;
 }
+
+// The drop indicator library does not clear its 30 ms hide timer on destroy, and
+// the timer throws once the editor is gone: let it fire before unmounting.
+const settleDropIndicator = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
 function sourceView() {
   return EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Markdown source' }));
@@ -116,7 +120,55 @@ function setSource(source) {
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: source } }));
 }
 
-describe('Experimental Markdown editor', () => {
+const image = attachmentPreviewUrl('c0fe7b01-a33c-4c34-a23f-0d2e01494edc', 'image');
+const secondImage = attachmentPreviewUrl('b780877f-8503-42f4-bf52-64bf521fda42', 'image');
+const sampleMarkdown = `# Тестовая статья
+
+Обычный текст, **жирный**, *курсив*, ~~зачёркивание~~ и \`код\`. [FreeFeed](https://freefeed.net).
+
+## Списки и цитата
+
+* Первый пункт
+* Второй пункт
+  * Вложенный пункт
+
+1. Первый шаг
+2. Второй шаг
+
+> Цитата с **выделением**.
+
+---
+
+| Название | Значение |
+| --- | --- |
+| Markdown | Текст |
+
+\`\`\`js
+const answer = 42;
+\`\`\`
+
+![Картинка](${image})
+Подпись с *курсивом* и @david.
+
+<Embed>
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+</Embed>
+Подпись под **видео**.
+Вторая строка подписи.
+
+<Gallery>
+![Первая](${image})
+Подпись к первой картинке.
+
+![Вторая](${secondImage})
+Подпись ко второй картинке.
+</Gallery>
+Общая **подпись** галереи.
+
+Последний абзац.
+`;
+
+describe('Article editor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAttachmentsInfo.mockImplementation(async (ids) => ({
@@ -221,8 +273,7 @@ describe('Experimental Markdown editor', () => {
       } finally {
         coords.mockRestore();
         updates.mockRestore();
-        // Crepe's drop indicator hides asynchronously before its context is destroyed.
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+        await settleDropIndicator();
         await act(async () => unmount());
       }
     },
@@ -386,6 +437,7 @@ describe('Experimental Markdown editor', () => {
       `${second}\n\n${first}\n</Gallery>\nCommon **caption**`,
     );
     expect(sourceView().state.doc.toString()).toContain(`${gallery}\nOther caption`);
+    await settleDropIndicator();
     await act(async () => unmount());
   });
 
@@ -425,6 +477,7 @@ describe('Experimental Markdown editor', () => {
       `![photo\\[1\\].png](${attachmentPreviewUrl(id, 'image')})`,
     );
     expect(sourceView().state.doc.toString()).toContain('Before');
+    await settleDropIndicator();
     await act(async () => unmount());
   });
 
@@ -477,6 +530,7 @@ describe('Experimental Markdown editor', () => {
       expect(source).toContain(
         `Edited Before \n\n<Gallery>\n![first.png](${attachmentPreviewUrl(firstId, 'image')})\n\n![second.png](${attachmentPreviewUrl(secondId, 'image')})\n</Gallery>\n\nafter`,
       );
+      await settleDropIndicator();
       await act(async () => unmount());
     },
   );
@@ -979,5 +1033,40 @@ inline ![external](https://outside.example/inline.png)
       );
       await act(async () => state.unmount());
     });
+  });
+
+  it('reports Markdown changes made in the visual and source modes', async () => {
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: 'Text', onChange });
+    expect(onChange).not.toHaveBeenCalled();
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await act(async () => {
+      visual.querySelector('p').firstChild.textContent = 'Visual edit';
+    });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('Visual edit\n'));
+    fireEvent.click(screen.getByText('Source'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    setSource('Source edit');
+    expect(onChange).toHaveBeenLastCalledWith('Source edit');
+    fireEvent.click(screen.getByText('Visual'));
+    await waitFor(() => expect(visual).toHaveTextContent('Source edit'));
+    await act(async () => unmount());
+  });
+
+  it('reports the upload state', async () => {
+    let finish;
+    createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const onUploadingChange = vi.fn();
+    const { unmount } = await openEditor({ value: 'Text', onUploadingChange });
+    expect(onUploadingChange).toHaveBeenLastCalledWith(false);
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Visual Markdown' }), {
+      clipboardData: { files: [file], getData: () => '' },
+    });
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(true));
+    const id = '11111111-2222-3333-4444-555555555555';
+    await act(async () => finish({ attachments: { id, fileName: file.name, mediaType: 'image' } }));
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false));
+    await act(async () => unmount());
   });
 });

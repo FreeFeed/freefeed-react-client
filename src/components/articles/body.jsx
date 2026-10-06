@@ -110,24 +110,12 @@ function renderGallery(source, gallery, env) {
   decorateTokens(tokens, body, parseArticleObjects(body), galleryEnv);
   const content = markdown.renderer.render(tokens, markdown.options, galleryEnv);
   env.imageIndex = galleryEnv.imageIndex;
-  const caption =
-    gallery.caption && env.showGalleryCaption !== false
-      ? `<figcaption>${renderInline(gallery.caption.text, env)}</figcaption>`
-      : '';
+  const caption = gallery.caption
+    ? `<figcaption>${renderInline(gallery.caption.text, env)}</figcaption>`
+    : '';
   return `<figure class="${styles.gallery}" data-gallery-from="${gallery.from}"><div class="${styles.galleryImages}" style="--gallery-gap:${gap}px">${content}</div>${caption}</figure>`;
 }
 
-export function renderArticleGallery(source, gallery, imagePreviews, width, showGalleryCaption) {
-  const env = {
-    imagePreviews,
-    width,
-    showGalleryCaption,
-    imageIndex: 0,
-    imageIdPrefix: `gallery-${gallery.from}`,
-  };
-  markdown.parse(source, env);
-  return renderGallery(source, gallery, env);
-}
 markdown.renderer.rules.youtube_embed = (tokens, index, options, env) => {
   const { caption, url, videoId } = tokens[index];
   const aspectRatio = 1 / getDefaultAspectRatio(url);

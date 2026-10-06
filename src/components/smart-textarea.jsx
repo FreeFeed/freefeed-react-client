@@ -27,8 +27,8 @@ export const SmartTextarea = forwardRef(function SmartTextarea(
   {
     // Triggers on submit by Enter of Ctrl/Cmd+Enter (no args)
     onSubmit,
-    // Triggers on new file dropped or pasted (the File and source event), can
-    // be triggered multiple times synchronously
+    // Triggers on new file dropped or pasted (one arg, the passed File), can be
+    // triggered multiple times synchronously
     onFile,
     // Triggers on text change (one arg, new text)
     onText,
@@ -142,7 +142,7 @@ function useSubmit(onSubmit, ref) {
   useEventListener(ref, 'keydown', onKeyDown);
 }
 
-export function useFile(onFile, ref, intercept = false) {
+function useFile(onFile, ref) {
   const enabled = !!onFile;
   const [draggingOver, setDraggingOver] = useState(false);
   const onDragEnter = useCallback(
@@ -162,13 +162,12 @@ export function useFile(onFile, ref, intercept = false) {
       setDraggingOver(false);
       if (containsFiles(e)) {
         e.preventDefault();
-        intercept && e.stopPropagation();
         for (let i = 0; i < e.dataTransfer.files.length; i++) {
-          onFile(e.dataTransfer.files[i], e);
+          onFile(e.dataTransfer.files[i]);
         }
       }
     },
-    [enabled, intercept, onFile],
+    [enabled, onFile],
   );
 
   const onPaste = useCallback(
@@ -205,26 +204,21 @@ export function useFile(onFile, ref, intercept = false) {
         }
       }
 
-      if (intercept && imagePromises.length > 0) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-
       // Call 'onFile' in order of imagePromises
       imagePromises.reduce(async (prev, it) => {
         await prev;
         const f = await it;
-        f && onFile(f, e);
+        f && onFile(f);
       }, Promise.resolve(null));
     },
-    [enabled, intercept, onFile],
+    [enabled, onFile],
   );
 
-  useEventListener(ref, 'dragenter', onDragEnter, intercept);
-  useEventListener(ref, 'dragleave', onDragLeave, intercept);
-  useEventListener(ref, 'dragover', onDragOver, intercept);
-  useEventListener(ref, 'drop', onDrop, intercept);
-  useEventListener(ref, 'paste', onPaste, intercept);
+  useEventListener(ref, 'dragenter', onDragEnter);
+  useEventListener(ref, 'dragleave', onDragLeave);
+  useEventListener(ref, 'dragover', onDragOver);
+  useEventListener(ref, 'drop', onDrop);
+  useEventListener(ref, 'paste', onPaste);
 
   return draggingOver;
 }

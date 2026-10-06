@@ -235,11 +235,6 @@ function App() {
                 component={lazyLoad(() => import('./components/reset-password'))}
               />
               {articlesRoute('articles')}
-              <Route
-                path="edit2"
-                component={lazyLoad(() => import('./components/articles/edit2'))}
-                onEnter={enterStaticPage('Experimental editor')}
-              />
               {settingsRoute('settings')}
               <Route
                 path="settings/archive"

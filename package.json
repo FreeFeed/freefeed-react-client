@@ -10,7 +10,6 @@
     "@fortawesome/free-brands-svg-icons": "~5.15.4",
     "@fortawesome/free-regular-svg-icons": "~5.15.4",
     "@fortawesome/free-solid-svg-icons": "~5.15.4",
-    "@lezer/highlight": "1.2.4",
     "@lezer/markdown": "1.7.2",
     "@milkdown/crepe": "7.22.2",
     "@milkdown/kit": "^7.22.2",
