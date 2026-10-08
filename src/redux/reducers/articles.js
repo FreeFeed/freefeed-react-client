@@ -1,10 +1,18 @@
-import { CREATE_ARTICLE, GET_ARTICLE, GET_ARTICLES, UPDATE_ARTICLE } from '../action-types';
+import {
+  ARTICLE_DRAFTS_FOUND,
+  CREATE_ARTICLE,
+  GET_ARTICLE,
+  GET_ARTICLES,
+  UNAUTHENTICATED,
+  UPDATE_ARTICLE,
+} from '../action-types';
 import {
   asyncResultsMap,
   asyncState,
   asyncStatesMap,
   fromResponse,
   getKeyBy,
+  response,
 } from '../async-helpers';
 
 // Key of the author's article list on the article list page
@@ -29,3 +37,33 @@ export const article = fromResponse(GET_ARTICLE, ({ payload, request }) => ({
 }));
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);
+
+// The list slot of the request that checks the existence of unpublished articles
+export const ARTICLE_DRAFTS_LIST_KEY = 'has-drafts';
+
+export const isArticleDraftsFlagLoading = (state) =>
+  !!state.articleListStatuses[ARTICLE_DRAFTS_LIST_KEY]?.loading;
+
+/**
+ * Whether the current user has unpublished articles: null if unknown (not loaded
+ * yet), otherwise true or false. It is loaded by the post creation form and kept
+ * fresh by the 'articleDraftsMiddleware'.
+ */
+export function hasArticleDrafts(state = null, action) {
+  switch (action.type) {
+    case response(GET_ARTICLES): {
+      return action.request.listKey === ARTICLE_DRAFTS_LIST_KEY
+        ? action.payload.articles.length > 0
+        : state;
+    }
+    case response(CREATE_ARTICLE):
+    case ARTICLE_DRAFTS_FOUND: {
+      // A newly created article is always unpublished
+      return state === null ? null : true;
+    }
+    case UNAUTHENTICATED: {
+      return null;
+    }
+  }
+  return state;
+}

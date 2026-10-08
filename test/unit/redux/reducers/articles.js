@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import expect from 'unexpected';
 
-import { articles, posts } from '../../../../src/redux/reducers';
+import { articles, hasArticleDrafts, posts } from '../../../../src/redux/reducers';
 import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
@@ -12,15 +12,21 @@ import {
   GET_POSTS_BY_IDS,
   GET_SINGLE_POST,
   HOME,
+  REALTIME_ARTICLE_DESTROY,
+  REALTIME_ARTICLE_NEW,
+  REALTIME_ARTICLE_RESTORE,
+  REALTIME_ARTICLE_UPDATE,
   REALTIME_COMMENT_NEW,
   REALTIME_LIKE_NEW,
   REALTIME_POST_NEW,
   REALTIME_POST_UPDATE,
   SAVE_EDITING_POST,
+  UNAUTHENTICATED,
   UPDATE_ARTICLE,
 } from '../../../../src/redux/action-types';
 import { response } from '../../../../src/redux/async-helpers';
 import { unauthenticated } from '../../../../src/redux/action-creators';
+import { ARTICLE_DRAFTS_LIST_KEY } from '../../../../src/redux/reducers/articles';
 
 const a1 = { id: 'a1', shortId: 's1', title: 'Article 1', digest: 'Digest 1', postId: 'p1' };
 const a2 = { id: 'a2', shortId: 's2', title: 'Article 2', digest: '', postId: 'p2' };
@@ -103,6 +109,18 @@ describe('articles() sidecar', () => {
     expect(articles({}, action), 'to equal', { a1, a2 });
   });
 
+  for (const type of [REALTIME_ARTICLE_NEW, REALTIME_ARTICLE_UPDATE, REALTIME_ARTICLE_RESTORE]) {
+    it(`merges the article of the ${type} action`, () => {
+      const action = { type, article: { ...a1, title: 'Fresh' } };
+      expect(articles({ a2 }, action), 'to equal', { a1: { ...a1, title: 'Fresh' }, a2 });
+    });
+  }
+
+  it('removes the article on REALTIME_ARTICLE_DESTROY', () => {
+    const action = { type: REALTIME_ARTICLE_DESTROY, articleId: 'a1' };
+    expect(articles({ a1, a2 }, action), 'to equal', { a2 });
+  });
+
   it('is cleared on unauthenticated', () => {
     expect(articles({ a1, a2 }, unauthenticated()), 'to equal', {});
   });
@@ -141,5 +159,38 @@ describe('posts() articleId', () => {
     expect(posts(state, action).p1.articleId, 'to be null');
     const action2 = { type: response(SAVE_EDITING_POST), payload: { posts: post } };
     expect(posts(state, action2).p1.articleId, 'to be', 'a1');
+  });
+});
+
+describe('hasArticleDrafts()', () => {
+  const flagResponse = (list, listKey = ARTICLE_DRAFTS_LIST_KEY) => ({
+    type: response(GET_ARTICLES),
+    request: { published: false, limit: 1, listKey },
+    payload: { articles: list },
+  });
+
+  it('is unknown initially', () => {
+    expect(hasArticleDrafts(undefined, { type: 'UNKNOWN' }), 'to be null');
+  });
+
+  it('is set by the flag request response', () => {
+    expect(hasArticleDrafts(null, flagResponse([a1])), 'to be true');
+    expect(hasArticleDrafts(true, flagResponse([])), 'to be false');
+  });
+
+  it('ignores the other article lists', () => {
+    expect(hasArticleDrafts(null, flagResponse([a1], 'picker')), 'to be null');
+    expect(hasArticleDrafts(false, flagResponse([a1], 'picker')), 'to be false');
+  });
+
+  it('becomes true when an article is created, if it was loaded', () => {
+    const action = { type: response(CREATE_ARTICLE), payload: { article: a1 } };
+    expect(hasArticleDrafts(false, action), 'to be true');
+    expect(hasArticleDrafts(null, action), 'to be null');
+  });
+
+  it('is reset on unauthenticated', () => {
+    expect(hasArticleDrafts(true, unauthenticated()), 'to be null');
+    expect(hasArticleDrafts(false, { type: UNAUTHENTICATED }), 'to be null');
   });
 });

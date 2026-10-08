@@ -5,10 +5,11 @@ import {
   faUserFriends,
 } from '@fortawesome/free-solid-svg-icons';
 import { useCallback, useMemo, useRef, useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import cn from 'classnames';
 import { xor } from 'lodash-es';
-import { createPost, resetPostCreateForm } from '../redux/action-creators';
+import { createPost, getArticleDraftsFlag, resetPostCreateForm } from '../redux/action-creators';
+import { isArticleDraftsFlagLoading } from '../redux/reducers/articles';
 import { deleteDraft, deleteEmptyDraft, getDraft, newPostURI } from '../services/drafts';
 import { useNouter } from '../services/nouter';
 import { ButtonLink } from './button-link';
@@ -46,7 +47,18 @@ export default function CreatePost({ sendTo, isDirects }) {
   useMemo(() => deleteEmptyDraft(draftKey), [draftKey]);
 
   const dispatch = useDispatch();
+  const store = useStore();
   const createPostStatus = useSelector((state) => state.createPostStatus);
+
+  // The "Attach article" button is shown only if the user has unpublished articles
+  const hasArticleDrafts = useSelector((state) => state.hasArticleDrafts);
+  // Load the flag once per session (it is kept fresh by the middleware afterwards)
+  useEffect(() => {
+    const state = store.getState();
+    if (state.hasArticleDrafts === null && !isArticleDraftsFlagLoading(state)) {
+      dispatch(getArticleDraftsFlag());
+    }
+  }, [dispatch, store]);
 
   const maxFilesCount = useServerValue(selectMaxFilesCount, Infinity);
   const maxPostLength = useServerValue(selectMaxPostLength, 1e3);
@@ -293,7 +305,7 @@ export default function CreatePost({ sendTo, isDirects }) {
               <Icon icon={faPaperclip} className="upload-icon" /> Add photos or files
             </ButtonLink>
 
-            {!articleId && <ArticlePicker onChoose={attachArticle} />}
+            {!articleId && hasArticleDrafts && <ArticlePicker onChoose={attachArticle} />}
 
             <ButtonLink className="post-edit-more-trigger" onClick={toggleIsMoreOpen}>
               <MoreWithTriangle />

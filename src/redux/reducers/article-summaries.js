@@ -8,6 +8,10 @@ import {
   GET_ARTICLES,
   GET_POST_FOR_PREVIEW,
   GET_SINGLE_POST,
+  REALTIME_ARTICLE_DESTROY,
+  REALTIME_ARTICLE_NEW,
+  REALTIME_ARTICLE_RESTORE,
+  REALTIME_ARTICLE_UPDATE,
   REALTIME_COMMENT_NEW,
   REALTIME_LIKE_NEW,
   REALTIME_POST_NEW,
@@ -53,6 +57,21 @@ export function articles(state = {}, action) {
     }
     case UNAUTHENTICATED: {
       return {};
+    }
+  }
+  return realtimeArticles(state, action);
+}
+
+// Realtime events of the articles themselves
+function realtimeArticles(state, action) {
+  switch (action.type) {
+    case REALTIME_ARTICLE_NEW:
+    case REALTIME_ARTICLE_UPDATE:
+    case REALTIME_ARTICLE_RESTORE: {
+      return mergeByIds(state, [action.article], { update: true });
+    }
+    case REALTIME_ARTICLE_DESTROY: {
+      return omit(state, action.articleId);
     }
   }
   return state;

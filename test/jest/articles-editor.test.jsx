@@ -921,9 +921,9 @@ inline ![external](https://outside.example/inline.png)
         ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
       );
       const result = await openEditor();
-      fireEvent.click(screen.getByText('Source'));
+      await act(async () => fireEvent.click(screen.getByText('Source')));
       setSource(markdown);
-      fireEvent.click(screen.getByText('Visual'));
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
       const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
       return { ...result, uploads, visual, label, names };
     }

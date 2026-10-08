@@ -10,7 +10,11 @@ import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
 import { draftsMiddleware } from '../../src/redux/middlewares/drafts-mw';
 import { asyncState } from '../../src/redux/async-helpers';
 import { CREATE_POST } from '../../src/redux/action-types';
-import { articleLists, articleListStatuses } from '../../src/redux/reducers/articles';
+import {
+  articleLists,
+  articleListStatuses,
+  hasArticleDrafts,
+} from '../../src/redux/reducers/articles';
 import {
   getArticle as getArticleRequest,
   getArticles as getArticlesRequest,
@@ -68,6 +72,7 @@ describe('CreatePost article attaching', () => {
     createPostStatus: asyncState(CREATE_POST),
     articleLists,
     articleListStatuses,
+    hasArticleDrafts,
     attachments: (state = {}) => state,
     attachmentUploads: (state = {}) => state,
     attachmentUploadStatuses: (state = {}) => state,
@@ -89,16 +94,20 @@ describe('CreatePost article attaching', () => {
   const sendTo = { defaultFeed: 'luna' };
   let fetchMock;
 
-  const renderForm = () => {
+  // By default, the flag of unpublished articles is already loaded (and is true)
+  const renderForm = ({ hasDrafts = true, store: existingStore } = {}) => {
     const actions = [];
     const captureActions = () => (next) => (action) => {
       actions.push(action);
       return next(action);
     };
-    const store = createStore(
-      rootReducer,
-      applyMiddleware(captureActions, draftsMiddleware, apiMiddleware, asyncMiddleware),
-    );
+    const store =
+      existingStore ||
+      createStore(
+        rootReducer,
+        { hasArticleDrafts: hasDrafts },
+        applyMiddleware(captureActions, draftsMiddleware, apiMiddleware, asyncMiddleware),
+      );
     const view = render(
       <Provider store={store}>
         <CreatePost sendTo={sendTo} />
@@ -109,6 +118,9 @@ describe('CreatePost article attaching', () => {
 
   const mockArticles = (articles = ARTICLES) =>
     getArticlesRequest.mockResolvedValue(jsonResponse(200, { articles, isLastPage: true }));
+
+  const mockArticle = (status, body) =>
+    getArticleRequest.mockResolvedValue(jsonResponse(status, body));
 
   const openPicker = async (user) => {
     await user.click(screen.getByRole('button', { name: 'Attach article' }));
@@ -134,6 +146,73 @@ describe('CreatePost article attaching', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  describe('"Attach article" button', () => {
+    const attachButton = () => screen.queryByRole('button', { name: 'Attach article' });
+
+    it('is shown when the user has unpublished articles', async () => {
+      mockArticles([ARTICLES[0]]);
+      renderForm({ hasDrafts: null });
+
+      expect(await screen.findByRole('button', { name: 'Attach article' })).toBeInTheDocument();
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+      expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({ published: false, limit: 1 });
+    });
+
+    it('is hidden while the flag is unknown', () => {
+      getArticlesRequest.mockReturnValue(new Promise(() => {}));
+      renderForm({ hasDrafts: null });
+
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+      expect(attachButton()).not.toBeInTheDocument();
+    });
+
+    it('is hidden when the user has no unpublished articles', async () => {
+      mockArticles([]);
+      const { store } = renderForm({ hasDrafts: null });
+
+      await waitFor(() => expect(store.getState().hasArticleDrafts).toBe(false));
+      expect(attachButton()).not.toBeInTheDocument();
+    });
+
+    it('does not request the flag if it is already known', () => {
+      renderForm({ hasDrafts: false });
+
+      expect(getArticlesRequest).not.toHaveBeenCalled();
+      expect(attachButton()).not.toBeInTheDocument();
+    });
+
+    it('loads the flag on the first mount only', async () => {
+      mockArticles([ARTICLES[0]]);
+      const { store, unmount } = renderForm({ hasDrafts: null });
+      await screen.findByRole('button', { name: 'Attach article' });
+      unmount();
+
+      renderForm({ store });
+
+      expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not repeat the flag request while it is in flight', () => {
+      getArticlesRequest.mockReturnValue(new Promise(() => {}));
+      const { store, unmount } = renderForm({ hasDrafts: null });
+      unmount();
+
+      renderForm({ store });
+
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not hide the already attached article', async () => {
+      mockArticle(200, { article: { id: 'article-9', title: 'Saved article' } });
+      setDraftField(draftKey, 'articleId', 'article-9');
+      renderForm({ hasDrafts: false });
+
+      expect(await screen.findByRole('link', { name: 'Saved article' })).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'Attached article' })).toBeInTheDocument();
+    });
   });
 
   describe('picker', () => {
@@ -387,9 +466,6 @@ describe('CreatePost article attaching', () => {
       title: 'Saved article',
       digest: 'Saved digest',
     };
-
-    const mockArticle = (status, body) =>
-      getArticleRequest.mockResolvedValue(jsonResponse(status, body));
 
     it('stores the article id in the draft', async () => {
       mockArticles();

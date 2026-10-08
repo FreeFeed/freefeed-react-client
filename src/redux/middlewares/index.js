@@ -1,3 +1,4 @@
+export { articleDraftsMiddleware } from './article-drafts-mw';
 export { abortableUploadMiddleware } from './abortable-upload-mw';
 export { apiMiddleware } from './api-mw';
 export { appVersionMiddleware } from './app-version-mw';

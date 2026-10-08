@@ -2,6 +2,7 @@ import * as Api from '../services/api';
 import * as ActionTypes from './action-types';
 import { reset } from './action-helpers';
 import { fail, response } from './async-helpers';
+import { ARTICLE_DRAFTS_LIST_KEY } from './reducers/articles';
 
 export function unauthenticated(payload) {
   return {
@@ -170,6 +171,12 @@ export function getArticles(published, extra = {}) {
     apiRequest: Api.getArticles,
     payload: { published, ...extra },
   };
+}
+
+// Checks whether the current user has any unpublished articles (see the
+// 'hasArticleDrafts' reducer)
+export function getArticleDraftsFlag() {
+  return getArticles(false, { limit: 1, listKey: ARTICLE_DRAFTS_LIST_KEY });
 }
 
 export function createArticle(article, extra) {
