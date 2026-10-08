@@ -1,5 +1,5 @@
 /* global vi, beforeEach, describe, it, expect */
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryHistory } from 'history';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
@@ -9,7 +9,8 @@ import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { articleLists, articleListStatuses } from '../../src/redux/reducers/articles';
 import { GET_ARTICLES } from '../../src/redux/action-types';
 import { getArticles as getArticlesRequest } from '../../src/services/api';
-import { Router } from '../../src/services/nouter';
+import { Route, Router } from '../../src/services/nouter';
+import { articlesRoute } from '../../src/components/articles/routes';
 import {
   deleteAllDrafts,
   existingArticleURI,
@@ -28,31 +29,46 @@ describe('Articles list', () => {
   const rootReducer = combineReducers({
     articleLists,
     articleListStatuses,
+    authenticated: (state = false) => state,
     serverTimeAhead: (state = 0) => state,
-    user: (state = { frontendPreferences: { timeDisplay: { amPm: false, absolute: false } } }) =>
-      state,
+    user: (state = {}) => state,
   });
+
+  const ownState = {
+    authenticated: true,
+    user: {
+      id: 'user-id',
+      username: 'alice',
+      frontendPreferences: { timeDisplay: { amPm: false, absolute: false } },
+    },
+  };
 
   const history = createMemoryHistory();
 
   beforeEach(() => {
     setSavingEnabled('user-id', true);
     deleteAllDrafts();
-    history.replace('/articles');
+    history.replace('/alice/articles');
   });
 
-  const renderList = () => {
+  const renderList = (preloadedState = ownState) => {
     const actions = [];
     const captureActions = () => (next) => (action) => {
       actions.push(action);
       return next(action);
     };
-    const store = createStore(rootReducer, applyMiddleware(captureActions, apiMiddleware));
+    const store = createStore(
+      rootReducer,
+      preloadedState,
+      applyMiddleware(captureActions, apiMiddleware),
+    );
 
     render(
       <Provider store={store}>
         <Router history={history}>
-          <ListPage />
+          <Route path="/:userName/articles">
+            <ListPage />
+          </Route>
         </Router>
       </Provider>,
     );
@@ -87,15 +103,18 @@ describe('Articles list', () => {
     expect(screen.getByText('Draft article')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Draft article' })).toHaveAttribute(
       'href',
-      '/articles/draft-id',
+      '/alice/articles/draft-id',
     );
     expect(screen.getByRole('link', { name: 'Published article' })).toHaveAttribute(
       'href',
-      '/articles/published-id',
+      '/alice/articles/published-id',
     );
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
-    ).toEqual([{ published: true }, { published: false }]);
+    ).toEqual([
+      { published: true, author: 'alice' },
+      { published: false, author: 'alice' },
+    ]);
   });
 
   it('shows an error when loading fails', async () => {
@@ -123,6 +142,164 @@ describe('Articles list', () => {
 
     expect(await screen.findByText('No published articles.')).toBeInTheDocument();
     expect(screen.getByText('No drafts.')).toBeInTheDocument();
+  });
+
+  describe("other user's articles", () => {
+    const mockByAuthor = () =>
+      getArticlesRequest.mockImplementation(({ published, author }) =>
+        Promise.resolve({
+          status: 200,
+          headers: { has: () => false },
+          json: () =>
+            Promise.resolve({
+              articles: published
+                ? [
+                    {
+                      id: `${author}-id`,
+                      shortId: `${author}-short`,
+                      title: `Article of ${author}`,
+                      updatedAt: '2026-09-27T10:00:00.000Z',
+                    },
+                  ]
+                : [],
+              isLastPage: true,
+            }),
+        }),
+      );
+
+    it.each([
+      ['a signed-in user', ownState],
+      [
+        'an anonymous visitor',
+        { authenticated: false, user: { frontendPreferences: ownState.user.frontendPreferences } },
+      ],
+    ])('shows the published articles only for %s', async (_, state) => {
+      mockByAuthor();
+      history.replace('/bob/articles');
+      const actions = renderList(state);
+
+      const link = await screen.findByRole('link', { name: 'Article of bob' });
+      expect(link).toHaveAttribute('href', '/bob/articles/bob-short');
+      expect(screen.getByText('Published articles')).toBeInTheDocument();
+      expect(screen.queryByText('Drafts')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Create a new article' })).not.toBeInTheDocument();
+      expect(
+        actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
+      ).toEqual([{ published: true, author: 'bob' }]);
+    });
+
+    it('does not mix the lists of different authors', async () => {
+      mockByAuthor();
+      history.replace('/bob/articles');
+      renderList();
+      await screen.findByText('Article of bob');
+
+      act(() => history.push('/carol/articles'));
+
+      expect(await screen.findByText('Article of carol')).toBeInTheDocument();
+      expect(screen.queryByText('Article of bob')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('canonical username', () => {
+    const mockList = (articles) =>
+      getArticlesRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            articles,
+            users: [{ id: 'bob-id', username: 'bob' }],
+            isLastPage: true,
+          }),
+      });
+    const bobArticle = {
+      id: 'article-id',
+      authorId: 'bob-id',
+      title: 'Article of bob',
+      updatedAt: '2026-09-27T10:00:00.000Z',
+    };
+
+    it.each([
+      ['wrong case', '/Bob/articles?a=1#b'],
+      ['an old username', '/old-bob/articles?a=1#b'],
+    ])('replaces %s with the canonical username', async (_, path) => {
+      mockList([bobArticle]);
+      history.replace(path);
+      renderList();
+
+      await waitFor(() => expect(history.location.pathname).toBe('/bob/articles'));
+      expect(history.location.search).toBe('?a=1');
+      expect(history.location.hash).toBe('#b');
+      expect(await screen.findByText('Article of bob')).toBeInTheDocument();
+    });
+
+    it('keeps the URL of an empty list', async () => {
+      mockList([]);
+      history.replace('/Bob/articles');
+      renderList();
+
+      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
+      expect(history.location.pathname).toBe('/Bob/articles');
+    });
+
+    it('keeps the canonical URL', async () => {
+      mockList([bobArticle]);
+      history.replace('/bob/articles');
+      const replace = vi.spyOn(history, 'replace');
+      renderList();
+
+      expect(await screen.findByText('Article of bob')).toBeInTheDocument();
+      expect(replace).not.toHaveBeenCalled();
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('routes', () => {
+    const renderRoutes = (path, preloadedState = ownState) => {
+      history.replace(path);
+      render(
+        <Provider store={createStore(rootReducer, preloadedState, applyMiddleware(apiMiddleware))}>
+          <Router history={history}>
+            <Route path="/" nest>
+              {articlesRoute('articles')}
+            </Route>
+          </Router>
+        </Provider>,
+      );
+    };
+
+    beforeEach(() => {
+      getArticlesRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () => Promise.resolve({ articles: [], isLastPage: true }),
+      });
+    });
+
+    it('redirects /articles to the own list of a signed-in user', async () => {
+      renderRoutes('/articles');
+
+      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
+      expect(history.location.pathname).toBe('/alice/articles');
+      expect(screen.getByRole('link', { name: 'Create a new article' })).toBeInTheDocument();
+    });
+
+    it('redirects an anonymous visitor of /articles to the sign-in page', async () => {
+      renderRoutes('/articles', { authenticated: false, user: {} });
+
+      await waitFor(() => expect(history.location.pathname).toBe('/signin'));
+      expect(history.location.search).toBe('?back=%2Farticles');
+    });
+
+    it('shows the list of another user to an anonymous visitor', async () => {
+      renderRoutes('/bob/articles', { authenticated: false, user: {} });
+
+      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
+      expect(history.location.pathname).toBe('/bob/articles');
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+      expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({ published: true, author: 'bob' });
+    });
   });
 
   describe('local drafts', () => {

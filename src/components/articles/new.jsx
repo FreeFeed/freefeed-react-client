@@ -72,6 +72,8 @@ export default function ArticleEditorPage() {
 function ArticleForm({ articleId, article }) {
   const dispatch = useDispatch();
   const { navigate } = useNouter();
+  const username = useSelector((state) => state.user.username);
+  const listURI = `/${encodeURIComponent(username)}/articles`;
   const saveStatus = useSelector((state) => state.articleSaveStatus);
   const saveDrafts = useSelector((state) => state.user.frontendPreferences.saveDrafts);
 
@@ -149,8 +151,8 @@ function ArticleForm({ articleId, article }) {
 
   // The navigation happens after PreventPageLeaving is released
   useEffect(() => {
-    saveStatus.success && navigate('/articles');
-  }, [saveStatus.success, navigate]);
+    saveStatus.success && navigate(listURI);
+  }, [saveStatus.success, navigate, listURI]);
 
   const onSubmit = (event) => {
     event.preventDefault();
@@ -221,7 +223,7 @@ function ArticleForm({ articleId, article }) {
         >
           {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
         </button>
-        <Link to="/articles" className="btn btn-default" onClick={onCancel}>
+        <Link to={listURI} className="btn btn-default" onClick={onCancel}>
           Cancel
         </Link>
       </div>

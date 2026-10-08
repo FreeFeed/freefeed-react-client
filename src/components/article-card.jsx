@@ -1,6 +1,7 @@
 import cn from 'classnames';
 import { faNewspaper } from '@fortawesome/free-regular-svg-icons';
 import { Link } from '../services/nouter';
+import { articleURI } from '../utils/canonical-uri';
 import { Icon } from './fontawesome-icons';
 import styles from './article-card.module.scss';
 
@@ -10,6 +11,7 @@ import styles from './article-card.module.scss';
  *
  * @param {{
  *   article: { id: string, shortId?: string, title: string, digest?: string } | null,
+ *   username?: string,
  *   truncate?: boolean,
  *   newTab?: boolean,
  *   placeholder?: import('react').ReactNode,
@@ -18,6 +20,7 @@ import styles from './article-card.module.scss';
  *   'aria-label'?: string,
  * }} props
  *
+ * - username: the username of the article author (used to build the article URL);
  * - truncate: cut the title and the digest to one line (otherwise the digest is
  *   shown in full);
  * - newTab: open the article in a new tab;
@@ -26,6 +29,7 @@ import styles from './article-card.module.scss';
  */
 export function ArticleCard({
   article,
+  username,
   truncate = false,
   newTab = false,
   placeholder = null,
@@ -45,7 +49,7 @@ export function ArticleCard({
           <>
             <Link
               className={styles.title}
-              to={`/articles/${article.shortId || article.id}`}
+              to={articleURI(article, username)}
               {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
             >
               {article.title}

@@ -53,9 +53,9 @@ describe('Article page', () => {
     ) => state,
   });
 
-  const renderPage = () => {
+  const renderPage = (path = '/articles/article-id') => {
     const store = createStore(rootReducer, applyMiddleware(apiMiddleware));
-    const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
+    const history = createMemoryHistory({ initialEntries: [path] });
 
     render(
       <Provider store={store}>
@@ -66,6 +66,8 @@ describe('Article page', () => {
         </Router>
       </Provider>,
     );
+
+    return history;
   };
 
   beforeEach(() => {
@@ -871,6 +873,56 @@ Video **caption**
       [...container.querySelectorAll(selector)].map((c) => c.style.textAlign);
     expect(aligns('thead th')).toEqual(['left', 'center', 'right', '']);
     expect(aligns('tbody td')).toEqual(['left', 'center', 'right', '']);
+  });
+
+  describe('canonical URL', () => {
+    const mockArticle = () =>
+      getArticleRequest.mockImplementation(async ({ articleId }) => ({
+        status: 200,
+        headers: { has: () => false },
+        json: async () => ({
+          article: {
+            id: 'article-uuid',
+            shortId: 'short1',
+            authorId: 'author-id',
+            title: 'Article title',
+            body: '# Article title\n\nText',
+            tags: [],
+            updatedAt: '2026-09-29T10:00:00.000Z',
+            requested: articleId,
+          },
+          users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
+        }),
+      }));
+
+    it.each([
+      ['the legacy URL', '/articles/short1?a=1#b'],
+      ['a wrong username', '/someone/articles/short1?a=1#b'],
+      ['the UUID', '/david/articles/article-uuid?a=1#b'],
+    ])('replaces %s with the canonical one', async (_, path) => {
+      mockArticle();
+      const history = renderPage(path);
+      const replace = vi.spyOn(history, 'replace');
+      const push = vi.spyOn(history, 'push');
+
+      await waitFor(() => expect(history.location.pathname).toBe('/david/articles/short1'));
+      expect(history.location.search).toBe('?a=1');
+      expect(history.location.hash).toBe('#b');
+      expect(replace).toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Article title' })).toBeVisible();
+    });
+
+    it('keeps the canonical URL', async () => {
+      mockArticle();
+      const history = renderPage('/david/articles/short1');
+      const replace = vi.spyOn(history, 'replace');
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Article title' })).toBeVisible();
+      expect(history.location.pathname).toBe('/david/articles/short1');
+      expect(replace).not.toHaveBeenCalled();
+      expect(getArticleRequest).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('shows an article loading error', async () => {

@@ -7,10 +7,14 @@ import {
   getKeyBy,
 } from '../async-helpers';
 
+// Key of the author's article list on the article list page
+export const articleListKey = ({ published, author }) =>
+  `${author}/${published ? 'published' : 'drafts'}`;
+
 // Lists requested with an explicit 'listKey' (like the article picker in the post
 // form) are stored in separate slots, so they don't disturb the article list page.
 const getArticleListKey = getKeyBy(
-  ({ published, listKey }) => listKey || (published ? 'published' : 'drafts'),
+  ({ published, author, listKey }) => listKey || articleListKey({ published, author }),
 );
 
 export const articleLists = asyncResultsMap(GET_ARTICLES, { getKey: getArticleListKey });

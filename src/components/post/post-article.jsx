@@ -10,9 +10,17 @@ import styles from './post-article.module.scss';
  */
 export function PostArticle({ articleId, wrapInPostBody = false }) {
   const article = useSelector((state) => state.articles[articleId]);
+  const username = useSelector((state) => state.users[article?.authorId]?.username);
   if (!article) {
     return null;
   }
-  const card = <ArticleCard className={styles.card} aria-label="Post article" article={article} />;
+  const card = (
+    <ArticleCard
+      className={styles.card}
+      aria-label="Post article"
+      article={article}
+      username={username}
+    />
+  );
   return wrapInPostBody ? <div className="post-body">{card}</div> : card;
 }

@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet';
 
 import { getArticle, resetArticle } from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
+import { articleURI } from '../../utils/canonical-uri';
 import TimeDisplay from '../time-display';
 import ArticleBody from './body';
 import styles from './view.module.scss';
@@ -13,13 +14,27 @@ export default function ArticlePage() {
   const loadedArticle = useSelector((state) => state.article);
   const status = useSelector((state) => state.articleLoadStatus);
   const ownUserId = useSelector((state) => state.user?.id);
-  const { params } = useNouter();
+  const { params, location, navigate } = useNouter();
   const { articleId } = params;
 
   useEffect(() => {
     dispatch(getArticle(articleId));
     return () => dispatch(resetArticle());
   }, [articleId, dispatch]);
+
+  // Replace URL to the canonical one, if necessary
+  useEffect(() => {
+    if (loadedArticle?.requestId !== articleId) {
+      return;
+    }
+    const authorName = loadedArticle.users.find(
+      ({ id }) => id === loadedArticle.data.authorId,
+    )?.username;
+    const canonicalURI = authorName && articleURI(loadedArticle.data, authorName);
+    if (canonicalURI && location.pathname !== canonicalURI) {
+      navigate({ ...location, pathname: canonicalURI }, { replace: true });
+    }
+  }, [articleId, loadedArticle, location, navigate]);
 
   if (status.error) {
     return <p className="alert alert-danger">Cannot load article: {status.errorText}</p>;

@@ -125,9 +125,12 @@ function ArticleOption({ article, onChoose }) {
  * }} props
  */
 export function AttachedArticle({ article, loadError = false, onRemove }) {
+  // Only own articles can be attached
+  const username = useSelector((state) => state.user.username);
   return (
     <ArticleCard
       className={styles.card}
+      username={username}
       aria-label="Attached article"
       article={article}
       truncate

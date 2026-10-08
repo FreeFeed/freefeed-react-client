@@ -245,7 +245,7 @@ describe('CreatePost article attaching', () => {
 
       const card = screen.getByRole('group', { name: 'Attached article' });
       const link = within(card).getByRole('link', { name: 'First draft article' });
-      expect(link).toHaveAttribute('href', '/articles/short1');
+      expect(link).toHaveAttribute('href', '/luna/articles/short1');
       expect(link).toHaveAttribute('target', '_blank');
       expect(within(card).getByText('The first digest')).toBeInTheDocument();
       // The picker is closed and the button is hidden
@@ -261,7 +261,7 @@ describe('CreatePost article attaching', () => {
       await choose(user, 'Second draft article');
 
       const card = screen.getByRole('group', { name: 'Attached article' });
-      expect(within(card).getByRole('link')).toHaveAttribute('href', '/articles/article-2');
+      expect(within(card).getByRole('link')).toHaveAttribute('href', '/luna/articles/article-2');
     });
 
     it('is detached by the remove button', async () => {
@@ -458,7 +458,7 @@ describe('CreatePost article attaching', () => {
       expect(screen.queryByRole('button', { name: 'Attach article' })).not.toBeInTheDocument();
 
       const link = await screen.findByRole('link', { name: 'Saved article' });
-      expect(link).toHaveAttribute('href', '/articles/saved9');
+      expect(link).toHaveAttribute('href', '/luna/articles/saved9');
       expect(link).toHaveAttribute('target', '_blank');
       expect(screen.getByText('Saved digest')).toBeInTheDocument();
       expect(screen.queryByText('Loading article…')).not.toBeInTheDocument();
@@ -480,7 +480,7 @@ describe('CreatePost article attaching', () => {
 
       expect(await screen.findByRole('link', { name: 'First draft article' })).toHaveAttribute(
         'href',
-        '/articles/short1',
+        '/luna/articles/short1',
       );
       expect(getArticleRequest).toHaveBeenCalledTimes(1);
     });

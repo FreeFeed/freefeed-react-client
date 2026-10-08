@@ -7,3 +7,11 @@ export function canonicalURI(post) {
   }
   return `/${encodeURIComponent(urlName)}/${encodeURIComponent(post.shortId)}`;
 }
+
+// Canonical article URI (pathname). Without the author's username (when it is
+// unknown) it falls back to the legacy '/articles/:id' form, which the article
+// page replaces with the canonical one.
+export function articleURI(article, username) {
+  const key = encodeURIComponent(article.shortId || article.id);
+  return username ? `/${encodeURIComponent(username)}/articles/${key}` : `/articles/${key}`;
+}

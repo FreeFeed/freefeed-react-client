@@ -134,7 +134,7 @@ describe('Article editor page', () => {
   const createTestStore = (saveDrafts) =>
     createStore(
       rootReducer,
-      { user: { id: 'user-id', frontendPreferences: { saveDrafts } } },
+      { user: { id: 'user-id', username: 'alice', frontendPreferences: { saveDrafts } } },
       applyMiddleware(
         draftsMiddleware,
         apiMiddleware,
@@ -191,7 +191,7 @@ describe('Article editor page', () => {
     );
     expect(screen.getByText('Use # for the article title.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
-    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/articles');
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/alice/articles');
 
     await setBody('# Hello');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
@@ -272,7 +272,7 @@ describe('Article editor page', () => {
         undefined,
       ),
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/articles'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
   });
 
   it('keeps the form open when saving fails', async () => {
@@ -338,7 +338,7 @@ describe('Article editor page', () => {
         undefined,
       ),
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/articles'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
   });
 
   describe('drafts', () => {
@@ -511,7 +511,7 @@ describe('Article editor page', () => {
 
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/articles'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
       expect(hasDraft(newKey)).toBe(false);
     });
 
@@ -523,7 +523,7 @@ describe('Article editor page', () => {
 
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/articles'));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
       expect(hasDraft(existingKey)).toBe(false);
     });
 
@@ -567,7 +567,7 @@ describe('Article editor page', () => {
 
       expect(confirmSpy).toHaveBeenCalledWith('Discard unsaved changes?');
       expect(hasDraft(newKey)).toBe(false);
-      expect(navigate).toHaveBeenCalledWith('/articles');
+      expect(navigate).toHaveBeenCalledWith('/alice/articles');
     });
 
     it('keeps the draft and stays on the page when Cancel is not confirmed', async () => {
@@ -589,7 +589,7 @@ describe('Article editor page', () => {
       await user.click(screen.getByRole('link', { name: 'Cancel' }));
 
       expect(confirmSpy).not.toHaveBeenCalled();
-      expect(navigate).toHaveBeenCalledWith('/articles');
+      expect(navigate).toHaveBeenCalledWith('/alice/articles');
     });
 
     it('warns about a draft started from an older version and lets discard it', async () => {
@@ -706,7 +706,7 @@ describe('Article editor page', () => {
 
         await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-        await waitFor(() => expect(navigate).toHaveBeenCalledWith('/articles'));
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
         expect(unblock).toHaveBeenCalled();
       });
     });

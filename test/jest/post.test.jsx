@@ -182,6 +182,7 @@ describe('Post', () => {
     const article = {
       id: 'article-id',
       shortId: 'short-id',
+      authorId: AUTHOR.id,
       title: 'The article title',
       digest: 'The article digest that is long enough to be wrapped',
     };
@@ -191,9 +192,34 @@ describe('Post', () => {
       renderPost({ articleId: article.id }, { state });
       const card = screen.getByRole('group', { name: 'Post article' });
       const link = within(card).getByRole('link', { name: article.title });
-      expect(link).toHaveAttribute('href', '/articles/short-id');
+      expect(link).toHaveAttribute('href', '/author/articles/short-id');
       expect(link).not.toHaveAttribute('target');
       expect(within(card).getByText(article.digest)).toBeInTheDocument();
+    });
+
+    it("Links the article by the username of its author, not the post's one", () => {
+      const other = { ...AUTHOR, id: 'other-id', username: 'other' };
+      renderPost(
+        { articleId: article.id },
+        {
+          state: {
+            articles: { [article.id]: { ...article, authorId: other.id } },
+            users: { [AUTHOR.id]: AUTHOR, [other.id]: other },
+          },
+        },
+      );
+      expect(screen.getByRole('link', { name: article.title })).toHaveAttribute(
+        'href',
+        '/other/articles/short-id',
+      );
+    });
+
+    it('Links the article by the legacy URL if its author is unknown', () => {
+      renderPost({ articleId: article.id }, { state: { users: {}, articles: state.articles } });
+      expect(screen.getByRole('link', { name: article.title })).toHaveAttribute(
+        'href',
+        '/articles/short-id',
+      );
     });
 
     it('Displays the card after the post text and before the attachments', () => {
