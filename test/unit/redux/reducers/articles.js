@@ -3,6 +3,7 @@ import expect from 'unexpected';
 
 import {
   article,
+  articleLists,
   articles,
   articleToPublish,
   hasArticleDrafts,
@@ -12,6 +13,7 @@ import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
   CREATE_POST,
+  DELETE_ARTICLE,
   DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
@@ -272,5 +274,46 @@ describe('articles() on detach and undo', () => {
       const state = articles({ a1 }, { type, payload: { article: { ...a1, body: 'Text' } } });
       expect(state.a1, 'to equal', a1);
     }
+  });
+});
+
+describe('articleLists() on deletion and restoration', () => {
+  const d1 = { id: 'd1', authorId: 'u1', postId: null, createdAt: '2026-10-03T00:00:00.000Z' };
+  const d2 = { id: 'd2', authorId: 'u1', postId: null, createdAt: '2026-10-01T00:00:00.000Z' };
+  const restored = { ...d1, body: 'Text' };
+  const loaded = {
+    'luna/drafts': { articles: [d1, d2] },
+    'luna/published': { articles: [a1] },
+  };
+  const undo = (article) => ({
+    type: response(UNDO_ACTION),
+    request: { subject: 'articleDelete', token: 't' },
+    payload: { article, users: [{ id: 'u1', username: 'luna' }] },
+  });
+
+  it('removes the deleted article from all lists', () => {
+    const state = articleLists(loaded, {
+      type: response(DELETE_ARTICLE),
+      request: { articleId: 'd1' },
+      payload: { undo: [] },
+    });
+    expect(state['luna/drafts'].articles, 'to equal', [d2]);
+    expect(state['luna/published'], 'to be', loaded['luna/published']);
+  });
+
+  it('removes the article destroyed in realtime', () => {
+    const state = articleLists(loaded, { type: REALTIME_ARTICLE_DESTROY, articleId: 'a1' });
+    expect(state['luna/published'].articles, 'to equal', []);
+  });
+
+  it('returns the restored article to its place in the author list', () => {
+    const deleted = { ...loaded, 'luna/drafts': { articles: [d2] } };
+    const state = articleLists(deleted, undo(restored));
+    expect(state['luna/drafts'].articles, 'to equal', [d1, d2]);
+  });
+
+  it('ignores the restored article if its list is not loaded or already has it', () => {
+    expect(articleLists({}, undo(restored)), 'to equal', {});
+    expect(articleLists(loaded, undo(restored)), 'to be', loaded);
   });
 });

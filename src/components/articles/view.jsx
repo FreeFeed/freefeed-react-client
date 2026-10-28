@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet';
 
 import {
+  deleteArticle,
   detachArticle,
   getArticle,
   resetArticle,
@@ -18,7 +19,7 @@ export default function ArticlePage() {
   const dispatch = useDispatch();
   const loadedArticle = useSelector((state) => state.article);
   const status = useSelector((state) => state.articleLoadStatus);
-  const detachStatus = useSelector((state) => state.articleDetachStatus);
+  const actionStatus = useSelector((state) => state.articleActionStatus);
   const ownUserId = useSelector((state) => state.user?.id);
   const { params, location, navigate } = useNouter();
   const { articleId } = params;
@@ -62,6 +63,11 @@ export default function ArticlePage() {
 
   const unpublish = () => dispatch(detachArticle(article.id));
 
+  // Go to the own article list ('/articles' redirects there); the undo entry is global
+  const remove = () =>
+    confirm('Are you sure you want to delete this article?') &&
+    dispatch(deleteArticle(article.id, () => navigate('/articles')));
+
   return (
     <article className={styles.article}>
       <Helmet title={article.title} />
@@ -94,7 +100,7 @@ export default function ArticlePage() {
                 type="button"
                 className="btn btn-default btn-xs"
                 onClick={unpublish}
-                disabled={detachStatus.loading}
+                disabled={actionStatus.loading}
                 title="Make the article a draft again; the post stays as a regular post"
               >
                 Unpublish
@@ -105,11 +111,19 @@ export default function ArticlePage() {
               </button>
             )}
             <Link to={`/articles/${article.id}/edit`}>Edit</Link>
+            <button
+              type="button"
+              className="btn btn-default btn-xs"
+              onClick={remove}
+              disabled={actionStatus.loading}
+            >
+              Delete
+            </button>
           </span>
         )}
       </div>
-      {detachStatus.error && (
-        <p className="alert alert-danger">Cannot unpublish the article: {detachStatus.errorText}</p>
+      {actionStatus.error && (
+        <p className="alert alert-danger">Cannot change the article: {actionStatus.errorText}</p>
       )}
       <ArticleBody source={article.body} />
       {article.tags.length > 0 && (

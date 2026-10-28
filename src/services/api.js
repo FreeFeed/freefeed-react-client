@@ -71,6 +71,13 @@ export function getArticle({ articleId }) {
   return fetch(`${apiPrefix}/articles/${encodeURIComponent(articleId)}`, getRequestOptions());
 }
 
+export function deleteArticle({ articleId }) {
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}`,
+    postRequestOptions('DELETE'),
+  );
+}
+
 export function detachArticle({ articleId }) {
   return fetch(
     `${apiPrefix}/articles/${encodeURIComponent(articleId)}/post`,

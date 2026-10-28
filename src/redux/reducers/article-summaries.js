@@ -4,6 +4,7 @@ import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
   CREATE_POST,
+  DELETE_ARTICLE,
   DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
@@ -70,7 +71,7 @@ export function articles(state = {}, action) {
   return realtimeArticles(state, action);
 }
 
-// Realtime events of the articles themselves
+// Realtime events of the articles themselves and the article deletion
 function realtimeArticles(state, action) {
   switch (action.type) {
     case REALTIME_ARTICLE_NEW:
@@ -80,6 +81,9 @@ function realtimeArticles(state, action) {
     }
     case REALTIME_ARTICLE_DESTROY: {
       return omit(state, action.articleId);
+    }
+    case response(DELETE_ARTICLE): {
+      return omit(state, action.request.articleId);
     }
   }
   return state;

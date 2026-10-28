@@ -1,9 +1,12 @@
+import { mapValues, omit, orderBy } from 'lodash-es';
 import {
   ARTICLE_DRAFTS_FOUND,
   CREATE_ARTICLE,
+  DELETE_ARTICLE,
   DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
+  REALTIME_ARTICLE_DESTROY,
   SET_ARTICLE_TO_PUBLISH,
   UNAUTHENTICATED,
   UNDO_ACTION,
@@ -28,7 +31,35 @@ const getArticleListKey = getKeyBy(
   ({ published, author, listKey }) => listKey || articleListKey({ published, author }),
 );
 
-export const articleLists = asyncResultsMap(GET_ARTICLES, { getKey: getArticleListKey });
+export const articleLists = asyncResultsMap(
+  GET_ARTICLES,
+  { getKey: getArticleListKey },
+  (state, action) => {
+    // A deleted article leaves all lists
+    if (action.type === response(DELETE_ARTICLE) || action.type === REALTIME_ARTICLE_DESTROY) {
+      const id = action.request?.articleId ?? action.articleId;
+      return mapValues(state, (list) =>
+        list.articles.some((a) => a.id === id)
+          ? { ...list, articles: list.articles.filter((a) => a.id !== id) }
+          : list,
+      );
+    }
+    // A restored article returns to its author's list, if that list is loaded
+    if (action.type === response(UNDO_ACTION) && action.request.subject === 'articleDelete') {
+      const { article, users = [] } = action.payload;
+      const author = users.find(({ id }) => id === article.authorId);
+      const key =
+        author && articleListKey({ published: !!article.postId, author: author.username });
+      const list = state[key];
+      if (!list || list.articles.some((a) => a.id === article.id)) {
+        return state;
+      }
+      const articles = orderBy([...list.articles, omit(article, 'body')], 'createdAt', 'desc');
+      return { ...state, [key]: { ...list, articles } };
+    }
+    return state;
+  },
+);
 export const articleListStatuses = asyncStatesMap(GET_ARTICLES, {
   getKey: getArticleListKey,
 });
@@ -69,7 +100,8 @@ export function articleToPublish(state = null, action) {
 
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);
-export const articleDetachStatus = asyncState(DETACH_ARTICLE);
+// Status of the article page actions (unpublish, delete)
+export const articleActionStatus = asyncState([DETACH_ARTICLE, DELETE_ARTICLE]);
 
 // The list slot of the request that checks the existence of unpublished articles
 export const ARTICLE_DRAFTS_LIST_KEY = 'has-drafts';

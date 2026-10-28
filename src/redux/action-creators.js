@@ -214,6 +214,16 @@ export function detachArticle(articleId) {
   };
 }
 
+// Deletes the article; the response carries an undo entry
+export function deleteArticle(articleId, onResponse) {
+  return {
+    type: ActionTypes.DELETE_ARTICLE,
+    apiRequest: Api.deleteArticle,
+    payload: { articleId },
+    extra: { onResponse },
+  };
+}
+
 // Sets (or clears, with null) the article that the post creation form should
 // attach to a new post (see the 'articleToPublish' reducer)
 export function setArticleToPublish(article) {

@@ -6,14 +6,16 @@ import { Provider } from 'react-redux';
 
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
+import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
 import {
   article,
-  articleDetachStatus,
+  articleActionStatus,
   articleLoadStatus,
   articleToPublish,
 } from '../../src/redux/reducers/articles';
 import {
   attachmentPreviewUrl,
+  deleteArticle as deleteArticleRequest,
   detachArticle as detachArticleRequest,
   getArticle as getArticleRequest,
   getAttachmentsInfo,
@@ -40,6 +42,7 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getArticle: vi.fn(),
   detachArticle: vi.fn(),
+  deleteArticle: vi.fn(),
   getAttachmentsInfo: vi.fn(),
 }));
 
@@ -49,7 +52,7 @@ const previewUrl = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 
 describe('Article page', () => {
   const rootReducer = combineReducers({
     article,
-    articleDetachStatus,
+    articleActionStatus,
     articleLoadStatus,
     articleToPublish,
     authenticated: (state = false) => state,
@@ -65,7 +68,10 @@ describe('Article page', () => {
   let lastStore;
 
   const renderPage = (path = '/articles/article-id') => {
-    const store = (lastStore = createStore(rootReducer, applyMiddleware(apiMiddleware)));
+    const store = (lastStore = createStore(
+      rootReducer,
+      applyMiddleware(apiMiddleware, onResponseMiddleware),
+    ));
     const history = createMemoryHistory({ initialEntries: [path] });
 
     render(
@@ -702,8 +708,90 @@ Video **caption**
 
       fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
 
-      expect(await screen.findByText(/Cannot unpublish the article/)).toBeVisible();
+      expect(await screen.findByText(/Cannot change the article/)).toBeVisible();
       expect(screen.getByRole('link', { name: 'Discussion' })).toBeVisible();
+    });
+  });
+
+  describe('deletion', () => {
+    const mockArticle = (articleFields) =>
+      getArticleRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            article: {
+              id: 'article-id',
+              authorId: 'author-id',
+              title: 'Article title',
+              body: 'Text',
+              tags: [],
+              postId: null,
+              updatedAt: '2026-09-29T10:00:00.000Z',
+              ...articleFields,
+            },
+            users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
+          }),
+      });
+
+    const mockDeletion = (status, body) =>
+      deleteArticleRequest.mockResolvedValue({
+        status,
+        headers: { has: () => false },
+        json: () => Promise.resolve(body),
+      });
+
+    it('shows the Delete button to the author only', async () => {
+      mockArticle({ authorId: 'someone-else' });
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'Article title' });
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    });
+
+    let confirmResult;
+    beforeEach(() => {
+      confirmResult = true;
+      vi.stubGlobal(
+        'confirm',
+        vi.fn(() => confirmResult),
+      );
+    });
+
+    it('does nothing if the deletion is not confirmed', async () => {
+      mockArticle({});
+      confirmResult = false;
+      const history = renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      expect(window.confirm).toHaveBeenCalled();
+      expect(deleteArticleRequest).not.toHaveBeenCalled();
+      expect(history.location.pathname).toBe('/david/articles/article-id');
+    });
+
+    it('deletes the article and goes to the own article list', async () => {
+      mockArticle({});
+      mockDeletion(200, { undo: [] });
+      const history = renderPage();
+      const paths = [];
+      history.listen(({ location }) => paths.push(location.pathname));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      await waitFor(() => expect(paths).toContain('/articles'));
+      expect(deleteArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
+    });
+
+    it('stays on the page and shows an error if the deletion fails', async () => {
+      mockArticle({});
+      mockDeletion(403, { err: 'Forbidden' });
+      const history = renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+      expect(await screen.findByText(/Cannot change the article: Forbidden/)).toBeVisible();
+      expect(history.location.pathname).toBe('/david/articles/article-id');
     });
   });
 
