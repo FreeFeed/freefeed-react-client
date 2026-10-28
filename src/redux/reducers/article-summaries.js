@@ -4,6 +4,7 @@ import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
   CREATE_POST,
+  DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
   GET_POST_FOR_PREVIEW,
@@ -17,10 +18,28 @@ import {
   REALTIME_POST_NEW,
   REALTIME_POST_UPDATE,
   UNAUTHENTICATED,
+  UNDO_ACTION,
   UPDATE_ARTICLE,
 } from '../action-types';
 import { response } from '../async-helpers';
 import { mergeByIds } from './helpers';
+
+// Responses with article summaries in 'articles'. The article endpoints (and the
+// article undo) also carry the full article (with body) in 'article'.
+const responseTypes = new Set(
+  [
+    GET_SINGLE_POST,
+    GET_POST_FOR_PREVIEW,
+    COMPLETE_POST_COMMENTS,
+    CREATE_POST,
+    GET_ARTICLES,
+    GET_ARTICLE,
+    CREATE_ARTICLE,
+    UPDATE_ARTICLE,
+    DETACH_ARTICLE,
+    UNDO_ACTION,
+  ].map(response),
+);
 
 /**
  * Article summaries (articles without the body), by article id. Posts refer to
@@ -30,23 +49,12 @@ export function articles(state = {}, action) {
   if (isPostsCollectionResponse(action)) {
     return mergeByIds(state, action.payload.articles, { update: true });
   }
+  if (responseTypes.has(action.type)) {
+    const { article, articles: summaries = [] } = action.payload;
+    const list = article ? [...summaries, omit(article, 'body')] : summaries;
+    return mergeByIds(state, list, { update: true });
+  }
   switch (action.type) {
-    case response(GET_SINGLE_POST):
-    case response(GET_POST_FOR_PREVIEW):
-    case response(COMPLETE_POST_COMMENTS):
-    case response(CREATE_POST):
-    case response(GET_ARTICLES): {
-      return mergeByIds(state, action.payload.articles, { update: true });
-    }
-    case response(GET_ARTICLE):
-    case response(CREATE_ARTICLE):
-    case response(UPDATE_ARTICLE): {
-      // These responses carry the full article (with body) in the 'article'
-      // field and the summaries of the linked post's article in 'articles'
-      const { article, articles: summaries = [] } = action.payload;
-      const list = article ? [...summaries, omit(article, 'body')] : summaries;
-      return mergeByIds(state, list, { update: true });
-    }
     case REALTIME_POST_NEW:
     case REALTIME_POST_UPDATE: {
       return mergeByIds(state, action.articles, { update: true });

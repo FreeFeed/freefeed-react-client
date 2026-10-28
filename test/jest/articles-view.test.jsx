@@ -6,9 +6,15 @@ import { Provider } from 'react-redux';
 
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
-import { article, articleLoadStatus, articleToPublish } from '../../src/redux/reducers/articles';
+import {
+  article,
+  articleDetachStatus,
+  articleLoadStatus,
+  articleToPublish,
+} from '../../src/redux/reducers/articles';
 import {
   attachmentPreviewUrl,
+  detachArticle as detachArticleRequest,
   getArticle as getArticleRequest,
   getAttachmentsInfo,
 } from '../../src/services/api';
@@ -33,6 +39,7 @@ vi.mock('../../src/services/lightbox');
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   getArticle: vi.fn(),
+  detachArticle: vi.fn(),
   getAttachmentsInfo: vi.fn(),
 }));
 
@@ -42,6 +49,7 @@ const previewUrl = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 
 describe('Article page', () => {
   const rootReducer = combineReducers({
     article,
+    articleDetachStatus,
     articleLoadStatus,
     articleToPublish,
     authenticated: (state = false) => state,
@@ -635,6 +643,67 @@ Video **caption**
 
       expect(lastStore.getState().articleToPublish).toMatchObject({ id: 'article-id' });
       expect(history.location.pathname).toBe('/');
+    });
+
+    it('shows the Unpublish button to the author of a published article', async () => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      renderPage();
+
+      expect(await screen.findByRole('button', { name: 'Unpublish' })).toBeVisible();
+    });
+
+    it('does not show the Unpublish button to others', async () => {
+      mockArticle({ authorId: 'someone-else', postId: 'post-id' }, [post]);
+      renderPage();
+
+      await screen.findByRole('heading', { name: 'Article title' });
+      expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
+    });
+
+    it('turns the article into a draft after unpublishing', async () => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      detachArticleRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            article: {
+              id: 'article-id',
+              authorId: 'author-id',
+              title: 'Article title',
+              body: 'Text',
+              tags: [],
+              postId: null,
+              updatedAt: '2026-09-29T10:00:00.000Z',
+            },
+            users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
+            posts: [],
+            undo: [{ subject: 'articleDetach', token: 'token', message: 'm', expiresInSec: 60 }],
+          }),
+      });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+
+      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(detachArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
+      expect(screen.queryByRole('link', { name: 'Discussion' })).not.toBeInTheDocument();
+    });
+
+    it('shows an error if unpublishing fails', async () => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      detachArticleRequest.mockResolvedValue({
+        status: 403,
+        headers: { has: () => false },
+        json: () => Promise.resolve({ err: 'Forbidden' }),
+      });
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+
+      expect(await screen.findByText(/Cannot unpublish the article/)).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Discussion' })).toBeVisible();
     });
   });
 

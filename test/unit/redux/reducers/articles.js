@@ -12,6 +12,7 @@ import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
   CREATE_POST,
+  DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
   GET_POST_FOR_PREVIEW,
@@ -28,6 +29,7 @@ import {
   REALTIME_POST_UPDATE,
   SAVE_EDITING_POST,
   UNAUTHENTICATED,
+  UNDO_ACTION,
   UPDATE_ARTICLE,
 } from '../../../../src/redux/action-types';
 import { response } from '../../../../src/redux/async-helpers';
@@ -226,5 +228,49 @@ describe('article()', () => {
       payload: { article: a1, users: [], posts: linked },
     });
     expect(state.posts, 'to equal', linked);
+  });
+
+  const loaded = article(null, {
+    type: response(GET_ARTICLE),
+    request: { articleId: 's1' },
+    payload: { article: a1, users: [], posts: [{ id: 'p1' }] },
+  });
+  const unpublished = { ...a1, postId: null };
+
+  it('updates the article after detaching, keeping the request id', () => {
+    const state = article(loaded, {
+      type: response(DETACH_ARTICLE),
+      payload: { article: unpublished, users: [], posts: [] },
+    });
+    expect(state, 'to equal', { data: unpublished, users: [], posts: [], requestId: 's1' });
+  });
+
+  it('updates the article after undoing', () => {
+    const state = article(loaded, {
+      type: response(UNDO_ACTION),
+      request: { subject: 'articleDetach', token: 't' },
+      payload: { article: a1, users: [], posts: [{ id: 'p1' }] },
+    });
+    expect(state.data, 'to be', a1);
+  });
+
+  it('ignores responses about other articles', () => {
+    for (const type of [response(DETACH_ARTICLE), response(UNDO_ACTION)]) {
+      expect(article(loaded, { type, payload: { article: a2 } }), 'to be', loaded);
+      expect(article(loaded, { type, payload: {} }), 'to be', loaded);
+    }
+    expect(
+      article(null, { type: response(DETACH_ARTICLE), payload: { article: a1 } }),
+      'to be null',
+    );
+  });
+});
+
+describe('articles() on detach and undo', () => {
+  it('merges the article summary without the body', () => {
+    for (const type of [response(DETACH_ARTICLE), response(UNDO_ACTION)]) {
+      const state = articles({ a1 }, { type, payload: { article: { ...a1, body: 'Text' } } });
+      expect(state.a1, 'to equal', a1);
+    }
   });
 });

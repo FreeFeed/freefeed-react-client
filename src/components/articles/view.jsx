@@ -2,7 +2,12 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet';
 
-import { getArticle, resetArticle, setArticleToPublish } from '../../redux/action-creators';
+import {
+  detachArticle,
+  getArticle,
+  resetArticle,
+  setArticleToPublish,
+} from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import TimeDisplay from '../time-display';
@@ -13,6 +18,7 @@ export default function ArticlePage() {
   const dispatch = useDispatch();
   const loadedArticle = useSelector((state) => state.article);
   const status = useSelector((state) => state.articleLoadStatus);
+  const detachStatus = useSelector((state) => state.articleDetachStatus);
   const ownUserId = useSelector((state) => state.user?.id);
   const { params, location, navigate } = useNouter();
   const { articleId } = params;
@@ -54,6 +60,8 @@ export default function ArticlePage() {
     navigate('/');
   };
 
+  const unpublish = () => dispatch(detachArticle(article.id));
+
   return (
     <article className={styles.article}>
       <Helmet title={article.title} />
@@ -81,7 +89,17 @@ export default function ArticlePage() {
         )}
         {isOwn && (
           <span className={styles.actions}>
-            {!article.postId && (
+            {article.postId ? (
+              <button
+                type="button"
+                className="btn btn-default btn-xs"
+                onClick={unpublish}
+                disabled={detachStatus.loading}
+                title="Make the article a draft again; the post stays as a regular post"
+              >
+                Unpublish
+              </button>
+            ) : (
               <button type="button" className="btn btn-success btn-xs" onClick={publish}>
                 Publish
               </button>
@@ -90,6 +108,9 @@ export default function ArticlePage() {
           </span>
         )}
       </div>
+      {detachStatus.error && (
+        <p className="alert alert-danger">Cannot unpublish the article: {detachStatus.errorText}</p>
+      )}
       <ArticleBody source={article.body} />
       {article.tags.length > 0 && (
         <ul className={styles.tags} aria-label="Tags">

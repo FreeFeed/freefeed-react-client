@@ -2038,6 +2038,7 @@ export { serverInfo, serverInfoStatus } from './reducers/server-info';
 export { extAuth } from './reducers/ext-auth.js';
 export {
   article,
+  articleDetachStatus,
   articleLists,
   articleListStatuses,
   articleLoadStatus,

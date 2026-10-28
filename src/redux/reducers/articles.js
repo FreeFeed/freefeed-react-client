@@ -1,10 +1,12 @@
 import {
   ARTICLE_DRAFTS_FOUND,
   CREATE_ARTICLE,
+  DETACH_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
   SET_ARTICLE_TO_PUBLISH,
   UNAUTHENTICATED,
+  UNDO_ACTION,
   UPDATE_ARTICLE,
 } from '../action-types';
 import {
@@ -31,12 +33,28 @@ export const articleListStatuses = asyncStatesMap(GET_ARTICLES, {
   getKey: getArticleListKey,
 });
 
-export const article = fromResponse(GET_ARTICLE, ({ payload, request }) => ({
+const fullArticle = (payload) => ({
   data: payload.article,
-  requestId: request.articleId,
   users: payload.users || [],
   posts: payload.posts,
-}));
+});
+
+export const article = fromResponse(
+  GET_ARTICLE,
+  ({ payload, request }) => ({ ...fullArticle(payload), requestId: request.articleId }),
+  null,
+  (state, action) => {
+    // Detaching and undoing (detach or delete) respond with the full article
+    if (
+      (action.type === response(DETACH_ARTICLE) || action.type === response(UNDO_ACTION)) &&
+      state &&
+      action.payload.article?.id === state.data.id
+    ) {
+      return { ...state, ...fullArticle(action.payload) };
+    }
+    return state;
+  },
+);
 // The article (summary) that the post creation form should attach to a new
 // post, or null. It is set by the "Publish" button and consumed by the form.
 export function articleToPublish(state = null, action) {
@@ -51,6 +69,7 @@ export function articleToPublish(state = null, action) {
 
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);
+export const articleDetachStatus = asyncState(DETACH_ARTICLE);
 
 // The list slot of the request that checks the existence of unpublished articles
 export const ARTICLE_DRAFTS_LIST_KEY = 'has-drafts';

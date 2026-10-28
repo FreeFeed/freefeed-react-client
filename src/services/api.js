@@ -71,6 +71,13 @@ export function getArticle({ articleId }) {
   return fetch(`${apiPrefix}/articles/${encodeURIComponent(articleId)}`, getRequestOptions());
 }
 
+export function detachArticle({ articleId }) {
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}/post`,
+    postRequestOptions('DELETE'),
+  );
+}
+
 export function updateArticle({ articleId, expectedVersion, ...article }) {
   const query = new URLSearchParams({ expectedVersion: `${expectedVersion}` });
   return fetch(

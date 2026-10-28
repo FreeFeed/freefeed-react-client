@@ -205,6 +205,15 @@ export function updateArticle(articleId, expectedVersion, article, extra) {
   };
 }
 
+// Unpublishes the article; the response carries an undo entry
+export function detachArticle(articleId) {
+  return {
+    type: ActionTypes.DETACH_ARTICLE,
+    apiRequest: Api.detachArticle,
+    payload: { articleId },
+  };
+}
+
 // Sets (or clears, with null) the article that the post creation form should
 // attach to a new post (see the 'articleToPublish' reducer)
 export function setArticleToPublish(article) {
