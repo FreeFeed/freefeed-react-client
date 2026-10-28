@@ -169,7 +169,8 @@ https://www.youtube.com/watch?v=dQw4w9WgXcQ
 Последний абзац.
 `;
 
-describe('Article editor', () => {
+// Milkdown is slow in jsdom: long scenarios take several seconds even without load
+describe('Article editor', { timeout: 20000 }, () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAttachmentsInfo.mockImplementation(async (ids) => ({
@@ -910,7 +911,7 @@ inline ![external](https://outside.example/inline.png)
     expect(output).toContain('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption');
     expect(createAttachment).not.toHaveBeenCalled();
     await act(async () => unmount());
-  }, 15000);
+  });
 
   describe('uploading from the Crepe top bar', () => {
     const ids = ['11111111-2222-3333-4444-555555555555', '77777777-7777-4777-8777-777777777777'];
