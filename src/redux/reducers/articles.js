@@ -3,6 +3,7 @@ import {
   CREATE_ARTICLE,
   GET_ARTICLE,
   GET_ARTICLES,
+  SET_ARTICLE_TO_PUBLISH,
   UNAUTHENTICATED,
   UPDATE_ARTICLE,
 } from '../action-types';
@@ -34,7 +35,20 @@ export const article = fromResponse(GET_ARTICLE, ({ payload, request }) => ({
   data: payload.article,
   requestId: request.articleId,
   users: payload.users || [],
+  posts: payload.posts,
 }));
+// The article (summary) that the post creation form should attach to a new
+// post, or null. It is set by the "Publish" button and consumed by the form.
+export function articleToPublish(state = null, action) {
+  switch (action.type) {
+    case SET_ARTICLE_TO_PUBLISH:
+      return action.payload;
+    case UNAUTHENTICATED:
+      return null;
+  }
+  return state;
+}
+
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);
 

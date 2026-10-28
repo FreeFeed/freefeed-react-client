@@ -2042,6 +2042,7 @@ export {
   articleListStatuses,
   articleLoadStatus,
   articleSaveStatus,
+  articleToPublish,
   hasArticleDrafts,
 } from './reducers/articles';
 export { articles } from './reducers/article-summaries';

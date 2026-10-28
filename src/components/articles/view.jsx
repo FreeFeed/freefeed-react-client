@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet';
 
-import { getArticle, resetArticle } from '../../redux/action-creators';
+import { getArticle, resetArticle, setArticleToPublish } from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import TimeDisplay from '../time-display';
@@ -46,6 +46,13 @@ export default function ArticlePage() {
 
   const article = loadedArticle.data;
   const author = loadedArticle.users.find(({ id }) => id === article.authorId);
+  const isOwn = ownUserId === article.authorId;
+  const post = article.postId ? loadedArticle.posts?.find(({ id }) => id === article.postId) : null;
+
+  const publish = () => {
+    dispatch(setArticleToPublish(article));
+    navigate('/');
+  };
 
   return (
     <article className={styles.article}>
@@ -59,11 +66,28 @@ export default function ArticlePage() {
             <span aria-hidden="true">·</span>
           </>
         )}
-        <TimeDisplay timeStamp={article.updatedAt} />
-        {ownUserId === article.authorId && (
-          <Link className={styles.edit} to={`/articles/${article.id}/edit`}>
-            Edit
-          </Link>
+        {article.postId ? (
+          post && (
+            <>
+              <TimeDisplay timeStamp={+post.createdAt} />
+              {author && <Link to={`/${author.username}/${post.shortId}`}>Discussion</Link>}
+            </>
+          )
+        ) : (
+          <>
+            <span>Draft</span>
+            <TimeDisplay timeStamp={article.updatedAt} />
+          </>
+        )}
+        {isOwn && (
+          <span className={styles.actions}>
+            {!article.postId && (
+              <button type="button" className="btn btn-success btn-xs" onClick={publish}>
+                Publish
+              </button>
+            )}
+            <Link to={`/articles/${article.id}/edit`}>Edit</Link>
+          </span>
         )}
       </div>
       <ArticleBody source={article.body} />

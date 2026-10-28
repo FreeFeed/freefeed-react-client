@@ -205,6 +205,12 @@ export function updateArticle(articleId, expectedVersion, article, extra) {
   };
 }
 
+// Sets (or clears, with null) the article that the post creation form should
+// attach to a new post (see the 'articleToPublish' reducer)
+export function setArticleToPublish(article) {
+  return { type: ActionTypes.SET_ARTICLE_TO_PUBLISH, payload: article };
+}
+
 export function resetArticle() {
   return { type: reset(ActionTypes.GET_ARTICLE) };
 }

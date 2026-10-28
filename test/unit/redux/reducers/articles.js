@@ -1,7 +1,13 @@
 import { describe, it } from 'vitest';
 import expect from 'unexpected';
 
-import { articles, hasArticleDrafts, posts } from '../../../../src/redux/reducers';
+import {
+  article,
+  articles,
+  articleToPublish,
+  hasArticleDrafts,
+  posts,
+} from '../../../../src/redux/reducers';
 import {
   COMPLETE_POST_COMMENTS,
   CREATE_ARTICLE,
@@ -25,7 +31,7 @@ import {
   UPDATE_ARTICLE,
 } from '../../../../src/redux/action-types';
 import { response } from '../../../../src/redux/async-helpers';
-import { unauthenticated } from '../../../../src/redux/action-creators';
+import { setArticleToPublish, unauthenticated } from '../../../../src/redux/action-creators';
 import { ARTICLE_DRAFTS_LIST_KEY } from '../../../../src/redux/reducers/articles';
 
 const a1 = { id: 'a1', shortId: 's1', title: 'Article 1', digest: 'Digest 1', postId: 'p1' };
@@ -192,5 +198,33 @@ describe('hasArticleDrafts()', () => {
   it('is reset on unauthenticated', () => {
     expect(hasArticleDrafts(true, unauthenticated()), 'to be null');
     expect(hasArticleDrafts(false, { type: UNAUTHENTICATED }), 'to be null');
+  });
+});
+
+describe('articleToPublish()', () => {
+  it('is null initially', () => {
+    expect(articleToPublish(undefined, { type: 'UNKNOWN' }), 'to be null');
+  });
+
+  it('is set and cleared', () => {
+    const state = articleToPublish(null, setArticleToPublish(a1));
+    expect(state, 'to equal', a1);
+    expect(articleToPublish(state, setArticleToPublish(null)), 'to be null');
+  });
+
+  it('is reset on unauthenticated', () => {
+    expect(articleToPublish(a1, unauthenticated()), 'to be null');
+  });
+});
+
+describe('article()', () => {
+  it('keeps the linked posts', () => {
+    const linked = [{ id: 'p1', shortId: 's1' }];
+    const state = article(null, {
+      type: response(GET_ARTICLE),
+      request: { articleId: 'a1' },
+      payload: { article: a1, users: [], posts: linked },
+    });
+    expect(state.posts, 'to equal', linked);
   });
 });

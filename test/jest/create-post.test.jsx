@@ -9,10 +9,12 @@ import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
 import { draftsMiddleware } from '../../src/redux/middlewares/drafts-mw';
 import { asyncState } from '../../src/redux/async-helpers';
+import { setArticleToPublish } from '../../src/redux/action-creators';
 import { CREATE_POST } from '../../src/redux/action-types';
 import {
   articleLists,
   articleListStatuses,
+  articleToPublish,
   hasArticleDrafts,
 } from '../../src/redux/reducers/articles';
 import {
@@ -73,6 +75,7 @@ describe('CreatePost article attaching', () => {
     articleLists,
     articleListStatuses,
     hasArticleDrafts,
+    articleToPublish,
     attachments: (state = {}) => state,
     attachmentUploads: (state = {}) => state,
     attachmentUploadStatuses: (state = {}) => state,
@@ -212,6 +215,54 @@ describe('CreatePost article attaching', () => {
 
       expect(await screen.findByRole('link', { name: 'Saved article' })).toBeInTheDocument();
       expect(screen.getByRole('group', { name: 'Attached article' })).toBeInTheDocument();
+    });
+  });
+
+  describe('article to publish', () => {
+    const intentArticle = { id: 'article-1', title: 'First draft article' };
+
+    it('is attached on mount, then cleared, and focuses the textarea', async () => {
+      const store = createStore(
+        rootReducer,
+        { hasArticleDrafts: true },
+        applyMiddleware(draftsMiddleware),
+      );
+      store.dispatch(setArticleToPublish(intentArticle));
+      renderForm({ store });
+
+      expect(await screen.findByRole('link', { name: 'First draft article' })).toBeInTheDocument();
+      expect(store.getState().articleToPublish).toBeNull();
+      expect(screen.getByRole('textbox')).toHaveFocus();
+      expect(getArticleRequest).not.toHaveBeenCalled();
+      expect(getDraft(draftKey).articleId).toBe('article-1');
+    });
+
+    it('is attached when it appears while the form is mounted', async () => {
+      const { store } = renderForm();
+      expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setArticleToPublish(intentArticle));
+      });
+
+      expect(await screen.findByRole('link', { name: 'First draft article' })).toBeInTheDocument();
+      expect(store.getState().articleToPublish).toBeNull();
+      expect(getArticleRequest).not.toHaveBeenCalled();
+    });
+
+    it('replaces the previously attached article', async () => {
+      setDraftField(draftKey, 'articleId', 'article-9');
+      mockArticle(200, { article: { id: 'article-9', title: 'Saved article' } });
+      const { store } = renderForm();
+      expect(await screen.findByRole('link', { name: 'Saved article' })).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setArticleToPublish(intentArticle));
+      });
+
+      expect(await screen.findByRole('link', { name: 'First draft article' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Saved article' })).not.toBeInTheDocument();
+      expect(getDraft(draftKey).articleId).toBe('article-1');
     });
   });
 

@@ -25,7 +25,10 @@
   opacity: 0.7;
 }
 
-.edit {
+.actions {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
   margin-left: auto;
 }
 

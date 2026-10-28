@@ -8,7 +8,12 @@ import { useCallback, useMemo, useRef, useEffect, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import cn from 'classnames';
 import { xor } from 'lodash-es';
-import { createPost, getArticleDraftsFlag, resetPostCreateForm } from '../redux/action-creators';
+import {
+  createPost,
+  getArticleDraftsFlag,
+  resetPostCreateForm,
+  setArticleToPublish,
+} from '../redux/action-creators';
 import { isArticleDraftsFlagLoading } from '../redux/reducers/articles';
 import { deleteDraft, deleteEmptyDraft, getDraft, newPostURI } from '../services/drafts';
 import { useNouter } from '../services/nouter';
@@ -191,6 +196,18 @@ export default function CreatePost({ sendTo, isDirects }) {
   useEffect(() => () => dispatch(resetPostCreateForm()), [dispatch]);
 
   const containerRef = useRef();
+
+  // Attach the article chosen by the "Publish" button on the article page
+  const articleToPublish = useSelector((state) => state.articleToPublish);
+  useEffect(() => {
+    if (!articleToPublish) {
+      return;
+    }
+    attachArticle(articleToPublish);
+    dispatch(setArticleToPublish(null));
+    textareaRef.current?.focus();
+    containerRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [articleToPublish, attachArticle, dispatch]);
 
   useEffect(() => {
     const h = () => Promise.all([import('react-select/creatable'), import('react-select')]);

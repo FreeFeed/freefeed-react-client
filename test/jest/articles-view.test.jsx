@@ -6,7 +6,7 @@ import { Provider } from 'react-redux';
 
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
-import { article, articleLoadStatus } from '../../src/redux/reducers/articles';
+import { article, articleLoadStatus, articleToPublish } from '../../src/redux/reducers/articles';
 import {
   attachmentPreviewUrl,
   getArticle as getArticleRequest,
@@ -43,6 +43,7 @@ describe('Article page', () => {
   const rootReducer = combineReducers({
     article,
     articleLoadStatus,
+    articleToPublish,
     authenticated: (state = false) => state,
     serverTimeAhead: (state = 0) => state,
     user: (
@@ -53,8 +54,10 @@ describe('Article page', () => {
     ) => state,
   });
 
+  let lastStore;
+
   const renderPage = (path = '/articles/article-id') => {
-    const store = createStore(rootReducer, applyMiddleware(apiMiddleware));
+    const store = (lastStore = createStore(rootReducer, applyMiddleware(apiMiddleware)));
     const history = createMemoryHistory({ initialEntries: [path] });
 
     render(
@@ -565,6 +568,74 @@ Video **caption**
     await waitFor(() =>
       expect(getArticleRequest).toHaveBeenCalledWith({ articleId: 'article-id' }, undefined),
     );
+  });
+
+  describe('publication', () => {
+    const mockArticle = (articleFields, posts) =>
+      getArticleRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            article: {
+              id: 'article-id',
+              authorId: 'author-id',
+              title: 'Article title',
+              body: 'Text',
+              tags: [],
+              postId: null,
+              updatedAt: '2026-09-29T10:00:00.000Z',
+              ...articleFields,
+            },
+            users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
+            posts,
+          }),
+      });
+
+    const post = { id: 'post-id', shortId: 'abc', createdAt: '1761658642562' };
+
+    it('shows the post date and the post link for a published article', async () => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      renderPage();
+
+      expect(await screen.findByRole('link', { name: 'Discussion' })).toHaveAttribute(
+        'href',
+        '/david/abc',
+      );
+      expect(document.querySelector('time')).toHaveAttribute(
+        'datetime',
+        new Date(1761658642562).toISOString(),
+      );
+      expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    });
+
+    it('shows the Draft label and the Publish button to the author', async () => {
+      mockArticle({});
+      renderPage();
+
+      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
+      expect(screen.queryByRole('link', { name: 'Discussion' })).not.toBeInTheDocument();
+    });
+
+    it('does not show the Publish button to others', async () => {
+      mockArticle({ authorId: 'someone-else' });
+      renderPage();
+
+      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    });
+
+    it('sets the publishing intent and goes to the home page', async () => {
+      mockArticle({});
+      const history = renderPage();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+
+      expect(lastStore.getState().articleToPublish).toMatchObject({ id: 'article-id' });
+      expect(history.location.pathname).toBe('/');
+    });
   });
 
   it('wraps list items in paragraphs only in loose lists', () => {
