@@ -7,6 +7,9 @@ import { Provider } from 'react-redux';
 import { articlesRoute } from '../../src/components/articles/routes';
 import { apiMiddleware } from '../../src/redux/middlewares/api-mw';
 import { onResponseMiddleware } from '../../src/redux/middlewares/on-response-mw';
+import { optimisticLikesMiddleware } from '../../src/redux/middlewares/optimistic-likes-mw';
+import { posts } from '../../src/redux/reducers/posts';
+import { users } from '../../src/redux/reducers';
 import {
   article,
   articleActionStatus,
@@ -19,6 +22,8 @@ import {
   detachArticle as detachArticleRequest,
   getArticle as getArticleRequest,
   getLikesOnly as getLikesOnlyRequest,
+  likePost as likePostRequest,
+  unlikePost as unlikePostRequest,
   getAttachmentsInfo,
 } from '../../src/services/api';
 import ArticleBodyComponent from '../../src/components/articles/body';
@@ -45,6 +50,8 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   detachArticle: vi.fn(),
   deleteArticle: vi.fn(),
   getLikesOnly: vi.fn(),
+  likePost: vi.fn(),
+  unlikePost: vi.fn(),
   getAttachmentsInfo: vi.fn(),
 }));
 
@@ -57,6 +64,8 @@ describe('Article page', () => {
     articleActionStatus,
     articleLoadStatus,
     articleToPublish,
+    posts,
+    users,
     authenticated: (state = false) => state,
     serverTimeAhead: (state = 0) => state,
     user: (
@@ -69,10 +78,16 @@ describe('Article page', () => {
 
   let lastStore;
 
-  const renderPage = (path = '/articles/article-id') => {
+  const renderPage = (path = '/articles/article-id', { userId = 'author-id' } = {}) => {
     const store = (lastStore = createStore(
       rootReducer,
-      applyMiddleware(apiMiddleware, onResponseMiddleware),
+      {
+        user: {
+          id: userId,
+          frontendPreferences: { timeDisplay: { amPm: false, absolute: false } },
+        },
+      },
+      applyMiddleware(optimisticLikesMiddleware, apiMiddleware, onResponseMiddleware),
     ));
     const history = createMemoryHistory({ initialEntries: [path] });
 
@@ -726,7 +741,7 @@ Video **caption**
       headers: { has: () => false },
       json: () => Promise.resolve(body),
     });
-    const openArticle = (postFields) => {
+    const openArticle = (postFields, options) => {
       getArticleRequest.mockResolvedValue(
         ok({
           article: {
@@ -744,6 +759,7 @@ Video **caption**
               id: 'post-id',
               shortId: 'abc',
               createdAt: '1761658642562',
+              createdBy: 'author-id',
               likes: [],
               omittedLikes: 0,
               ...postFields,
@@ -751,7 +767,7 @@ Video **caption**
           ],
         }),
       );
-      renderPage();
+      renderPage(undefined, options);
       return screen.findByRole('heading', { name: 'Article title' });
     };
 
@@ -790,6 +806,56 @@ Video **caption**
       ).toBeVisible();
       expect(getLikesOnlyRequest.mock.calls[0][0]).toEqual({ postId: 'post-id' });
       expect(screen.getByText('Bob')).toBeVisible();
+    });
+
+    it('does not let the author like the own article', async () => {
+      await openArticle({});
+      expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument();
+    });
+
+    it('does not show the Like button to anonymous users', async () => {
+      await openArticle({}, { userId: undefined });
+      expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument();
+    });
+
+    it('likes the article and shows the own picture at once', async () => {
+      likePostRequest.mockResolvedValue(ok({}));
+      await openArticle({ likes: ['u1'] }, { userId: 'u2' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+
+      expect(screen.getByRole('button', { name: 'Un-like' })).toBeVisible();
+      expect(screen.getByAltText('Profile picture of bob')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Show who liked/ })).toHaveAccessibleName(
+        'Show who liked the article (2 likes)',
+      );
+      await waitFor(() => expect(likePostRequest).toHaveBeenCalled());
+      expect(likePostRequest.mock.calls[0][0]).toMatchObject({ postId: 'post-id', userId: 'u2' });
+    });
+
+    it('unlikes the article', async () => {
+      unlikePostRequest.mockResolvedValue(ok({}));
+      await openArticle({ likes: ['u1', 'u2'] }, { userId: 'u2' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Un-like' }));
+
+      expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
+      expect(screen.queryByAltText('Profile picture of bob')).not.toBeInTheDocument();
+      await waitFor(() => expect(unlikePostRequest).toHaveBeenCalled());
+    });
+
+    it('reverts the like if it fails', async () => {
+      likePostRequest.mockResolvedValue({
+        status: 500,
+        headers: { has: () => false },
+        json: () => Promise.resolve({ err: 'Server error' }),
+      });
+      await openArticle({}, { userId: 'u2' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+
+      expect(await screen.findByTitle('Cannot like post: Server error')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Like' })).toBeVisible();
     });
 
     it('shows an error if the likers cannot be loaded', async () => {

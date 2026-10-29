@@ -944,6 +944,7 @@ export function users(state = {}, action) {
     case response(ActionTypes.SHOW_MORE_COMMENTS):
     case response(ActionTypes.SHOW_MORE_LIKES_ASYNC):
     case response(ActionTypes.GET_SINGLE_POST):
+    case response(ActionTypes.GET_ARTICLE):
     case response(ActionTypes.GET_POST_FOR_PREVIEW):
     case response(ActionTypes.GET_COMMENT_FOR_PREVIEW):
     case response(ActionTypes.COMPLETE_POST_COMMENTS):

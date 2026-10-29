@@ -1,6 +1,10 @@
 @use '../../../styles/helvetica/dark-vars.scss';
 
 .likes {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   margin: 0 0 10px;
 }
 
@@ -11,11 +15,18 @@
   gap: 8px;
 }
 
-// Round pictures overlapping each other (a picture may be wrapped by Orbit)
+// Round pictures overlapping each other, the left ones on top (z-index is set
+// on the slots)
 .pictures {
   display: inline-flex;
+  isolation: isolate;
+}
 
-  & > * + * {
+.slot {
+  display: block;
+  position: relative;
+
+  & + & {
     margin-left: -8px;
   }
 }

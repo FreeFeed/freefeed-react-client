@@ -11,6 +11,7 @@ import {
   DELETE_POST,
   DISABLE_COMMENTS,
   ENABLE_COMMENTS,
+  GET_ARTICLE,
   GET_SINGLE_POST,
   HIDE_POST,
   LIKE_POST,
@@ -434,6 +435,13 @@ export function posts(state = {}, action) {
       };
     }
     case response(CREATE_POST):
+    case response(GET_ARTICLE): {
+      // The announcement post of the article (it can be liked on the article page)
+      return mergeByIds(state, (action.payload.posts || []).map(postParser), {
+        insert: true,
+        update: true,
+      });
+    }
     case response(GET_SINGLE_POST):
     case response(PIN_POST):
     case response(UNPIN_POST): {

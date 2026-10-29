@@ -9,6 +9,7 @@ import {
   articleToPublish,
   hasArticleDrafts,
   posts,
+  users,
 } from '../../../../src/redux/reducers';
 import {
   COMPLETE_POST_COMMENTS,
@@ -343,5 +344,29 @@ describe('articleSaveConflict()', () => {
 
   it('ignores unrelated actions', () => {
     expect(articleSaveConflict(true, { type: response(GET_ARTICLE) }), 'to be true');
+  });
+});
+
+describe('posts() and users() on GET_ARTICLE', () => {
+  const action = {
+    type: response(GET_ARTICLE),
+    request: { articleId: 'a1' },
+    payload: {
+      article: a1,
+      posts: [{ id: 'p1', body: 'Post', likes: ['u1'], commentsDisabled: '0' }],
+      users: [{ id: 'u1', username: 'alice' }],
+    },
+  };
+
+  it('stores the announcement post, so it can be liked', () => {
+    expect(posts({}, action).p1, 'to satisfy', { id: 'p1', likes: ['u1'] });
+  });
+
+  it('stores the users of the response', () => {
+    expect(users({}, action).u1, 'to satisfy', { username: 'alice' });
+  });
+
+  it('works without the linked post', () => {
+    expect(posts({}, { ...action, payload: { article: a1, users: [] } }), 'to equal', {});
   });
 });
