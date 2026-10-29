@@ -13,6 +13,7 @@ import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import TimeDisplay from '../time-display';
 import ArticleBody from './body';
+import { ArticleLikes } from './article-likes';
 import styles from './view.module.scss';
 
 export default function ArticlePage() {
@@ -72,6 +73,7 @@ export default function ArticlePage() {
     <article className={styles.article}>
       <Helmet title={article.title} />
       <h1 className={styles.title}>{article.title}</h1>
+      {post && <ArticleLikes post={post} users={loadedArticle.users} />}
       {article.digest && <p className={styles.digest}>{article.digest}</p>}
       <div className={styles.meta}>
         {author && (

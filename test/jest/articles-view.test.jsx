@@ -18,6 +18,7 @@ import {
   deleteArticle as deleteArticleRequest,
   detachArticle as detachArticleRequest,
   getArticle as getArticleRequest,
+  getLikesOnly as getLikesOnlyRequest,
   getAttachmentsInfo,
 } from '../../src/services/api';
 import ArticleBodyComponent from '../../src/components/articles/body';
@@ -43,6 +44,7 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   getArticle: vi.fn(),
   detachArticle: vi.fn(),
   deleteArticle: vi.fn(),
+  getLikesOnly: vi.fn(),
   getAttachmentsInfo: vi.fn(),
 }));
 
@@ -710,6 +712,96 @@ Video **caption**
 
       expect(await screen.findByText(/Cannot change the article/)).toBeVisible();
       expect(screen.getByRole('link', { name: 'Discussion' })).toBeVisible();
+    });
+  });
+
+  describe('likes', () => {
+    const users = [
+      { id: 'author-id', username: 'david', screenName: 'David' },
+      { id: 'u1', username: 'alice', screenName: 'Alice' },
+      { id: 'u2', username: 'bob', screenName: 'Bob' },
+    ];
+    const ok = (body) => ({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve(body),
+    });
+    const openArticle = (postFields) => {
+      getArticleRequest.mockResolvedValue(
+        ok({
+          article: {
+            id: 'article-id',
+            authorId: 'author-id',
+            title: 'Article title',
+            body: 'Text',
+            tags: [],
+            postId: 'post-id',
+            updatedAt: '2026-09-29T10:00:00.000Z',
+          },
+          users,
+          posts: [
+            {
+              id: 'post-id',
+              shortId: 'abc',
+              createdAt: '1761658642562',
+              likes: [],
+              omittedLikes: 0,
+              ...postFields,
+            },
+          ],
+        }),
+      );
+      renderPage();
+      return screen.findByRole('heading', { name: 'Article title' });
+    };
+
+    it('does not show the likes row without likes', async () => {
+      await openArticle({});
+      expect(screen.queryByText(/liked it/)).not.toBeInTheDocument();
+    });
+
+    it('shows the pictures of the likers and the number of the others', async () => {
+      await openArticle({ likes: ['u1', 'u2'], omittedLikes: 3 });
+
+      const trigger = screen.getByRole('button', { name: /Show who liked the article/ });
+      expect(trigger).toHaveTextContent('and 3 more liked it');
+      expect(trigger).toHaveAccessibleName('Show who liked the article (5 likes)');
+      expect(screen.getByAltText('Profile picture of alice')).toBeInTheDocument();
+      expect(screen.getByAltText('Profile picture of bob')).toBeInTheDocument();
+    });
+
+    it('says just "liked it" when all the likers are shown', async () => {
+      await openArticle({ likes: ['u1'] });
+      expect(screen.getByRole('button', { name: /Show who liked/ })).toHaveTextContent(
+        /^liked it$/,
+      );
+    });
+
+    it('shows all the likers in a popup', async () => {
+      await openArticle({ likes: ['u1'], omittedLikes: 1 });
+      getLikesOnlyRequest.mockResolvedValue(
+        ok({ posts: { id: 'post-id', likes: ['u1', 'u2'] }, users }),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Show who liked/ }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Users liked this article' }),
+      ).toBeVisible();
+      expect(getLikesOnlyRequest.mock.calls[0][0]).toEqual({ postId: 'post-id' });
+      expect(screen.getByText('Bob')).toBeVisible();
+    });
+
+    it('shows an error if the likers cannot be loaded', async () => {
+      await openArticle({ likes: ['u1'] });
+      getLikesOnlyRequest.mockResolvedValue({
+        status: 500,
+        json: () => Promise.resolve({ err: 'Server error' }),
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Show who liked/ }));
+
+      expect(await screen.findByText('Error: Server error')).toBeVisible();
     });
   });
 
