@@ -123,7 +123,8 @@ afterAll(() => {
   Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
 });
 
-describe('Article editor page', () => {
+// Milkdown is slow in jsdom: long scenarios take several seconds even without load
+describe('Article editor page', { timeout: 20000 }, () => {
   const rootReducer = combineReducers({
     article,
     articleLoadStatus,
