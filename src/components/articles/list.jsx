@@ -73,7 +73,7 @@ export default function ListPage() {
             title="Drafts"
             emptyText="No drafts."
             articles={drafts}
-            username={userName}
+            linkTo={editArticleURI}
           />
         </>
       )}
@@ -81,13 +81,16 @@ export default function ListPage() {
         title="Published articles"
         emptyText="No published articles."
         articles={published}
-        username={userName}
+        linkTo={(article) => articleURI(article, userName)}
       />
     </div>
   );
 }
 
-function ArticleList({ title, emptyText, articles, username }) {
+// Drafts open in the editor, published articles open for reading
+const editArticleURI = (article) => `/articles/${article.id}/edit`;
+
+function ArticleList({ title, emptyText, articles, linkTo }) {
   return (
     <section>
       <h3>{title}</h3>
@@ -98,13 +101,13 @@ function ArticleList({ title, emptyText, articles, username }) {
           {articles.map((article) => (
             <li key={article.id}>
               <strong>
-                <Link to={articleURI(article, username)}>{article.title}</Link>
+                <Link to={linkTo(article)}>{article.title}</Link>
               </strong>
               {article.digest && <p>{article.digest}</p>}
               <TimeDisplay timeStamp={article.updatedAt} />{' '}
               <DraftIndicator
                 draftKey={existingArticleURI(article.id)}
-                to={`/articles/${article.id}/edit`}
+                to={editArticleURI(article)}
               />
             </li>
           ))}

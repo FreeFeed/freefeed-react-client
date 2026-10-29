@@ -103,7 +103,7 @@ describe('Articles list', () => {
     expect(screen.getByText('Draft article')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Draft article' })).toHaveAttribute(
       'href',
-      '/alice/articles/draft-id',
+      '/articles/draft-id/edit',
     );
     expect(screen.getByRole('link', { name: 'Published article' })).toHaveAttribute(
       'href',
