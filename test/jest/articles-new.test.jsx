@@ -15,7 +15,12 @@ import {
   attachmentUploads,
   attachmentUploadStatuses,
 } from '../../src/redux/reducers/attachment-uploads';
-import { article, articleLoadStatus, articleSaveStatus } from '../../src/redux/reducers/articles';
+import {
+  article,
+  articleLoadStatus,
+  articleSaveConflict,
+  articleSaveStatus,
+} from '../../src/redux/reducers/articles';
 import {
   deleteAllDrafts,
   existingArticleURI,
@@ -122,6 +127,7 @@ describe('Article editor page', () => {
   const rootReducer = combineReducers({
     article,
     articleLoadStatus,
+    articleSaveConflict,
     articleSaveStatus,
     attachmentUploads,
     attachmentUploadStatuses,
@@ -547,15 +553,116 @@ describe('Article editor page', () => {
       const user = userEvent.setup();
       await openExisting();
       updateArticleRequest.mockResolvedValue({
-        status: 409,
+        status: 500,
         headers: { has: () => false },
-        json: () => Promise.resolve({ err: 'Version mismatch' }),
+        json: () => Promise.resolve({ err: 'Server error' }),
       });
       await user.type(screen.getByLabelText('Digest'), '!');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-      expect(await screen.findByText('Cannot save article: Version mismatch')).toBeInTheDocument();
+      expect(await screen.findByText('Cannot save article: Server error')).toBeInTheDocument();
       expect(getDraft(existingKey)).toMatchObject({ digest: 'Existing digest!', version: 3 });
+    });
+
+    describe('version conflict', () => {
+      const latest = {
+        id: 'article-id',
+        version: 5,
+        digest: 'Latest digest',
+        body: '# Latest article',
+        tags: ['latest'],
+      };
+
+      // Opens the article, edits the digest and gets a conflict on saving
+      const getConflict = async (options) => {
+        const user = userEvent.setup();
+        await openExisting(options);
+        updateArticleRequest.mockResolvedValueOnce({
+          status: 409,
+          headers: { has: () => false },
+          json: () => Promise.resolve({ err: 'Article version is mismatched' }),
+        });
+        await user.type(screen.getByLabelText('Digest'), '!');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await screen.findByText(/changed elsewhere since you started editing/);
+        getArticleRequest.mockResolvedValue(okResponse({ article: latest }));
+        return user;
+      };
+
+      it('explains the conflict instead of showing the raw error', async () => {
+        await getConflict();
+        expect(screen.queryByText(/Cannot save article/)).not.toBeInTheDocument();
+        expect(getDraft(existingKey)).toMatchObject({ digest: 'Existing digest!', version: 3 });
+      });
+
+      it('saves the own version over the latest one', async () => {
+        const user = await getConflict();
+        await user.click(screen.getByRole('button', { name: 'Save my version' }));
+
+        await waitFor(() => expect(updateArticleRequest).toHaveBeenCalledTimes(2));
+        expect(updateArticleRequest.mock.calls[1][0]).toMatchObject({
+          articleId: 'article-id',
+          expectedVersion: 5,
+          digest: 'Existing digest!',
+          body: bodyText('# Existing article'),
+        });
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+        expect(hasDraft(existingKey)).toBe(false);
+      });
+
+      it('saves the own version even when local drafts are disabled', async () => {
+        const user = await getConflict({ saveDrafts: false });
+        await user.click(screen.getByRole('button', { name: 'Save my version' }));
+
+        await waitFor(() => expect(updateArticleRequest).toHaveBeenCalledTimes(2));
+        expect(updateArticleRequest.mock.calls[1][0]).toMatchObject({
+          expectedVersion: 5,
+          digest: 'Existing digest!',
+        });
+      });
+
+      it('replaces the changes with the latest version after confirmation', async () => {
+        const user = await getConflict();
+        await user.click(screen.getByRole('button', { name: 'Load the latest version' }));
+
+        expect(confirmSpy).toHaveBeenCalled();
+        await waitFor(() => expect(screen.getByLabelText('Digest')).toHaveValue('Latest digest'));
+        expect(screen.getByLabelText('Tags')).toHaveValue('latest');
+        await waitFor(() => expect(editorText()).toContain('Latest article'));
+        expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument();
+        expect(hasDraft(existingKey)).toBe(false);
+        expect(updateArticleRequest).toHaveBeenCalledTimes(1);
+
+        // The next save is based on the latest version
+        await user.type(screen.getByLabelText('Digest'), '!');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+        await waitFor(() => expect(updateArticleRequest).toHaveBeenCalledTimes(2));
+        expect(updateArticleRequest.mock.calls[1][0]).toMatchObject({ expectedVersion: 5 });
+      });
+
+      it('keeps the changes if loading the latest version is not confirmed', async () => {
+        const user = await getConflict();
+        confirmSpy.mockReturnValue(false);
+        await user.click(screen.getByRole('button', { name: 'Load the latest version' }));
+
+        expect(getArticleRequest).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Digest')).toHaveValue('Existing digest!');
+      });
+
+      it('reports a failure to load the latest version', async () => {
+        const user = await getConflict();
+        getArticleRequest.mockResolvedValue({
+          status: 404,
+          headers: { has: () => false },
+          json: () => Promise.resolve({ err: 'Not found' }),
+        });
+        await user.click(screen.getByRole('button', { name: 'Save my version' }));
+
+        expect(
+          await screen.findByText(/Cannot load the latest version: the article is not available/),
+        ).toBeInTheDocument();
+        expect(updateArticleRequest).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('discards the draft on Cancel after confirmation', async () => {

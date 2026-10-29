@@ -18,6 +18,7 @@ import {
   newArticleURI,
   setDraftFields,
 } from '../../services/drafts';
+import { fetchArticle } from '../../services/fetch-article';
 import { Link, useNouter } from '../../services/nouter';
 import { PreventPageLeaving } from '../prevent-page-leaving';
 import ArticleEditor from './editor';
@@ -76,6 +77,10 @@ function ArticleForm({ articleId, article }) {
   const listURI = `/${encodeURIComponent(username)}/articles`;
   const saveStatus = useSelector((state) => state.articleSaveStatus);
   const saveDrafts = useSelector((state) => state.user.frontendPreferences.saveDrafts);
+  const saveConflict = useSelector((state) => state.articleSaveConflict);
+  // The server version of the article that the changes are based on
+  const [base, setBase] = useState(article);
+  const [conflictError, setConflictError] = useState('');
 
   // The draft key is based on the loaded article id: the route may contain a short id
   const draftKey = article ? existingArticleURI(article.id) : newArticleURI();
@@ -96,14 +101,14 @@ function ArticleForm({ articleId, article }) {
   const [editorKey, setEditorKey] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
 
-  const isFormDirty = article
-    ? !isSameAsArticle({ text: body, digest, tags }, article)
+  const isFormDirty = base
+    ? !isSameAsArticle({ text: body, digest, tags }, base)
     : !!(body.trim() || digest.trim() || tags.trim());
 
   // Saves the changed field to the draft or drops the draft if nothing differs from the article
   const changeField = (field, value) => {
     const values = { text: body, digest, tags, [field]: value };
-    if (article && isSameAsArticle(values, article)) {
+    if (base && isSameAsArticle(values, base)) {
       deleteDraft(draftKey);
       setIsStale(false);
       return;
@@ -111,8 +116,8 @@ function ArticleForm({ articleId, article }) {
     // An existing article draft is always stored as a whole, together with its base version
     setDraftFields(
       draftKey,
-      article
-        ? { ...values, version: getDraft(draftKey)?.version ?? article.version }
+      base
+        ? { ...values, version: getDraft(draftKey)?.version ?? base.version }
         : { [field]: value },
     );
   };
@@ -132,14 +137,16 @@ function ArticleForm({ articleId, article }) {
     changeField('tags', event.target.value);
   };
 
-  const discardDraft = () => {
+  const resetTo = (source) => {
     deleteDraft(draftKey);
-    setBody(article.body);
-    setDigest(article.digest);
-    setTags(article.tags.join(', '));
+    setBody(source.body);
+    setDigest(source.digest);
+    setTags(source.tags.join(', '));
     setIsStale(false);
     setEditorKey((key) => key + 1);
   };
+
+  const discardDraft = () => resetTo(base);
 
   const onCancel = (event) => {
     if (hasDraft(draftKey) && !confirm('Discard unsaved changes?')) {
@@ -160,15 +167,41 @@ function ArticleForm({ articleId, article }) {
       return;
     }
 
-    const content = { digest, body, tags: parseTags(tags) };
-    const extra = { draftKey };
-
     dispatch(
       articleId
-        ? updateArticle(articleId, article.version, content, extra)
-        : createArticle(content, extra),
+        ? updateArticle(articleId, base.version, getContent(), { draftKey })
+        : createArticle(getContent(), { draftKey }),
     );
   };
+
+  const getContent = () => ({ digest, body, tags: parseTags(tags) });
+
+  // Loads the newer version that caused the conflict and applies the chosen resolution
+  const resolveConflict = async (resolve) => {
+    setConflictError('');
+    try {
+      const { article: latest } = await fetchArticle(article.id);
+      if (!latest) {
+        throw new Error('the article is not available anymore');
+      }
+      setBase(latest);
+      resolve(latest);
+    } catch (error) {
+      setConflictError(error.message);
+    }
+  };
+
+  const saveMine = () =>
+    resolveConflict((latest) =>
+      dispatch(updateArticle(articleId, latest.version, getContent(), { draftKey })),
+    );
+
+  const loadLatest = () =>
+    confirm('Discard your changes and load the latest version of the article?') &&
+    resolveConflict((latest) => {
+      resetTo(latest);
+      dispatch(resetSaveArticle());
+    });
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
@@ -182,8 +215,21 @@ function ArticleForm({ articleId, article }) {
           </button>
         </div>
       )}
-      {saveStatus.error && (
-        <p className="alert alert-danger">Cannot save article: {saveStatus.errorText}</p>
+      {saveConflict ? (
+        <div className="alert alert-warning">
+          This article has been changed elsewhere since you started editing it.{' '}
+          <button type="button" className="btn btn-default btn-xs" onClick={saveMine}>
+            Save my version
+          </button>{' '}
+          <button type="button" className="btn btn-default btn-xs" onClick={loadLatest}>
+            Load the latest version
+          </button>
+          {conflictError && <p>Cannot load the latest version: {conflictError}</p>}
+        </div>
+      ) : (
+        saveStatus.error && (
+          <p className="alert alert-danger">Cannot save article: {saveStatus.errorText}</p>
+        )
       )}
       <div className={styles.field}>
         <ArticleEditor

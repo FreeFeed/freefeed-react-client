@@ -16,6 +16,8 @@ import {
   asyncResultsMap,
   asyncState,
   asyncStatesMap,
+  baseType,
+  fail,
   fromResponse,
   getKeyBy,
   response,
@@ -100,6 +102,14 @@ export function articleToPublish(state = null, action) {
 
 export const articleLoadStatus = asyncState(GET_ARTICLE);
 export const articleSaveStatus = asyncState([CREATE_ARTICLE, UPDATE_ARTICLE]);
+
+// Whether the last save failed because the article has a newer version on the server
+export function articleSaveConflict(state = false, action) {
+  if (![CREATE_ARTICLE, UPDATE_ARTICLE].includes(baseType(action.type))) {
+    return state;
+  }
+  return action.type === fail(UPDATE_ARTICLE) && action.response?.status === 409;
+}
 // Status of the article page actions (unpublish, delete)
 export const articleActionStatus = asyncState([DETACH_ARTICLE, DELETE_ARTICLE]);
 

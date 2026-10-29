@@ -2042,6 +2042,7 @@ export {
   articleLists,
   articleListStatuses,
   articleLoadStatus,
+  articleSaveConflict,
   articleSaveStatus,
   articleToPublish,
   hasArticleDrafts,

@@ -4,6 +4,7 @@ import expect from 'unexpected';
 import {
   article,
   articleLists,
+  articleSaveConflict,
   articles,
   articleToPublish,
   hasArticleDrafts,
@@ -34,7 +35,7 @@ import {
   UNDO_ACTION,
   UPDATE_ARTICLE,
 } from '../../../../src/redux/action-types';
-import { response } from '../../../../src/redux/async-helpers';
+import { fail, request, reset, response } from '../../../../src/redux/async-helpers';
 import { setArticleToPublish, unauthenticated } from '../../../../src/redux/action-creators';
 import { ARTICLE_DRAFTS_LIST_KEY } from '../../../../src/redux/reducers/articles';
 
@@ -315,5 +316,32 @@ describe('articleLists() on deletion and restoration', () => {
   it('ignores the restored article if its list is not loaded or already has it', () => {
     expect(articleLists({}, undo(restored)), 'to equal', {});
     expect(articleLists(loaded, undo(restored)), 'to be', loaded);
+  });
+});
+
+describe('articleSaveConflict()', () => {
+  const failed = (type, status) => ({ type: fail(type), response: { status }, payload: {} });
+
+  it('is set when an update fails with 409', () => {
+    expect(articleSaveConflict(false, failed(UPDATE_ARTICLE, 409)), 'to be true');
+  });
+
+  it('is not set by other failures', () => {
+    expect(articleSaveConflict(false, failed(UPDATE_ARTICLE, 500)), 'to be false');
+    expect(articleSaveConflict(false, failed(CREATE_ARTICLE, 409)), 'to be false');
+    expect(
+      articleSaveConflict(false, { type: fail(UPDATE_ARTICLE), response: null }),
+      'to be false',
+    );
+  });
+
+  it('is cleared by the next save and by reset', () => {
+    for (const type of [request(UPDATE_ARTICLE), response(UPDATE_ARTICLE), reset(CREATE_ARTICLE)]) {
+      expect(articleSaveConflict(true, { type, payload: {} }), 'to be false');
+    }
+  });
+
+  it('ignores unrelated actions', () => {
+    expect(articleSaveConflict(true, { type: response(GET_ARTICLE) }), 'to be true');
   });
 });
