@@ -10,6 +10,7 @@ import {
   setArticleToPublish,
 } from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
+import { pluralForm } from '../../utils';
 import { articleURI } from '../../utils/canonical-uri';
 import TimeDisplay from '../time-display';
 import ArticleBody from './body';
@@ -72,58 +73,55 @@ export default function ArticlePage() {
   return (
     <article className={styles.article}>
       <Helmet title={article.title} />
-      <h1 className={styles.title}>{article.title}</h1>
-      {post && <ArticleLikes post={post} users={loadedArticle.users} />}
-      {article.digest && <p className={styles.digest}>{article.digest}</p>}
-      <div className={styles.meta}>
-        {author && (
-          <>
-            <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        {article.postId ? (
-          post && (
+      <header className={styles.header}>
+        <h1 className={styles.title}>{article.title}</h1>
+        <div className={styles.meta}>
+          {author && (
             <>
-              <TimeDisplay timeStamp={+post.createdAt} />
-              {author && <Link to={`/${author.username}/${post.shortId}`}>Discussion</Link>}
+              <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
+              <span aria-hidden="true">·</span>
             </>
-          )
-        ) : (
-          <>
-            <span>Draft</span>
-            <TimeDisplay timeStamp={article.updatedAt} />
-          </>
-        )}
-        {isOwn && (
-          <span className={styles.actions}>
-            {article.postId ? (
+          )}
+          {article.postId ? (
+            post && <TimeDisplay timeStamp={+post.createdAt} />
+          ) : (
+            <>
+              <span>Draft</span>
+              <TimeDisplay timeStamp={article.updatedAt} />
+            </>
+          )}
+          {isOwn && (
+            <span className={styles.actions}>
+              {article.postId ? (
+                <button
+                  type="button"
+                  className="btn btn-default btn-xs"
+                  onClick={unpublish}
+                  disabled={actionStatus.loading}
+                  title="Make the article a draft again; the post stays as a regular post"
+                >
+                  Unpublish
+                </button>
+              ) : (
+                <button type="button" className="btn btn-success btn-xs" onClick={publish}>
+                  Publish
+                </button>
+              )}
+              <Link to={`/articles/${article.id}/edit`}>Edit</Link>
               <button
                 type="button"
                 className="btn btn-default btn-xs"
-                onClick={unpublish}
+                onClick={remove}
                 disabled={actionStatus.loading}
-                title="Make the article a draft again; the post stays as a regular post"
               >
-                Unpublish
+                Delete
               </button>
-            ) : (
-              <button type="button" className="btn btn-success btn-xs" onClick={publish}>
-                Publish
-              </button>
-            )}
-            <Link to={`/articles/${article.id}/edit`}>Edit</Link>
-            <button
-              type="button"
-              className="btn btn-default btn-xs"
-              onClick={remove}
-              disabled={actionStatus.loading}
-            >
-              Delete
-            </button>
-          </span>
-        )}
-      </div>
+            </span>
+          )}
+        </div>
+        {post && <ArticleLikes post={post} users={loadedArticle.users} />}
+        {post && author && <ArticleComments post={post} author={author} />}
+      </header>
       {actionStatus.error && (
         <p className="alert alert-danger">Cannot change the article: {actionStatus.errorText}</p>
       )}
@@ -138,5 +136,17 @@ export default function ArticlePage() {
         </ul>
       )}
     </article>
+  );
+}
+
+// The number of comments of the announcement post, with a link to the post
+function ArticleComments({ post, author }) {
+  const count = (post.comments?.length ?? 0) + (post.omittedComments ?? 0);
+  return (
+    <p className={styles.comments}>
+      <Link to={`/${author.username}/${post.shortId}`}>
+        {count > 0 ? pluralForm(count, 'comment') : 'Add your comment'}
+      </Link>
+    </p>
   );
 }

@@ -569,8 +569,11 @@ Video **caption**
 
     renderPage();
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Article title' })).toBeVisible();
-    expect(screen.getByText('Article digest')).toBeVisible();
+    const title = await screen.findByRole('heading', { level: 1, name: 'Article title' });
+    expect(title).toBeVisible();
+    // The digest is for announcements, the author is shown right under the title
+    expect(screen.queryByText('Article digest')).not.toBeInTheDocument();
+    expect(title.nextElementSibling).toContainElement(screen.getByRole('link', { name: 'David' }));
     expect(screen.getByRole('link', { name: 'David' })).toHaveAttribute('href', '/david');
     expect(screen.getByRole('link', { name: '@alice' })).toHaveAttribute('href', '/alice');
     expect(screen.queryByRole('link', { name: 'Unsafe' })).not.toBeInTheDocument();
@@ -629,7 +632,7 @@ Video **caption**
       mockArticle({ postId: 'post-id' }, [post]);
       renderPage();
 
-      expect(await screen.findByRole('link', { name: 'Discussion' })).toHaveAttribute(
+      expect(await screen.findByRole('link', { name: 'Add your comment' })).toHaveAttribute(
         'href',
         '/david/abc',
       );
@@ -647,7 +650,8 @@ Video **caption**
 
       expect(await screen.findByText('Draft')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
-      expect(screen.queryByRole('link', { name: 'Discussion' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/comment/)).not.toBeInTheDocument();
     });
 
     it('does not show the Publish button to others', async () => {
@@ -711,7 +715,7 @@ Video **caption**
       expect(await screen.findByText('Draft')).toBeVisible();
       expect(detachArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
-      expect(screen.queryByRole('link', { name: 'Discussion' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
     });
 
     it('shows an error if unpublishing fails', async () => {
@@ -726,7 +730,7 @@ Video **caption**
       fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
 
       expect(await screen.findByText(/Cannot change the article/)).toBeVisible();
-      expect(screen.getByRole('link', { name: 'Discussion' })).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Add your comment' })).toBeVisible();
     });
   });
 
@@ -806,6 +810,22 @@ Video **caption**
       ).toBeVisible();
       expect(getLikesOnlyRequest.mock.calls[0][0]).toEqual({ postId: 'post-id' });
       expect(screen.getByText('Bob')).toBeVisible();
+    });
+
+    it('shows the number of comments with a link to the post', async () => {
+      await openArticle({ comments: ['c1', 'c2'], omittedComments: 3 });
+      expect(screen.getByRole('link', { name: '5 comments' })).toHaveAttribute(
+        'href',
+        '/david/abc',
+      );
+    });
+
+    it('invites to comment when there are no comments', async () => {
+      await openArticle({ comments: [] });
+      expect(screen.getByRole('link', { name: 'Add your comment' })).toHaveAttribute(
+        'href',
+        '/david/abc',
+      );
     });
 
     it('does not let the author like the own article', async () => {
