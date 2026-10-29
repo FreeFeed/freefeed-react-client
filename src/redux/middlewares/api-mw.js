@@ -54,7 +54,7 @@ export const apiMiddleware = (store) => (next) => async (action) => {
       payload: obj,
       type: fail(action.type),
       request: action.payload,
-      response: apiResponse,
+      response: { status: apiResponse?.status ?? null },
       extra: action.extra || {},
     });
   } catch (e) {
