@@ -22,6 +22,8 @@ import { fetchArticle } from '../../services/fetch-article';
 import { Link, useNouter } from '../../services/nouter';
 import { PreventPageLeaving } from '../prevent-page-leaving';
 import ArticleEditor from './editor';
+import { ArticleHeader } from './article-header';
+import { extractTitle } from './article-mdast';
 import styles from './new.module.scss';
 
 const parseTags = (tags) =>
@@ -66,14 +68,16 @@ export default function ArticleEditorPage() {
       key={articleId ?? 'new'}
       articleId={articleId}
       article={articleId ? loadedArticle.data : null}
+      loadedArticle={articleId ? loadedArticle : null}
     />
   );
 }
 
-function ArticleForm({ articleId, article }) {
+function ArticleForm({ articleId, article, loadedArticle }) {
   const dispatch = useDispatch();
   const { navigate } = useNouter();
-  const username = useSelector((state) => state.user.username);
+  const user = useSelector((state) => state.user);
+  const { username } = user;
   const listURI = `/${encodeURIComponent(username)}/articles`;
   const saveStatus = useSelector((state) => state.articleSaveStatus);
   const saveDrafts = useSelector((state) => state.user.frontendPreferences.saveDrafts);
@@ -100,6 +104,8 @@ function ArticleForm({ articleId, article }) {
   // The editor is uncontrolled, so it is remounted to reset its content
   const [editorKey, setEditorKey] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
+
+  const title = useMemo(() => extractTitle(body), [body]);
 
   const isFormDirty = base
     ? !isSameAsArticle({ text: body, digest, tags }, base)
@@ -205,6 +211,15 @@ function ArticleForm({ articleId, article }) {
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
+      {/* Only own articles are editable, so the author is the current user */}
+      <ArticleHeader
+        article={article}
+        title={title}
+        author={user}
+        post={article && loadedArticle.posts?.find(({ id }) => id === article.postId)}
+        editing
+        unsaved={isFormDirty}
+      />
       <PreventPageLeaving prevent={!saveDrafts && isFormDirty && !saveStatus.success} />
       {isStale && (
         <div className="alert alert-warning">

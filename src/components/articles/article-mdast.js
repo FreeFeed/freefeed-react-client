@@ -181,6 +181,17 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(mediaSyntax, { e
 //   source; lines and columns are not maintained.
 export const parseArticle = (source) => processor.parse(source);
 
+const plainProcessor = unified().use(remarkParse);
+const nodeText = (node) => node.value ?? node.alt ?? node.children?.map(nodeText).join('') ?? '';
+
+// The title as the server extracts it: the first top-level H1 or the whole source
+export function extractTitle(source) {
+  const heading = plainProcessor
+    .parse(source)
+    .children.find((node) => node.type === 'heading' && node.depth === 1);
+  return (heading ? nodeText(heading) : source).slice(0, 255);
+}
+
 function walk(node, visit) {
   visit(node);
   node.children?.forEach((child) => walk(child, visit));

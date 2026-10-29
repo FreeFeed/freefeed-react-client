@@ -569,7 +569,7 @@ Video **caption**
 
     renderPage();
 
-    const title = await screen.findByRole('heading', { level: 1, name: 'Article title' });
+    const title = await screen.findByRole('heading', { level: 1, name: /^Article title/ });
     expect(title).toBeVisible();
     // The digest is for announcements, the author is shown right under the title
     expect(screen.queryByText('Article digest')).not.toBeInTheDocument();
@@ -640,7 +640,7 @@ Video **caption**
         'datetime',
         new Date(1761658642562).toISOString(),
       );
-      expect(screen.queryByText('Draft')).not.toBeInTheDocument();
+      expect(screen.queryByText('(Draft)')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
@@ -648,7 +648,7 @@ Video **caption**
       mockArticle({});
       renderPage();
 
-      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(await screen.findByText('(Draft)')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
       expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
       expect(screen.queryByText(/comment/)).not.toBeInTheDocument();
@@ -658,7 +658,7 @@ Video **caption**
       mockArticle({ authorId: 'someone-else' });
       renderPage();
 
-      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(await screen.findByText('(Draft)')).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
@@ -683,7 +683,7 @@ Video **caption**
       mockArticle({ authorId: 'someone-else', postId: 'post-id' }, [post]);
       renderPage();
 
-      await screen.findByRole('heading', { name: 'Article title' });
+      await screen.findByRole('heading', { name: /^Article title/ });
       expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     });
 
@@ -712,7 +712,7 @@ Video **caption**
 
       fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
 
-      expect(await screen.findByText('Draft')).toBeVisible();
+      expect(await screen.findByText('(Draft)')).toBeVisible();
       expect(detachArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
       expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
@@ -772,7 +772,7 @@ Video **caption**
         }),
       );
       renderPage(undefined, options);
-      return screen.findByRole('heading', { name: 'Article title' });
+      return screen.findByRole('heading', { name: /^Article title/ });
     };
 
     it('does not show the likes row without likes', async () => {
@@ -923,7 +923,7 @@ Video **caption**
       mockArticle({ authorId: 'someone-else' });
       renderPage();
 
-      await screen.findByRole('heading', { name: 'Article title' });
+      await screen.findByRole('heading', { name: /^Article title/ });
       expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     });
 
@@ -1316,7 +1316,9 @@ Video **caption**
       expect(history.location.hash).toBe('#b');
       expect(replace).toHaveBeenCalled();
       expect(push).not.toHaveBeenCalled();
-      expect(await screen.findByRole('heading', { level: 1, name: 'Article title' })).toBeVisible();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /^Article title/ }),
+      ).toBeVisible();
     });
 
     it('keeps the canonical URL', async () => {
@@ -1324,7 +1326,9 @@ Video **caption**
       const history = renderPage('/david/articles/short1');
       const replace = vi.spyOn(history, 'replace');
 
-      expect(await screen.findByRole('heading', { level: 1, name: 'Article title' })).toBeVisible();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /^Article title/ }),
+      ).toBeVisible();
       expect(history.location.pathname).toBe('/david/articles/short1');
       expect(replace).not.toHaveBeenCalled();
       expect(getArticleRequest).toHaveBeenCalledTimes(1);

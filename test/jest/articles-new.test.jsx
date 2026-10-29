@@ -17,6 +17,7 @@ import {
 } from '../../src/redux/reducers/attachment-uploads';
 import {
   article,
+  articleActionStatus,
   articleLoadStatus,
   articleSaveConflict,
   articleSaveStatus,
@@ -127,6 +128,7 @@ afterAll(() => {
 describe('Article editor page', { timeout: 20000 }, () => {
   const rootReducer = combineReducers({
     article,
+    articleActionStatus,
     articleLoadStatus,
     articleSaveConflict,
     articleSaveStatus,
@@ -141,7 +143,13 @@ describe('Article editor page', { timeout: 20000 }, () => {
   const createTestStore = (saveDrafts) =>
     createStore(
       rootReducer,
-      { user: { id: 'user-id', username: 'alice', frontendPreferences: { saveDrafts } } },
+      {
+        user: {
+          id: 'user-id',
+          username: 'alice',
+          frontendPreferences: { saveDrafts, timeDisplay: { amPm: false, absolute: false } },
+        },
+      },
       applyMiddleware(
         draftsMiddleware,
         apiMiddleware,
@@ -309,6 +317,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
           article: {
             id: 'article-id',
             version: 3,
+            updatedAt: '2026-09-27T10:00:00.000Z',
             digest: 'Existing digest',
             body: '# Existing article',
             tags: ['first', 'second'],
@@ -353,7 +362,9 @@ describe('Article editor page', { timeout: 20000 }, () => {
     const existingKey = existingArticleURI('article-id');
     const article = {
       id: 'article-id',
+      authorId: 'user-id',
       version: 3,
+      updatedAt: '2026-09-27T10:00:00.000Z',
       digest: 'Existing digest',
       body: '# Existing article',
       tags: ['first', 'second'],
@@ -386,6 +397,45 @@ describe('Article editor page', { timeout: 20000 }, () => {
     const bodyText = (markdown) => expect.stringMatching(new RegExp(`^${markdown}\\n?$`));
 
     const editorText = () => screen.getByRole('textbox', { name: 'Visual Markdown' }).textContent;
+
+    it('shows the article header with the title of the edited text', async () => {
+      await openExisting();
+
+      const title = document.querySelector('header h1');
+      expect(title).toHaveTextContent('Existing article (Draft)');
+      expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute(
+        'href',
+        '/articles/article-id',
+      );
+      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+
+      await setBody('# Changed title');
+      expect(title).toHaveTextContent('Changed title (Draft)');
+    });
+
+    it('does not allow to publish the article with unsaved changes', async () => {
+      await openExisting();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Digest'), { target: { value: 'Changed' } });
+
+      expect(screen.getByText('Unsaved changes')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    });
+
+    it('shows the placeholders in the header of a new article', async () => {
+      await openNew();
+
+      const title = document.querySelector('header h1');
+      expect(title).toHaveTextContent('Article title (Draft)');
+      expect(screen.getByText('Article date')).toBeVisible();
+      expect(screen.getByRole('link', { name: 'alice' })).toHaveAttribute('href', '/alice');
+      expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+
+      await setBody('# New title');
+      expect(title).toHaveTextContent('New title (Draft)');
+    });
 
     it('does not create a draft when a new article page is opened', async () => {
       await openNew();
