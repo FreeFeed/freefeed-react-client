@@ -169,6 +169,8 @@ export function getArticles(published, extra = {}) {
   return {
     type: ActionTypes.GET_ARTICLES,
     apiRequest: Api.getArticles,
+    // Published articles are readable by anonymous users
+    nonAuthRequest: true,
     payload: { published, ...extra },
   };
 }
@@ -192,6 +194,8 @@ export function getArticle(articleId) {
   return {
     type: ActionTypes.GET_ARTICLE,
     apiRequest: Api.getArticle,
+    // Published articles are readable by anonymous users
+    nonAuthRequest: true,
     payload: { articleId },
   };
 }
