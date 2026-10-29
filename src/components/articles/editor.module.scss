@@ -23,6 +23,26 @@
 
     position: relative;
 
+    // An empty article: the paragraph looks like the title (the text typed into it
+    // becomes the title), and the text placeholder is below it
+    :global(.article-empty) {
+      font-size: 2.625em;
+      line-height: 1.1905;
+      margin-bottom: 1.5em;
+      position: relative;
+
+      &::after {
+        color: color-mix(in srgb, var(--crepe-color-on-background), transparent 60%);
+        content: attr(data-text);
+        font-size: calc(1em / 2.625);
+        left: 0;
+        line-height: 1.5;
+        pointer-events: none;
+        position: absolute;
+        top: calc(100% + 12px);
+      }
+    }
+
     :global(.dark-theme) & {
       --crepe-color-background: #{dark-vars.$bg-color};
       --crepe-color-on-background: #{dark-vars.$text-color};

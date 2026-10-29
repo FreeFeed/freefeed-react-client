@@ -648,6 +648,46 @@ describe('Article editor', { timeout: 20000 }, () => {
     }
   });
 
+  it('shows the title and text placeholders and starts an empty article with the title', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const crepe = new CrepeBuilder({ root, defaultValue: '' });
+    addArticleFeatures(crepe, () => {});
+    await crepe.create();
+    try {
+      const empty = root.querySelector('.ProseMirror > p.article-empty');
+      expect(empty).toHaveAttribute('data-placeholder', 'Article title');
+      expect(empty).toHaveAttribute('data-text', 'Write your article…');
+
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          view.someProp('handleTextInput', (handle) => handle(view, 1, 1, 'T'));
+        });
+      });
+      expect(root.querySelector('.ProseMirror > h1')).toHaveTextContent('T');
+      expect(root.querySelector('.article-empty')).toBeNull();
+      expect(crepe.getMarkdown()).toBe('# T\n');
+
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const { state } = view;
+          view.dispatch(
+            state.tr.insert(state.doc.content.size, state.schema.nodes.paragraph.create()),
+          );
+        });
+      });
+      expect(root.querySelector('.ProseMirror > p')).toHaveAttribute(
+        'data-placeholder',
+        'Write your article…',
+      );
+    } finally {
+      await crepe.destroy();
+      root.remove();
+    }
+  });
+
   it('round-trips explicit breaks and empty paragraphs without interpreting other HTML or code', async () => {
     const { unmount } = await openEditor();
     fireEvent.click(screen.getByText('Source'));
