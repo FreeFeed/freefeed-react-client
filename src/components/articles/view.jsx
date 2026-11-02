@@ -58,7 +58,7 @@ export default function ArticlePage() {
       </ArticleHeader>
       <ArticleBody source={article.body} />
       {article.tags.length > 0 && (
-        <ul className={styles.tags} aria-label="Tags">
+        <ul className={styles.tags} aria-label="Topics">
           {article.tags.map((tag) => (
             <li key={tag}>
               <Link to={`/search?q=${encodeURIComponent(`#${tag}`)}`}>#{tag}</Link>

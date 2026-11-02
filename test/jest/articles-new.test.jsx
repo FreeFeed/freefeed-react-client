@@ -199,7 +199,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Digest')).toBeInTheDocument();
-    expect(screen.getByLabelText('Tags')).toBeInTheDocument();
+    expect(screen.getByLabelText('Topics')).toBeInTheDocument();
     expect(await screen.findByRole('textbox', { name: 'Visual Markdown' })).toHaveAttribute(
       'contenteditable',
       'true',
@@ -274,7 +274,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
     await setBody('# Hello');
     await user.type(screen.getByLabelText('Digest'), 'Short description');
-    await user.type(screen.getByLabelText('Tags'), 'First, second');
+    await user.type(screen.getByLabelText('Topics'), 'First, second');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() =>
@@ -336,7 +336,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
     expect(await screen.findByRole('textbox', { name: 'Visual Markdown' })).toHaveTextContent(
       'Existing article',
     );
-    expect(screen.getByLabelText('Tags')).toHaveValue('first, second');
+    expect(screen.getByLabelText('Topics')).toHaveValue('first, second');
 
     await user.clear(screen.getByLabelText('Digest'));
     await user.type(screen.getByLabelText('Digest'), 'Updated digest');
@@ -413,15 +413,28 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(title).toHaveTextContent('Changed title (Draft)');
     });
 
-    it('does not allow to publish the article with unsaved changes', async () => {
+    it('offers to save the unsaved changes instead of publishing', async () => {
       await openExisting();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
       expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText('Digest'), { target: { value: 'Changed' } });
 
       expect(screen.getByText('Unsaved changes')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(updateArticleRequest).toHaveBeenCalledWith(
+          expect.objectContaining({
+            articleId: 'article-id',
+            expectedVersion: 3,
+            digest: 'Changed',
+          }),
+          undefined,
+        ),
+      );
     });
 
     it('shows the placeholders in the header of a new article', async () => {
@@ -457,7 +470,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(editorText()).toContain('Draft title');
       expect(editorText()).toContain('Draft body');
       expect(screen.getByLabelText('Digest')).toHaveValue('Draft digest');
-      expect(screen.getByLabelText('Tags')).toHaveValue('one,  two');
+      expect(screen.getByLabelText('Topics')).toHaveValue('one,  two');
       expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
     });
 
@@ -470,7 +483,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
       expect(editorText()).toContain('Draft title');
       expect(screen.getByLabelText('Digest')).toHaveValue('Draft digest');
-      expect(screen.getByLabelText('Tags')).toHaveValue('draft');
+      expect(screen.getByLabelText('Topics')).toHaveValue('draft');
       expect(screen.queryByText(/started from an older version/)).not.toBeInTheDocument();
     });
 
@@ -514,7 +527,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       await user.type(screen.getByLabelText('Digest'), 'Short');
       expect(getDraft(newKey)).toMatchObject({ text: bodyText('# Hello'), digest: 'Short' });
 
-      await user.type(screen.getByLabelText('Tags'), 'a, b');
+      await user.type(screen.getByLabelText('Topics'), 'a, b');
       expect(getDraft(newKey)).toMatchObject({
         text: bodyText('# Hello'),
         digest: 'Short',
@@ -527,7 +540,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       const user = userEvent.setup();
       await openExisting();
 
-      await user.type(screen.getByLabelText('Tags'), ', third');
+      await user.type(screen.getByLabelText('Topics'), ', third');
       expect(getDraft(existingKey)).toMatchObject({
         text: '# Existing article',
         digest: 'Existing digest',
@@ -678,7 +691,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
         expect(confirmSpy).toHaveBeenCalled();
         await waitFor(() => expect(screen.getByLabelText('Digest')).toHaveValue('Latest digest'));
-        expect(screen.getByLabelText('Tags')).toHaveValue('latest');
+        expect(screen.getByLabelText('Topics')).toHaveValue('latest');
         await waitFor(() => expect(editorText()).toContain('Latest article'));
         expect(screen.queryByText(/changed elsewhere/)).not.toBeInTheDocument();
         expect(hasDraft(existingKey)).toBe(false);
@@ -769,7 +782,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(hasDraft(existingKey)).toBe(false);
       expect(screen.queryByText(/started from an older version/)).not.toBeInTheDocument();
       expect(screen.getByLabelText('Digest')).toHaveValue('Existing digest');
-      expect(screen.getByLabelText('Tags')).toHaveValue('first, second');
+      expect(screen.getByLabelText('Topics')).toHaveValue('first, second');
       await waitFor(() => expect(editorText()).toContain('Existing article'));
       expect(editorText()).not.toContain('Old draft');
     });
@@ -847,7 +860,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
         await openExisting({ saveDrafts: false });
         expect(history.block).not.toHaveBeenCalled();
 
-        await user.type(screen.getByLabelText('Tags'), ', third');
+        await user.type(screen.getByLabelText('Topics'), ', third');
         expect(history.block).toHaveBeenCalled();
       });
 

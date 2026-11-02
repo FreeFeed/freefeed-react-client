@@ -221,7 +221,7 @@ function SourceEditor({ value, onChange }) {
 }
 
 // `value` is the initial Markdown only: the editor is uncontrolled.
-export default function ArticleEditor({ value, onChange, onUploadingChange }) {
+export default function ArticleEditor({ label, value, onChange, onUploadingChange }) {
   const store = useStore();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -465,22 +465,25 @@ export default function ArticleEditor({ value, onChange, onUploadingChange }) {
 
   return (
     <>
-      <div className={styles.toolbar} role="group" aria-label="Editor mode">
-        {[
-          ['visual', 'Visual'],
-          ['source', 'Source'],
-        ].map(([value, label]) => (
-          <button
-            type="button"
-            key={value}
-            className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
-            aria-pressed={mode === value}
-            disabled={isUploading || (!ready && (value === 'visual' || !error))}
-            onClick={() => selectMode(value)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className={styles.toolbar}>
+        {label && <label className={styles.label}>{label}</label>}
+        <div className={styles.modes} role="group" aria-label="Editor mode">
+          {[
+            ['visual', 'Visual'],
+            ['source', 'Source'],
+          ].map(([value, text]) => (
+            <button
+              type="button"
+              key={value}
+              className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
+              aria-pressed={mode === value}
+              disabled={isUploading || (!ready && (value === 'visual' || !error))}
+              onClick={() => selectMode(value)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
       </div>
       <input
         type="file"

@@ -1,10 +1,19 @@
 @use '../../../styles/helvetica/dark-vars.scss';
 
 .toolbar {
+  align-items: flex-end;
+  display: flex;
+  margin-bottom: 6px;
+}
+
+.label {
+  margin: 0;
+}
+
+.modes {
   display: flex;
   gap: 4px;
-  justify-content: flex-end;
-  margin-bottom: 6px;
+  margin-left: auto;
 }
 
 .visual {
@@ -70,13 +79,40 @@
     line-height: inherit;
   }
 
+  // A compact top bar: smaller buttons, icons and dividers than in Crepe
+  :global(.milkdown-top-bar) {
+    min-height: 0;
+    padding: 2px 4px;
+  }
+
   :global(.milkdown-top-bar .top-bar-item) {
     background: none;
     border: 0;
     color: var(--crepe-color-on-surface);
-    min-width: 32px;
-    padding: 4px 8px;
+    font-size: 14px;
+    height: 28px;
+    margin: 2px;
+    min-width: 28px;
+    padding: 2px 6px;
     width: auto;
+  }
+
+  :global(.milkdown-top-bar .top-bar-item svg) {
+    height: 18px;
+    width: 18px;
+  }
+
+  :global(.milkdown-top-bar .top-bar-divider) {
+    height: 18px;
+    margin: 0 4px;
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-selector) {
+    padding: 2px;
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-button) {
+    height: 28px;
   }
 
   :global(.milkdown-top-bar .top-bar-heading-button),

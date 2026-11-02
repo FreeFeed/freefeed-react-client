@@ -247,13 +247,19 @@ function ArticleForm({ articleId, article, loadedArticle }) {
         )
       )}
       <div className={styles.field}>
-        <ArticleEditor
-          key={editorKey}
-          value={body}
-          onChange={onBodyChange}
-          onUploadingChange={setIsUploading}
+        <label htmlFor="article-tags">Topics</label>
+        <input
+          id="article-tags"
+          className={`form-control ${styles.input}`}
+          value={tags}
+          onChange={onTagsChange}
+          placeholder="Comma-separated topics"
+          aria-describedby="article-tags-hint"
         />
-        <span className={styles.hint}>Use # for the article title.</span>
+        <span id="article-tags-hint" className={styles.hint}>
+          The topics of your article, separated by commas. Readers can use them to find other
+          articles on the same topics.
+        </span>
       </div>
       <div className={styles.field}>
         <label htmlFor="article-digest">Digest</label>
@@ -264,17 +270,21 @@ function ArticleForm({ articleId, article, loadedArticle }) {
           onChange={onDigestChange}
           maxLength={2000}
           rows={3}
+          aria-describedby="article-digest-hint"
         />
+        <span id="article-digest-hint" className={styles.hint}>
+          This text is shown in the post announcing the article and is used in article search.
+        </span>
       </div>
       <div className={styles.field}>
-        <label htmlFor="article-tags">Tags</label>
-        <input
-          id="article-tags"
-          className={`form-control ${styles.input}`}
-          value={tags}
-          onChange={onTagsChange}
-          placeholder="Comma-separated tags"
+        <ArticleEditor
+          key={editorKey}
+          label="Body"
+          value={body}
+          onChange={onBodyChange}
+          onUploadingChange={setIsUploading}
         />
+        <span className={styles.hint}>Use # for the article title.</span>
       </div>
       <div className={styles.actions}>
         <button

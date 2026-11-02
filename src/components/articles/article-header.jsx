@@ -80,7 +80,15 @@ function AuthorActions({ article, editing, unsaved, disabled }) {
 
   return (
     <span className={styles.actions}>
-      {unsaved && <span>Unsaved changes</span>}
+      {unsaved && (
+        <>
+          <span>Unsaved changes</span>
+          {/* The header is inside the editor form */}
+          <button type="submit" className="btn btn-primary btn-xs">
+            Save
+          </button>
+        </>
+      )}
       {article.postId ? (
         <button
           type="button"
