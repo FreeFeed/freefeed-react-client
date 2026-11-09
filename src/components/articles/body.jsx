@@ -491,7 +491,7 @@ export default function ArticleBody({
   const elementRef = useRef(null);
   const imageIdPrefix = useId();
   const tree = useMemo(() => parseArticle(source), [source]);
-  const { previews, width } = useArticleImagePreviews(tree, elementRef, maxImageHeight);
+  const { previews, width, ready } = useArticleImagePreviews(tree, elementRef, maxImageHeight);
   const attachments = useMemo(
     () => [...previews.values()].map(({ attachment }) => attachment),
     [previews],
@@ -514,14 +514,14 @@ export default function ArticleBody({
   );
   useGallerySort(elementRef, content, onReorderGallery);
 
-  // Scroll to the heading from the URL hash, again when loaded images shift the layout
+  // Scroll to the heading from the URL hash once the images have got their sizes
   const { location } = useNouter();
   const hashId = withContents ? decodeHash(location.hash) : '';
   useEffect(() => {
-    if (hashId) {
+    if (hashId && ready) {
       scrollToHeading(hashId);
     }
-  }, [hashId, content]);
+  }, [hashId, ready]);
   const onClick = (event) => {
     const removeButton = event.target.closest('button[data-remove-image]');
     if (removeButton && onRemoveImage) {

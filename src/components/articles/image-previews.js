@@ -13,7 +13,9 @@ export function useArticleImagePreviews(tree, elementRef, maxHeight, horizontalP
     const ids = new Set(getImageUrls(tree).map(freefeedAttachmentId).filter(Boolean));
     return [...ids].sort().join(',');
   }, [tree]);
-  const [attachments, setAttachments] = useState(new Map());
+  // Attachments are stored with the key they were loaded for
+  const [loaded, setLoaded] = useState({ idsKey: '', attachments: new Map() });
+  const { attachments } = loaded;
   const width = useWidthOf(elementRef) - horizontalPadding;
   const pixelRatio = usePixelRatio();
 
@@ -27,14 +29,15 @@ export function useArticleImagePreviews(tree, elementRef, maxHeight, horizontalP
     async function loadAttachments() {
       const results = await Promise.allSettled(ids.map(getAttachmentInfo));
       if (!cancelled) {
-        setAttachments(
-          new Map(
+        setLoaded({
+          idsKey,
+          attachments: new Map(
             results.map((result, index) => [
               ids[index],
               result.status === 'fulfilled' ? result.value : null,
             ]),
           ),
-        );
+        });
       }
     }
     loadAttachments();
@@ -70,5 +73,7 @@ export function useArticleImagePreviews(tree, elementRef, maxHeight, horizontalP
     }
     return previews;
   }, [attachments, width, maxHeight, pixelRatio]);
-  return { previews, width };
+  // Whether the previews are ready and the images have got their final sizes
+  const ready = width > 0 && loaded.idsKey === idsKey;
+  return { previews, width, ready };
 }
