@@ -37,7 +37,9 @@ export function ArticleHeader({
           {post && <PostPrivacyIcon post={post} />}
           {author && (
             <>
-              <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
+              <Link to={`/${author.username}/articles`}>
+                {author.screenName || author.username}
+              </Link>
               <span aria-hidden="true">·</span>
             </>
           )}

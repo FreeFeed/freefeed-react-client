@@ -576,7 +576,7 @@ Video **caption**
     // The digest is for announcements, the author is shown right under the title
     expect(screen.queryByText('Article digest')).not.toBeInTheDocument();
     expect(title.nextElementSibling).toContainElement(screen.getByRole('link', { name: 'David' }));
-    expect(screen.getByRole('link', { name: 'David' })).toHaveAttribute('href', '/david');
+    expect(screen.getByRole('link', { name: 'David' })).toHaveAttribute('href', '/david/articles');
     expect(screen.getByRole('link', { name: '@alice' })).toHaveAttribute('href', '/alice');
     expect(screen.queryByRole('link', { name: 'Unsafe' })).not.toBeInTheDocument();
     expect(screen.getByText('world').tagName).toBe('STRONG');

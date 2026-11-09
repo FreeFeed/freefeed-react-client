@@ -445,7 +445,10 @@ describe('Article editor page', { timeout: 20000 }, () => {
       const title = document.querySelector('header h1');
       expect(title).toHaveTextContent('Article title (Draft)');
       expect(screen.getByText('Article date')).toBeVisible();
-      expect(screen.getByRole('link', { name: 'alice' })).toHaveAttribute('href', '/alice');
+      expect(screen.getByRole('link', { name: 'alice' })).toHaveAttribute(
+        'href',
+        '/alice/articles',
+      );
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
 
       await setBody('# New title');
