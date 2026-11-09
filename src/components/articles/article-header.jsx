@@ -1,8 +1,11 @@
+/* global CONFIG */
 import { useDispatch, useSelector } from 'react-redux';
+import { faGlobeAmericas, faLock, faUserFriends } from '@fortawesome/free-solid-svg-icons';
 
 import { deleteArticle, detachArticle, setArticleToPublish } from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
 import TimeDisplay from '../time-display';
+import { Icon } from '../fontawesome-icons';
 import styles from './view.module.scss';
 
 /**
@@ -31,6 +34,7 @@ export function ArticleHeader({
           {!article?.postId && <span className={styles.muted}> (Draft)</span>}
         </h1>
         <div className={styles.meta}>
+          {post && <PostPrivacyIcon post={post} />}
           {author && (
             <>
               <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
@@ -59,6 +63,29 @@ export function ArticleHeader({
         <p className="alert alert-danger">Cannot change the article: {actionStatus.errorText}</p>
       )}
     </>
+  );
+}
+
+// The same rules as in the post footer: the post is as open as the most open of
+// its author's and group feeds it is posted to
+function PostPrivacyIcon({ post }) {
+  const { subscriptions = [], users = [] } = useSelector((state) => state.article) ?? {};
+  const feedOwners = (post.postedTo ?? [])
+    .map((id) => subscriptions.find((s) => s.id === id))
+    .map((s) => s && users.find((u) => u.id === s.user))
+    .filter((u) => u && (u.id === post.createdBy || u.type === 'group'));
+  const isPrivate = !feedOwners.some((u) => u.isPrivate === '0');
+  const isProtected = isPrivate || !feedOwners.some((u) => u.isProtected === '0');
+
+  return isPrivate ? (
+    <Icon icon={faLock} title="This article is private" />
+  ) : isProtected ? (
+    <Icon
+      icon={faUserFriends}
+      title={`This article is only visible to ${CONFIG.siteTitle} users`}
+    />
+  ) : (
+    <Icon icon={faGlobeAmericas} title="This article is public" />
   );
 }
 

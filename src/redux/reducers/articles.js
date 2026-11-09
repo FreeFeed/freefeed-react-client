@@ -70,6 +70,8 @@ const fullArticle = (payload) => ({
   data: payload.article,
   users: payload.users || [],
   posts: payload.posts,
+  // Feeds of the announcement post (to determine its privacy)
+  subscriptions: payload.subscriptions || [],
 });
 
 export const article = fromResponse(

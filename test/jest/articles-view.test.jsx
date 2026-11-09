@@ -611,7 +611,7 @@ Video **caption**
   });
 
   describe('publication', () => {
-    const mockArticle = (articleFields, posts) =>
+    const mockArticle = (articleFields, posts, extra = {}) =>
       getArticleRequest.mockResolvedValue({
         status: 200,
         headers: { has: () => false },
@@ -629,10 +629,34 @@ Video **caption**
             },
             users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
             posts,
+            ...extra,
           }),
       });
 
     const post = { id: 'post-id', shortId: 'abc', createdAt: '1761658642562' };
+
+    it.each([
+      ['0', '0', 'This article is public'],
+      ['1', '0', 'This article is only visible to FreeFeed users'],
+      ['1', '1', 'This article is private'],
+    ])(
+      'shows the privacy of the post (isProtected=%s, isPrivate=%s)',
+      async (isProtected, isPrivate, title) => {
+        mockArticle(
+          { postId: 'post-id' },
+          [{ ...post, createdBy: 'author-id', postedTo: ['feed-id'] }],
+          {
+            users: [
+              { id: 'author-id', username: 'david', screenName: 'David', isProtected, isPrivate },
+            ],
+            subscriptions: [{ id: 'feed-id', name: 'Posts', user: 'author-id' }],
+          },
+        );
+        renderPage();
+
+        expect(await screen.findByTitle(title)).toBeInTheDocument();
+      },
+    );
 
     it('shows the post date and the post link for a published article', async () => {
       mockArticle({ postId: 'post-id' }, [post]);

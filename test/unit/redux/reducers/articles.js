@@ -246,7 +246,13 @@ describe('article()', () => {
       type: response(DETACH_ARTICLE),
       payload: { article: unpublished, users: [], posts: [] },
     });
-    expect(state, 'to equal', { data: unpublished, users: [], posts: [], requestId: 's1' });
+    expect(state, 'to equal', {
+      data: unpublished,
+      users: [],
+      posts: [],
+      subscriptions: [],
+      requestId: 's1',
+    });
   });
 
   it('updates the article after undoing', () => {
