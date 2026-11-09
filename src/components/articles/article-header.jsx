@@ -49,6 +49,7 @@ export function ArticleHeader({
             post && (
               <ArticleDates
                 label="Published"
+                labelTo={author && `/${author.username}/${post.shortId}`}
                 time={+post.createdAt}
                 updatedAt={article.updatedAt}
               />
@@ -77,11 +78,12 @@ export function ArticleHeader({
 // The update time is shown only if it is noticeably later than the main time
 const UPDATE_THRESHOLD = 24 * 60 * 60 * 1000;
 
-export function ArticleDates({ label, time, updatedAt }) {
+// With labelTo, the label links to it (to the announcement post)
+export function ArticleDates({ label, labelTo, time, updatedAt }) {
   const isUpdated = new Date(updatedAt) - new Date(time) > UPDATE_THRESHOLD;
   return (
     <span>
-      {label} <TimeDisplay timeStamp={time} inline />
+      {labelTo ? <Link to={labelTo}>{label}</Link> : label} <TimeDisplay timeStamp={time} inline />
       {isUpdated && (
         <>
           , updated <TimeDisplay timeStamp={updatedAt} inline />
