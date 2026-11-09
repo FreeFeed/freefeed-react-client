@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useRef } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
 import { faTimes } from '@fortawesome/free-solid-svg-icons';
 
@@ -11,9 +11,10 @@ import { attachmentPreviewUrl } from '../../services/api';
 import { openLightbox } from '../../services/lightbox';
 import { isLeftClick } from '../../utils';
 import { isLocalLink, trimOrigin } from '../../utils/parse-text';
-import { Link } from '../../services/nouter';
+import { Link, useNouter } from '../../services/nouter';
+import { intentToScroll } from '../../services/unscroll';
 import { articleBreakPattern } from './markdown-objects';
-import { getDefinitions, normalizeSource, parseArticle } from './article-mdast';
+import { getDefinitions, nodeText, normalizeSource, parseArticle } from './article-mdast';
 import { getGallerySizes, gap } from '../post/attachments/visual/gallery';
 import { useGallerySort } from './gallery-order';
 import attachmentStyles from '../post/attachments/visual/visual.module.scss';
@@ -45,6 +46,79 @@ function findTitle(node) {
     }
   }
   return null;
+}
+
+// Ids for the top-level headings below the title, unique within the article
+function getHeadingIds(tree, title) {
+  const ids = new Map();
+  const used = new Set();
+  for (const node of tree.children) {
+    if (node.type !== 'heading' || node === title) {
+      continue;
+    }
+    const base =
+      nodeText(node)
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-|-$/g, '') || 'section';
+    let id = base;
+    for (let n = 2; used.has(id); n++) {
+      id = `${base}-${n}`;
+    }
+    used.add(id);
+    ids.set(node, id);
+  }
+  return ids;
+}
+
+function scrollToHeading(id) {
+  const heading = document.querySelector(`#${CSS.escape(id)}`);
+  if (heading) {
+    intentToScroll();
+    heading.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+function decodeHash(hash) {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
+// A collapsed list of the headings, shown when they have at least two different levels
+function TableOfContents({ tree }) {
+  const { location, navigate } = useNouter();
+  const headings = useMemo(() => [...getHeadingIds(tree, findTitle(tree))], [tree]);
+  const depths = headings.map(([node]) => node.depth);
+  if (new Set(depths).size < 2) {
+    return null;
+  }
+  const minDepth = Math.min(...depths);
+  return (
+    <details className={styles.toc}>
+      <summary>Contents</summary>
+      <ul>
+        {headings.map(([node, id]) => (
+          <li key={id} style={{ '--toc-level': node.depth - minDepth }}>
+            <a
+              href={`#${id}`}
+              onClick={(event) => {
+                if (isLeftClick(event)) {
+                  event.preventDefault();
+                  navigate({ ...location, hash: `#${id}` });
+                  scrollToHeading(id);
+                }
+              }}
+            >
+              {nodeText(node)}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }
 
 const renderChildren = (node, ctx) =>
@@ -302,7 +376,11 @@ const elements = {
 
 function renderHeading(node, ctx, key) {
   const Heading = `h${node.depth}`;
-  return node === ctx.title ? null : <Heading key={key}>{renderChildren(node, ctx)}</Heading>;
+  return node === ctx.title ? null : (
+    <Heading key={key} id={ctx.headingIds.get(node)}>
+      {renderChildren(node, ctx)}
+    </Heading>
+  );
 }
 
 function renderList(node, ctx, key) {
@@ -372,6 +450,7 @@ export function renderArticle(
   source,
   { previews, imageIdPrefix = '', width = 600, editableImages = false },
 ) {
+  const title = findTitle(tree);
   const ctx = {
     source,
     previews,
@@ -379,7 +458,8 @@ export function renderArticle(
     idPrefix: imageIdPrefix,
     editable: editableImages,
     definitions: getDefinitions(tree),
-    title: findTitle(tree),
+    title,
+    headingIds: getHeadingIds(tree, title),
     counter: { index: 0 },
   };
   return renderChildren(tree, ctx);
@@ -405,6 +485,7 @@ export default function ArticleBody({
   source,
   onReorderGallery,
   onRemoveImage,
+  withContents = false,
   maxImageHeight = window.innerHeight * 0.8,
 }) {
   const elementRef = useRef(null);
@@ -432,6 +513,15 @@ export default function ArticleBody({
     [tree, source, previews, imageIdPrefix, width, editableImages],
   );
   useGallerySort(elementRef, content, onReorderGallery);
+
+  // Scroll to the heading from the URL hash, again when loaded images shift the layout
+  const { location } = useNouter();
+  const hashId = withContents ? decodeHash(location.hash) : '';
+  useEffect(() => {
+    if (hashId) {
+      scrollToHeading(hashId);
+    }
+  }, [hashId, content]);
   const onClick = (event) => {
     const removeButton = event.target.closest('button[data-remove-image]');
     if (removeButton && onRemoveImage) {
@@ -460,8 +550,11 @@ export default function ArticleBody({
     openLightbox(images.indexOf(target), items);
   };
   return (
-    <div ref={elementRef} className={styles.body} onClick={onClick}>
-      {content}
-    </div>
+    <>
+      {withContents && <TableOfContents tree={tree} />}
+      <div ref={elementRef} className={styles.body} onClick={onClick}>
+        {content}
+      </div>
+    </>
   );
 }

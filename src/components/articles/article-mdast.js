@@ -182,7 +182,8 @@ const processor = unified().use(remarkParse).use(remarkGfm).use(mediaSyntax, { e
 export const parseArticle = (source) => processor.parse(source);
 
 const plainProcessor = unified().use(remarkParse);
-const nodeText = (node) => node.value ?? node.alt ?? node.children?.map(nodeText).join('') ?? '';
+export const nodeText = (node) =>
+  node.value ?? node.alt ?? node.children?.map(nodeText).join('') ?? '';
 
 // The title as the server extracts it: the first top-level H1 or the whole source
 export function extractTitle(source) {

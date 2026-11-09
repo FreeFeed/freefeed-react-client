@@ -113,6 +113,28 @@
   }
 }
 
+.toc {
+  border: 1px solid rgb(127 127 127 / 0.4);
+  border-radius: 4px;
+  margin-bottom: 24px;
+  padding: 8px 12px;
+
+  summary {
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  ul {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+
+  li {
+    padding-left: calc(var(--toc-level) * 1.25em);
+  }
+}
+
 .embed {
   margin: 1.5em 0;
 }
