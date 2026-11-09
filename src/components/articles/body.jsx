@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef } from 'react';
 import { mentions } from 'social-text-tokenizer';
-import { faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faLink, faTimes } from '@fortawesome/free-solid-svg-icons';
 
 import { getDefaultAspectRatio } from '../link-preview/video';
 import styles from './view.module.scss';
@@ -21,6 +21,7 @@ import attachmentStyles from '../post/attachments/visual/visual.module.scss';
 
 const tokenizeMentions = mentions();
 const [iconWidth, iconHeight, , , iconPath] = faTimes.icon;
+const [linkIconWidth, linkIconHeight, , , linkIconPath] = faLink.icon;
 const safeProtocols = new Set(['http', 'https', 'mailto']);
 
 // Only web, mail and relative URLs are safe to link.
@@ -87,9 +88,21 @@ function decodeHash(hash) {
   }
 }
 
+// A left click on a heading link puts its hash into the URL and smoothly scrolls to the heading
+function followHeadingLink(event, { location, navigate }) {
+  const link = event.target.closest('a[data-heading-link]');
+  if (!link || !isLeftClick(event)) {
+    return false;
+  }
+  event.preventDefault();
+  navigate({ ...location, hash: link.hash });
+  scrollToHeading(decodeHash(link.hash));
+  return true;
+}
+
 // A collapsed list of the headings, shown when they have at least two different levels
 function TableOfContents({ tree }) {
-  const { location, navigate } = useNouter();
+  const nouter = useNouter();
   const headings = useMemo(() => [...getHeadingIds(tree, findTitle(tree))], [tree]);
   const depths = headings.map(([node]) => node.depth);
   if (new Set(depths).size < 2) {
@@ -99,19 +112,10 @@ function TableOfContents({ tree }) {
   return (
     <details className={styles.toc}>
       <summary>Contents</summary>
-      <ul>
+      <ul onClick={(event) => followHeadingLink(event, nouter)}>
         {headings.map(([node, id]) => (
           <li key={id} style={{ '--toc-level': node.depth - minDepth }}>
-            <a
-              href={`#${id}`}
-              onClick={(event) => {
-                if (isLeftClick(event)) {
-                  event.preventDefault();
-                  navigate({ ...location, hash: `#${id}` });
-                  scrollToHeading(id);
-                }
-              }}
-            >
+            <a href={`#${id}`} data-heading-link>
               {nodeText(node)}
             </a>
           </li>
@@ -376,9 +380,31 @@ const elements = {
 
 function renderHeading(node, ctx, key) {
   const Heading = `h${node.depth}`;
-  return node === ctx.title ? null : (
-    <Heading key={key} id={ctx.headingIds.get(node)}>
+  if (node === ctx.title) {
+    return null;
+  }
+  const id = ctx.headingIds.get(node);
+  return (
+    <Heading key={key} id={id}>
       {renderChildren(node, ctx)}
+      {ctx.headingLinks && id && (
+        <a
+          href={`#${id}`}
+          className={styles.headingLink}
+          data-heading-link
+          aria-label="Link to this section"
+          title="Link to this section"
+        >
+          <svg
+            className="fa-icon"
+            aria-hidden="true"
+            focusable="false"
+            viewBox={`0 0 ${linkIconWidth} ${linkIconHeight}`}
+          >
+            <path fill="currentColor" d={linkIconPath} />
+          </svg>
+        </a>
+      )}
     </Heading>
   );
 }
@@ -448,7 +474,7 @@ function renderNode(node, ctx, key) {
 export function renderArticle(
   tree,
   source,
-  { previews, imageIdPrefix = '', width = 600, editableImages = false },
+  { previews, imageIdPrefix = '', width = 600, editableImages = false, headingLinks = false },
 ) {
   const title = findTitle(tree);
   const ctx = {
@@ -460,6 +486,7 @@ export function renderArticle(
     definitions: getDefinitions(tree),
     title,
     headingIds: getHeadingIds(tree, title),
+    headingLinks,
     counter: { index: 0 },
   };
   return renderChildren(tree, ctx);
@@ -485,7 +512,7 @@ export default function ArticleBody({
   source,
   onReorderGallery,
   onRemoveImage,
-  withContents = false,
+  withNavigation = false,
   maxImageHeight = window.innerHeight * 0.8,
 }) {
   const elementRef = useRef(null);
@@ -509,20 +536,24 @@ export default function ArticleBody({
         imageIdPrefix,
         width,
         editableImages,
+        headingLinks: withNavigation,
       }),
-    [tree, source, previews, imageIdPrefix, width, editableImages],
+    [tree, source, previews, imageIdPrefix, width, editableImages, withNavigation],
   );
   useGallerySort(elementRef, content, onReorderGallery);
 
   // Scroll to the heading from the URL hash once the images have got their sizes
-  const { location } = useNouter();
-  const hashId = withContents ? decodeHash(location.hash) : '';
+  const nouter = useNouter();
+  const hashId = withNavigation ? decodeHash(nouter.location.hash) : '';
   useEffect(() => {
     if (hashId && ready) {
       scrollToHeading(hashId);
     }
   }, [hashId, ready]);
   const onClick = (event) => {
+    if (withNavigation && followHeadingLink(event, nouter)) {
+      return;
+    }
     const removeButton = event.target.closest('button[data-remove-image]');
     if (removeButton && onRemoveImage) {
       event.preventDefault();
@@ -551,7 +582,7 @@ export default function ArticleBody({
   };
   return (
     <>
-      {withContents && <TableOfContents tree={tree} />}
+      {withNavigation && <TableOfContents tree={tree} />}
       <div ref={elementRef} className={styles.body} onClick={onClick}>
         {content}
       </div>

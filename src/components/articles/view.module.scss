@@ -135,6 +135,27 @@
   }
 }
 
+.headingLink {
+  color: inherit;
+  font-size: 0.6em;
+  margin-left: 0.4em;
+  opacity: 0;
+  vertical-align: middle;
+
+  @media (hover: none) {
+    opacity: 0.3;
+  }
+
+  :hover > & {
+    opacity: 0.4;
+  }
+
+  &:hover,
+  &:focus-visible {
+    opacity: 0.8;
+  }
+}
+
 .embed {
   margin: 1.5em 0;
 }

@@ -69,7 +69,7 @@ export default function ArticlePage() {
         {post && <ArticleLikes post={post} users={loadedArticle.users} />}
         {post && author && <ArticleComments post={post} author={author} />}
       </ArticleHeader>
-      <ArticleBody source={article.body} withContents />
+      <ArticleBody source={article.body} withNavigation />
     </article>
   );
 }
