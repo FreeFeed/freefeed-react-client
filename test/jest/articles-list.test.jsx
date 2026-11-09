@@ -89,7 +89,9 @@ describe('Articles list', () => {
                 postId: published ? 'post-id' : null,
                 title: published ? 'Published article' : 'Draft article',
                 digest: published ? 'Published digest' : 'Draft digest',
-                updatedAt: published ? '2026-09-28T10:00:00.000Z' : '2026-09-27T10:00:00.000Z',
+                createdAt: '2026-09-26T10:00:00.000Z',
+                publishedAt: published ? '2026-09-28T10:00:00.000Z' : null,
+                updatedAt: '2026-10-05T10:00:00.000Z',
               },
             ],
             isLastPage: true,
@@ -114,6 +116,9 @@ describe('Articles list', () => {
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Published article');
     expect(items[1]).toHaveTextContent('Draft article');
+    // Dates: the publication or creation time, then the update time
+    expect(items[0]).toHaveTextContent(/Published .+, updated /);
+    expect(items[1]).toHaveTextContent(/Created .+, updated /);
     // Drafts are marked, published articles are not
     expect(screen.getByText('Draft article').closest('li')).toHaveTextContent(
       /^\(Draft\) Draft article/,
@@ -168,6 +173,7 @@ describe('Articles list', () => {
                       shortId: `${author}-short`,
                       postId: `${author}-post-id`,
                       title: `Article of ${author}`,
+                      createdAt: '2026-09-26T10:00:00.000Z',
                       updatedAt: '2026-09-27T10:00:00.000Z',
                     },
                   ]
@@ -226,6 +232,7 @@ describe('Articles list', () => {
       id: 'article-id',
       authorId: 'bob-id',
       title: 'Article of bob',
+      createdAt: '2026-09-26T10:00:00.000Z',
       updatedAt: '2026-09-27T10:00:00.000Z',
     };
 
@@ -342,6 +349,7 @@ describe('Articles list', () => {
                 postId: 'bob-post-id',
                 authorId: 'bob-id',
                 title: 'Cats by Bob',
+                createdAt: '2026-09-26T10:00:00.000Z',
                 updatedAt: '2026-09-27T10:00:00.000Z',
               },
             ],
@@ -388,12 +396,14 @@ describe('Articles list', () => {
                   id: published ? 'published-id' : 'draft-id',
                   postId: published ? 'post-id' : null,
                   title: published ? 'Published article' : 'Draft article',
+                  createdAt: '2026-09-26T10:00:00.000Z',
                   updatedAt: '2026-09-27T10:00:00.000Z',
                 },
                 {
                   id: published ? 'other-published-id' : 'other-draft-id',
                   postId: published ? 'other-post-id' : null,
                   title: published ? 'Other published' : 'Other draft',
+                  createdAt: '2026-09-26T10:00:00.000Z',
                   updatedAt: '2026-09-27T10:00:00.000Z',
                 },
               ],

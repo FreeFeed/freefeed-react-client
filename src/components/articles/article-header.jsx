@@ -44,9 +44,15 @@ export function ArticleHeader({
           {!article ? (
             <span>Article date</span>
           ) : article.postId ? (
-            post && <TimeDisplay timeStamp={+post.createdAt} />
+            post && (
+              <ArticleDates
+                label="Published"
+                time={+post.createdAt}
+                updatedAt={article.updatedAt}
+              />
+            )
           ) : (
-            <TimeDisplay timeStamp={article.updatedAt} />
+            <ArticleDates label="Created" time={article.createdAt} updatedAt={article.updatedAt} />
           )}
           {isOwn && (
             <AuthorActions
@@ -63,6 +69,23 @@ export function ArticleHeader({
         <p className="alert alert-danger">Cannot change the article: {actionStatus.errorText}</p>
       )}
     </>
+  );
+}
+
+// The update time is shown only if it is noticeably later than the main time
+const UPDATE_THRESHOLD = 24 * 60 * 60 * 1000;
+
+export function ArticleDates({ label, time, updatedAt }) {
+  const isUpdated = new Date(updatedAt) - new Date(time) > UPDATE_THRESHOLD;
+  return (
+    <span>
+      {label} <TimeDisplay timeStamp={time} inline />
+      {isUpdated && (
+        <>
+          , updated <TimeDisplay timeStamp={updatedAt} inline />
+        </>
+      )}
+    </span>
   );
 }
 

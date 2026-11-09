@@ -317,6 +317,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
           article: {
             id: 'article-id',
             version: 3,
+            createdAt: '2026-09-27T09:00:00.000Z',
             updatedAt: '2026-09-27T10:00:00.000Z',
             digest: 'Existing digest',
             body: '# Existing article',
@@ -364,6 +365,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       id: 'article-id',
       authorId: 'user-id',
       version: 3,
+      createdAt: '2026-09-27T09:00:00.000Z',
       updatedAt: '2026-09-27T10:00:00.000Z',
       digest: 'Existing digest',
       body: '# Existing article',

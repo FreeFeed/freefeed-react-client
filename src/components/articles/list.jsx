@@ -9,7 +9,7 @@ import { existingArticleURI, newArticleURI } from '../../services/drafts';
 import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import { DraftIndicator } from '../post/draft-indicator';
-import TimeDisplay from '../time-display';
+import { ArticleDates } from './article-header';
 import styles from './list.module.scss';
 
 const emptyArticles = [];
@@ -100,13 +100,17 @@ export default function ListPage() {
       )}
       {/* Drafts are visible to their author only */}
       <ArticleList
-        articles={isOwn ? orderBy([...drafts, ...published], 'updatedAt', 'desc') : published}
+        articles={isOwn ? orderBy([...drafts, ...published], mainTime, 'desc') : published}
         users={users}
         userName={userName}
       />
     </div>
   );
 }
+
+// The publication time of published articles and the creation time of drafts.
+// ponytail: falls back to createdAt until the server sends publishedAt everywhere
+const mainTime = (article) => (article.postId && article.publishedAt) || article.createdAt;
 
 // Drafts open in the editor, published articles open for reading
 const editArticleURI = (article) => `/articles/${article.id}/edit`;
@@ -144,7 +148,11 @@ function ArticleList({ articles, users, userName }) {
                     {' · '}
                   </>
                 )}
-                <TimeDisplay timeStamp={article.updatedAt} />{' '}
+                <ArticleDates
+                  label={article.postId ? 'Published' : 'Created'}
+                  time={mainTime(article)}
+                  updatedAt={article.updatedAt}
+                />{' '}
                 <DraftIndicator
                   draftKey={existingArticleURI(article.id)}
                   to={editArticleURI(article)}

@@ -562,6 +562,7 @@ Video **caption**
 
 <script>alert('unsafe')</script>`,
             tags: ['example'],
+            createdAt: '2026-09-28T10:00:00.000Z',
             updatedAt: '2026-09-29T10:00:00.000Z',
           },
           users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
@@ -624,6 +625,7 @@ Video **caption**
               body: 'Text',
               tags: [],
               postId: null,
+              createdAt: '2026-09-28T10:00:00.000Z',
               updatedAt: '2026-09-29T10:00:00.000Z',
               ...articleFields,
             },
@@ -634,6 +636,32 @@ Video **caption**
       });
 
     const post = { id: 'post-id', shortId: 'abc', createdAt: '1761658642562' };
+
+    it.each([
+      // The post is published at 2025-10-28T13:37:22Z
+      ['2025-10-28T20:00:00.000Z', /^Published .+$/],
+      ['2025-11-05T10:00:00.000Z', /^Published .+, updated .+$/],
+    ])('shows the publication date of an article updated at %s', async (updatedAt, text) => {
+      mockArticle({ postId: 'post-id', updatedAt }, [post]);
+      renderPage();
+
+      const time = await screen.findByText(/^Published/);
+      expect(time).toHaveTextContent(text);
+      expect(time.querySelector('time')).toHaveAttribute(
+        'datetime',
+        new Date(1761658642562).toISOString(),
+      );
+    });
+
+    it.each([
+      ['2026-09-28T10:30:00.000Z', /^Created .+$/],
+      ['2026-10-05T10:00:00.000Z', /^Created .+, updated .+$/],
+    ])('shows the creation date of a draft updated at %s', async (updatedAt, text) => {
+      mockArticle({ createdAt: '2026-09-28T10:00:00.000Z', updatedAt });
+      renderPage();
+
+      expect(await screen.findByText(/^Created/)).toHaveTextContent(text);
+    });
 
     it.each([
       ['0', '0', 'This article is public'],
@@ -731,6 +759,7 @@ Video **caption**
               body: 'Text',
               tags: [],
               postId: null,
+              createdAt: '2026-09-28T10:00:00.000Z',
               updatedAt: '2026-09-29T10:00:00.000Z',
             },
             users: [{ id: 'author-id', username: 'david', screenName: 'David' }],
@@ -785,6 +814,7 @@ Video **caption**
             body: 'Text',
             tags: [],
             postId: 'post-id',
+            createdAt: '2026-09-28T10:00:00.000Z',
             updatedAt: '2026-09-29T10:00:00.000Z',
           },
           users,
@@ -935,6 +965,7 @@ Video **caption**
               body: 'Text',
               tags: [],
               postId: null,
+              createdAt: '2026-09-28T10:00:00.000Z',
               updatedAt: '2026-09-29T10:00:00.000Z',
               ...articleFields,
             },
@@ -1324,6 +1355,7 @@ Video **caption**
             title: 'Article title',
             body: '# Article title\n\nText',
             tags: [],
+            createdAt: '2026-09-28T10:00:00.000Z',
             updatedAt: '2026-09-29T10:00:00.000Z',
             requested: articleId,
           },
