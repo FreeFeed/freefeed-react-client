@@ -171,6 +171,9 @@ const SideBarFreeFeed = () => (
           <Link to="/all-groups">Public groups</Link>
         </li>
         <li>
+          <Link to="/articles">All articles</Link>
+        </li>
+        <li>
           <Link to="/support">Support</Link> /{' '}
           <a
             href="https://github.com/FreeFeed/freefeed-server/wiki/FAQ"
