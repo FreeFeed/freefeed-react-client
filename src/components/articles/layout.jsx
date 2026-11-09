@@ -15,7 +15,7 @@ const loadingPage = (
   </Delayed>
 );
 
-export default function Layout({ children, authenticatedOnly = true }) {
+export default function Layout({ children, authenticatedOnly = true, title = 'Articles' }) {
   const authenticated = useSelector((state) => state.authenticated);
   const { location, navigate } = useNouter();
   useEffect(
@@ -42,7 +42,7 @@ export default function Layout({ children, authenticatedOnly = true }) {
       />
       <div className="box">
         <div className="box-header-timeline" role="heading">
-          Articles
+          {title}
         </div>
         <div className="box-body">
           <Suspense fallback={loadingPage}>{children}</Suspense>

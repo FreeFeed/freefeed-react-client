@@ -52,20 +52,24 @@ export default function ArticlePage() {
   return (
     <article className={styles.article}>
       <Helmet title={article.title} />
+      {author && article.tags.length > 0 && (
+        <ul className={styles.tags} aria-label="Topics">
+          {article.tags.map((tag) => (
+            <li key={tag}>
+              <Link
+                to={`/${encodeURIComponent(author.username)}/articles?tag=${encodeURIComponent(tag)}`}
+              >
+                {tag}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       <ArticleHeader article={article} author={author} post={post}>
         {post && <ArticleLikes post={post} users={loadedArticle.users} />}
         {post && author && <ArticleComments post={post} author={author} />}
       </ArticleHeader>
       <ArticleBody source={article.body} />
-      {article.tags.length > 0 && (
-        <ul className={styles.tags} aria-label="Topics">
-          {article.tags.map((tag) => (
-            <li key={tag}>
-              <Link to={`/search?q=${encodeURIComponent(`#${tag}`)}`}>#{tag}</Link>
-            </li>
-          ))}
-        </ul>
-      )}
     </article>
   );
 }

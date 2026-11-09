@@ -1,5 +1,4 @@
-import { useLayoutEffect } from 'react';
-import { useSelector } from 'react-redux';
+import { upperFirst } from 'lodash-es';
 import { Route, Switch, useNouter } from '../../services/nouter';
 import { lazyRetry } from '../../utils/retry-promise';
 import Layout from './layout';
@@ -10,15 +9,14 @@ const ArticlePage = lazyRetry(() => import('./view'));
 
 const PublicLayout = ({ children }) => <Layout authenticatedOnly={false}>{children}</Layout>;
 
-// The legacy '/articles' page: the list of the current user's articles
-function OwnListRedirect() {
-  const username = useSelector((state) => state.user.username);
-  const { navigate } = useNouter();
-  useLayoutEffect(
-    () => navigate(`/${encodeURIComponent(username)}/articles`, { replace: true }),
-    [navigate, username],
+// The author's article list is a personal page
+function AuthorListLayout({ children }) {
+  const { userName } = useNouter().params;
+  return (
+    <Layout authenticatedOnly={false} title={`${upperFirst(userName)}'s articles`}>
+      {children}
+    </Layout>
   );
-  return null;
 }
 
 // Service pages and legacy URLs are under '/articles', public pages are under
@@ -37,8 +35,9 @@ export function articlesRoute(rootPath) {
           <Route path=":articleId" component={PublicLayout}>
             <ArticlePage />
           </Route>
-          <Route path="/" component={Layout}>
-            <OwnListRedirect />
+          {/* Published articles of all authors (optionally on the '?tag=' topic) */}
+          <Route path="/" component={PublicLayout}>
+            <ListPage />
           </Route>
         </Switch>
       </Route>
@@ -47,7 +46,7 @@ export function articlesRoute(rootPath) {
           <Route path=":articleId" component={PublicLayout}>
             <ArticlePage />
           </Route>
-          <Route path="/" component={PublicLayout}>
+          <Route path="/" component={AuthorListLayout}>
             <ListPage />
           </Route>
         </Switch>

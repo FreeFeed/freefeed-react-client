@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { orderBy } from 'lodash-es';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { combineAsyncStates, initialAsyncState } from '../../redux/async-helpers';
@@ -9,19 +10,25 @@ import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import { DraftIndicator } from '../post/draft-indicator';
 import TimeDisplay from '../time-display';
+import styles from './list.module.scss';
 
 const emptyArticles = [];
 
+// The list of the author's articles ('/:userName/articles'), or the published
+// articles of all authors ('/articles'); both are optionally filtered by '?tag='
 export default function ListPage() {
   const dispatch = useDispatch();
   const { params, location, navigate } = useNouter();
   const { userName } = params;
   const isOwn = useSelector(
     (state) =>
-      !!state.user.username && state.user.username.toLowerCase() === userName.toLowerCase(),
+      !!userName &&
+      !!state.user.username &&
+      state.user.username.toLowerCase() === userName.toLowerCase(),
   );
-  const publishedKey = articleListKey({ published: true, author: userName });
-  const draftsKey = articleListKey({ published: false, author: userName });
+  const tag = new URLSearchParams(location.search).get('tag') || undefined;
+  const publishedKey = articleListKey({ published: true, author: userName, tag });
+  const draftsKey = articleListKey({ published: false, author: userName, tag });
   const publishedList = useSelector((state) => state.articleLists[publishedKey]);
   const published = publishedList?.articles || emptyArticles;
   const drafts = useSelector((state) => state.articleLists[draftsKey]?.articles || emptyArticles);
@@ -34,16 +41,16 @@ export default function ListPage() {
   );
 
   useEffect(() => {
-    dispatch(getArticles(true, { author: userName }));
-    isOwn && dispatch(getArticles(false, { author: userName }));
-  }, [dispatch, userName, isOwn]);
+    dispatch(getArticles(true, { author: userName, tag }));
+    isOwn && dispatch(getArticles(false, { author: userName, tag }));
+  }, [dispatch, userName, isOwn, tag]);
 
   // Replace URL to the canonical username (wrong case or renamed account). An
   // empty list has no author info, so the URL stays as is.
   useEffect(() => {
     const authorId = publishedList?.articles[0]?.authorId;
     const author = publishedList?.users?.find(({ id }) => id === authorId);
-    if (author && author.username !== userName) {
+    if (userName && author && author.username !== userName) {
       navigate(
         `/${encodeURIComponent(author.username)}/articles${location.search}${location.hash}`,
         {
@@ -61,27 +68,41 @@ export default function ListPage() {
     return <p>Loading articles...</p>;
   }
 
+  const users = publishedList?.users || [];
+
   return (
     <div>
-      {isOwn && (
-        <>
-          <p>
-            <Link to="/articles/new">Create a new article</Link>{' '}
-            <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
+      {tag && (
+        <div className={styles.topic}>
+          <h2 className={styles.topicTitle}>{tag}</h2>
+          <p className={styles.topicLinks}>
+            {userName ? (
+              <>
+                <Link to={`/${encodeURIComponent(userName)}/articles`}>
+                  All articles by {userName}
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link to={`/articles?tag=${encodeURIComponent(tag)}`}>
+                  All authors on this topic
+                </Link>
+              </>
+            ) : (
+              <Link to="/articles">All articles</Link>
+            )}
           </p>
-          <ArticleList
-            title="Drafts"
-            emptyText="No drafts."
-            articles={drafts}
-            linkTo={editArticleURI}
-          />
-        </>
+        </div>
       )}
+      {isOwn && (
+        <p>
+          <Link to="/articles/new">Create a new article</Link>{' '}
+          <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
+        </p>
+      )}
+      {/* Drafts are visible to their author only */}
       <ArticleList
-        title="Published articles"
-        emptyText="No published articles."
-        articles={published}
-        linkTo={(article) => articleURI(article, userName)}
+        articles={isOwn ? orderBy([...drafts, ...published], 'updatedAt', 'desc') : published}
+        users={users}
+        userName={userName}
       />
     </div>
   );
@@ -90,25 +111,45 @@ export default function ListPage() {
 // Drafts open in the editor, published articles open for reading
 const editArticleURI = (article) => `/articles/${article.id}/edit`;
 
-function ArticleList({ title, emptyText, articles, linkTo }) {
+// Without 'userName' (articles of all authors) every article shows its author
+function ArticleList({ articles, users, userName }) {
+  const authorOf = (article) => users.find(({ id }) => id === article.authorId);
   return (
     <section>
-      <h3>{title}</h3>
       {articles.length === 0 ? (
-        <p>{emptyText}</p>
+        <p>No articles.</p>
       ) : (
         <ul>
           {articles.map((article) => (
             <li key={article.id}>
+              {!article.postId && '(Draft) '}
               <strong>
-                <Link to={linkTo(article)}>{article.title}</Link>
+                <Link
+                  to={
+                    article.postId
+                      ? articleURI(article, userName || authorOf(article)?.username)
+                      : editArticleURI(article)
+                  }
+                >
+                  {article.title}
+                </Link>
               </strong>
               {article.digest && <p>{article.digest}</p>}
-              <TimeDisplay timeStamp={article.updatedAt} />{' '}
-              <DraftIndicator
-                draftKey={existingArticleURI(article.id)}
-                to={editArticleURI(article)}
-              />
+              <div>
+                {!userName && authorOf(article) && (
+                  <>
+                    <Link to={`/${authorOf(article).username}`}>
+                      {authorOf(article).screenName || authorOf(article).username}
+                    </Link>
+                    {' · '}
+                  </>
+                )}
+                <TimeDisplay timeStamp={article.updatedAt} />{' '}
+                <DraftIndicator
+                  draftKey={existingArticleURI(article.id)}
+                  to={editArticleURI(article)}
+                />
+              </div>
             </li>
           ))}
         </ul>

@@ -84,6 +84,7 @@ describe('Article page', () => {
       {
         user: {
           id: userId,
+          username: userId === 'author-id' ? 'david' : 'someone',
           frontendPreferences: { timeDisplay: { amPm: false, absolute: false } },
         },
       },
@@ -595,10 +596,15 @@ Video **caption**
       'href',
       '/articles/article-id/edit',
     );
-    expect(screen.getByRole('link', { name: '#example' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'example' })).toHaveAttribute(
       'href',
-      '/search?q=%23example',
+      '/david/articles?tag=example',
     );
+    // Topics are above the title
+    expect(
+      screen.getByRole('list', { name: 'Topics' }).compareDocumentPosition(title) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await waitFor(() =>
       expect(getArticleRequest).toHaveBeenCalledWith({ articleId: 'article-id' }, undefined),
     );
@@ -957,7 +963,7 @@ Video **caption**
 
       fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
 
-      await waitFor(() => expect(paths).toContain('/articles'));
+      await waitFor(() => expect(paths).toContain('/david/articles'));
       expect(deleteArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
     });
 

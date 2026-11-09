@@ -86,9 +86,10 @@ describe('Articles list', () => {
             articles: [
               {
                 id: published ? 'published-id' : 'draft-id',
+                postId: published ? 'post-id' : null,
                 title: published ? 'Published article' : 'Draft article',
                 digest: published ? 'Published digest' : 'Draft digest',
-                updatedAt: '2026-09-27T10:00:00.000Z',
+                updatedAt: published ? '2026-09-28T10:00:00.000Z' : '2026-09-27T10:00:00.000Z',
               },
             ],
             isLastPage: true,
@@ -109,6 +110,15 @@ describe('Articles list', () => {
       'href',
       '/alice/articles/published-id',
     );
+    // The lists are mixed by date
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Published article');
+    expect(items[1]).toHaveTextContent('Draft article');
+    // Drafts are marked, published articles are not
+    expect(screen.getByText('Draft article').closest('li')).toHaveTextContent(
+      /^\(Draft\) Draft article/,
+    );
+    expect(screen.getByText('Published article').closest('li')).not.toHaveTextContent('(Draft)');
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
     ).toEqual([
@@ -131,7 +141,7 @@ describe('Articles list', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows empty states when both lists are empty', async () => {
+  it('shows the empty state when both lists are empty', async () => {
     getArticlesRequest.mockResolvedValue({
       status: 200,
       headers: { has: () => false },
@@ -140,8 +150,7 @@ describe('Articles list', () => {
 
     renderList();
 
-    expect(await screen.findByText('No published articles.')).toBeInTheDocument();
-    expect(screen.getByText('No drafts.')).toBeInTheDocument();
+    expect(await screen.findByText('No articles.')).toBeInTheDocument();
   });
 
   describe("other user's articles", () => {
@@ -157,6 +166,7 @@ describe('Articles list', () => {
                     {
                       id: `${author}-id`,
                       shortId: `${author}-short`,
+                      postId: `${author}-post-id`,
                       title: `Article of ${author}`,
                       updatedAt: '2026-09-27T10:00:00.000Z',
                     },
@@ -180,8 +190,7 @@ describe('Articles list', () => {
 
       const link = await screen.findByRole('link', { name: 'Article of bob' });
       expect(link).toHaveAttribute('href', '/bob/articles/bob-short');
-      expect(screen.getByText('Published articles')).toBeInTheDocument();
-      expect(screen.queryByText('Drafts')).not.toBeInTheDocument();
+      expect(screen.queryByText('(Draft)', { exact: false })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Create a new article' })).not.toBeInTheDocument();
       expect(
         actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
@@ -239,7 +248,7 @@ describe('Articles list', () => {
       history.replace('/Bob/articles');
       renderList();
 
-      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
+      expect(await screen.findByText('No articles.')).toBeInTheDocument();
       expect(history.location.pathname).toBe('/Bob/articles');
     });
 
@@ -277,28 +286,92 @@ describe('Articles list', () => {
       });
     });
 
-    it('redirects /articles to the own list of a signed-in user', async () => {
-      renderRoutes('/articles');
-
-      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
-      expect(history.location.pathname).toBe('/alice/articles');
-      expect(screen.getByRole('link', { name: 'Create a new article' })).toBeInTheDocument();
-    });
-
-    it('redirects an anonymous visitor of /articles to the sign-in page', async () => {
+    it('shows the published articles of all authors on /articles', async () => {
       renderRoutes('/articles', { authenticated: false, user: {} });
 
-      await waitFor(() => expect(history.location.pathname).toBe('/signin'));
-      expect(history.location.search).toBe('?back=%2Farticles');
+      expect(await screen.findByText('No articles.')).toBeInTheDocument();
+      expect(history.location.pathname).toBe('/articles');
+      expect(screen.queryByRole('link', { name: 'Create a new article' })).not.toBeInTheDocument();
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+      expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({
+        published: true,
+        author: undefined,
+      });
     });
 
     it('shows the list of another user to an anonymous visitor', async () => {
       renderRoutes('/bob/articles', { authenticated: false, user: {} });
 
-      expect(await screen.findByText('No published articles.')).toBeInTheDocument();
+      expect(await screen.findByText('No articles.')).toBeInTheDocument();
       expect(history.location.pathname).toBe('/bob/articles');
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
       expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({ published: true, author: 'bob' });
+    });
+
+    it('filters the list by the tag from the URL', async () => {
+      renderRoutes('/bob/articles?tag=cats', { authenticated: false, user: {} });
+
+      expect(await screen.findByText('No articles.')).toBeInTheDocument();
+      expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({
+        published: true,
+        author: 'bob',
+        tag: 'cats',
+      });
+      expect(screen.getByRole('heading', { name: "Bob's articles" })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'cats' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'All articles by bob' })).toHaveAttribute(
+        'href',
+        '/bob/articles',
+      );
+      expect(screen.getByRole('link', { name: 'All authors on this topic' })).toHaveAttribute(
+        'href',
+        '/articles?tag=cats',
+      );
+    });
+
+    it('shows the articles of all authors on the topic to an anonymous visitor', async () => {
+      getArticlesRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            articles: [
+              {
+                id: 'bob-article-id',
+                shortId: 'bob-short',
+                postId: 'bob-post-id',
+                authorId: 'bob-id',
+                title: 'Cats by Bob',
+                updatedAt: '2026-09-27T10:00:00.000Z',
+              },
+            ],
+            users: [{ id: 'bob-id', username: 'bob', screenName: 'Bob' }],
+            isLastPage: true,
+          }),
+      });
+      renderRoutes('/articles?tag=cats', {
+        authenticated: false,
+        user: { frontendPreferences: ownState.user.frontendPreferences },
+      });
+
+      expect(await screen.findByRole('link', { name: 'Cats by Bob' })).toHaveAttribute(
+        'href',
+        '/bob/articles/bob-short',
+      );
+      expect(history.location.pathname).toBe('/articles');
+      expect(screen.getByRole('heading', { name: 'Articles' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'cats' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'All articles' })).toHaveAttribute(
+        'href',
+        '/articles',
+      );
+      expect(screen.getByRole('link', { name: 'Bob' })).toHaveAttribute('href', '/bob');
+      expect(getArticlesRequest).toHaveBeenCalledTimes(1);
+      expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({
+        published: true,
+        author: undefined,
+        tag: 'cats',
+      });
     });
   });
 
@@ -313,11 +386,13 @@ describe('Articles list', () => {
               articles: [
                 {
                   id: published ? 'published-id' : 'draft-id',
+                  postId: published ? 'post-id' : null,
                   title: published ? 'Published article' : 'Draft article',
                   updatedAt: '2026-09-27T10:00:00.000Z',
                 },
                 {
                   id: published ? 'other-published-id' : 'other-draft-id',
+                  postId: published ? 'other-post-id' : null,
                   title: published ? 'Other published' : 'Other draft',
                   updatedAt: '2026-09-27T10:00:00.000Z',
                 },

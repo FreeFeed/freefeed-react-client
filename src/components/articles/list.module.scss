@@ -1,0 +1,17 @@
+.topic {
+  margin-bottom: 20px;
+}
+
+.topicTitle {
+  font-size: 26px;
+  line-height: 1.2;
+  margin: 0 0 6px;
+}
+
+.topicLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  opacity: 0.8;
+}

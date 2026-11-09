@@ -52,10 +52,13 @@ export function getWhoAmI() {
   return fetch(`${apiPrefix}/users/whoami`, getRequestOptions());
 }
 
-export function getArticles({ published, author, limit = 100, offset = 0 } = {}) {
+export function getArticles({ published, author, tag, limit = 100, offset = 0 } = {}) {
   const query = new URLSearchParams({ limit: `${limit}`, offset: `${offset}` });
   if (author) {
     query.set('author', author);
+  }
+  if (tag) {
+    query.set('tag', tag);
   }
   if (typeof published === 'boolean') {
     query.set('published', `${published}`);

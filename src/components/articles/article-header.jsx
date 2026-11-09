@@ -65,6 +65,7 @@ export function ArticleHeader({
 function AuthorActions({ article, editing, unsaved, disabled }) {
   const dispatch = useDispatch();
   const { navigate } = useNouter();
+  const username = useSelector((state) => state.user.username);
 
   const publish = () => {
     dispatch(setArticleToPublish(article));
@@ -73,10 +74,12 @@ function AuthorActions({ article, editing, unsaved, disabled }) {
 
   const unpublish = () => dispatch(detachArticle(article.id));
 
-  // Go to the own article list ('/articles' redirects there); the undo entry is global
+  // Go to the own article list; the undo entry is global
   const remove = () =>
     confirm('Are you sure you want to delete this article?') &&
-    dispatch(deleteArticle(article.id, () => navigate('/articles')));
+    dispatch(
+      deleteArticle(article.id, () => navigate(`/${encodeURIComponent(username)}/articles`)),
+    );
 
   return (
     <span className={styles.actions}>
