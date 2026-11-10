@@ -467,22 +467,28 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     <>
       <div className={styles.toolbar}>
         {label && <label className={styles.label}>{label}</label>}
-        <div className={styles.modes} role="group" aria-label="Editor mode">
-          {[
-            ['visual', 'Visual'],
-            ['source', 'Source'],
-          ].map(([value, text]) => (
-            <button
-              type="button"
-              key={value}
-              className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
-              aria-pressed={mode === value}
-              disabled={isUploading || (!ready && (value === 'visual' || !error))}
-              onClick={() => selectMode(value)}
-            >
-              {text}
-            </button>
-          ))}
+        <div className={styles.controls}>
+          <div className={styles.modes} role="group" aria-label="Editor mode">
+            {[
+              ['visual', 'Visual'],
+              ['source', 'Source'],
+            ].map(([value, text]) => (
+              <button
+                type="button"
+                key={value}
+                className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
+                aria-pressed={mode === value}
+                disabled={isUploading || (!ready && (value === 'visual' || !error))}
+                onClick={() => selectMode(value)}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {/* A new tab keeps the unsaved article */}
+          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
+            Syntax help
+          </a>
         </div>
       </div>
       <input

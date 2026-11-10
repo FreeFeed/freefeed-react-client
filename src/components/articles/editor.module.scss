@@ -10,10 +10,21 @@
   margin: 0;
 }
 
+.controls {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.help {
+  font-size: 12px;
+}
+
 .modes {
   display: flex;
   gap: 4px;
-  margin-left: auto;
 }
 
 .visual {

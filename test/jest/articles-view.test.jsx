@@ -117,6 +117,14 @@ describe('Article page', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('renders the syntax help page instead of an article', async () => {
+    renderPage('/articles/help');
+
+    expect(await screen.findByRole('heading', { name: /^Markdown syntax/ })).toBeVisible();
+    expect(screen.getByText('Contents')).toBeInTheDocument();
+    expect(getArticleRequest).not.toHaveBeenCalled();
+  });
+
   it.each(['<br>', '<br/>', '<br />', '<BR>', '<Br  />'])(
     'renders only attribute-free breaks outside code: %s',
     (tag) => {

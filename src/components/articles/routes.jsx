@@ -6,8 +6,14 @@ import Layout from './layout';
 const ListPage = lazyRetry(() => import('./list'));
 const ArticleEditorPage = lazyRetry(() => import('./new'));
 const ArticlePage = lazyRetry(() => import('./view'));
+const HelpPage = lazyRetry(() => import('./help'));
 
 const PublicLayout = ({ children }) => <Layout authenticatedOnly={false}>{children}</Layout>;
+const HelpLayout = ({ children }) => (
+  <Layout authenticatedOnly={false} title="Writing articles">
+    {children}
+  </Layout>
+);
 
 // The author's article list is a personal page
 function AuthorListLayout({ children }) {
@@ -28,6 +34,9 @@ export function articlesRoute(rootPath) {
         <Switch>
           <Route path="new" component={Layout}>
             <ArticleEditorPage />
+          </Route>
+          <Route path="help" component={HelpLayout}>
+            <HelpPage />
           </Route>
           <Route path=":articleId/edit" component={Layout}>
             <ArticleEditorPage />
