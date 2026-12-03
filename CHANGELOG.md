@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - A post open on screen no longer breaks or shows a stale preview when its
   author changes the link.
+- Fixed a crash in the attachment upload progress indicator when updates arrived
+  in the same millisecond or the total upload size was unknown.
 
 ## [1.148.8] - 2026-10-31
 ### Changed
