@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.148.9] - 2026-12-04
+### Changed
+- The supported Node.js versions are now 24 and 26. The primary version is 24,
+  and the Docker image is built on it.
+
+### Fixed
+- A post open on screen no longer breaks or shows a stale preview when its
+  author changes the link.
+- Fixed a crash in the attachment upload progress indicator when updates arrived
+  in the same millisecond or the total upload size was unknown.
+
 ## [1.148.8] - 2026-10-31
 ### Changed
 - Video previews that play on hover no longer show the "play" triangle or the
