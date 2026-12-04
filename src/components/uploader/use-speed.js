@@ -11,7 +11,11 @@ export function useSpeed(bytes) {
 
   const { lastBytes, lastTime, currentSpeed } = state.current;
 
-  const time = Date.now() / 1000;
+  const time = performance.now() / 1000;
+  if (time === lastTime) {
+    return currentSpeed;
+  }
+
   state.current.lastTime = time;
   state.current.lastBytes = bytes;
 

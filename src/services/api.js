@@ -754,7 +754,11 @@ export function createAttachment({ file, name }, { onProgress = () => null, sign
     };
     req.onerror = () => reject({ err: 'Network error' });
     req.onabort = () => reject({ err: 'Request aborted' });
-    req.upload.onprogress = (e) => onProgress(e.loaded / e.total);
+    req.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) {
+        onProgress(e.loaded / e.total);
+      }
+    };
     signal?.addEventListener('abort', () => req.abort());
 
     req.open('POST', `${apiPrefix}/attachments`);
