@@ -146,7 +146,7 @@ describe('Articles list', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the empty state when both lists are empty', async () => {
+  it('introduces articles and invites the user to create one when their list is empty', async () => {
     getArticlesRequest.mockResolvedValue({
       status: 200,
       headers: { has: () => false },
@@ -155,7 +155,53 @@ describe('Articles list', () => {
 
     renderList();
 
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'You have no articles yet' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/longer stories/i)).toBeInTheDocument();
+    expect(screen.getByText(/private drafts/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create your first article' })).toHaveAttribute(
+      'href',
+      '/articles/new',
+    );
+    expect(screen.queryByRole('link', { name: 'Create a new article' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No articles.')).not.toBeInTheDocument();
+  });
+
+  it('shows the draft indicator in the empty state when a new article draft exists', async () => {
+    getArticlesRequest.mockResolvedValue({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ articles: [], isLastPage: true }),
+    });
+    setDraftField(newArticleURI(), 'text', '# Draft');
+
+    renderList();
+
+    expect(await screen.findByRole('link', { name: 'Create your first article' })).toHaveAttribute(
+      'href',
+      '/articles/new',
+    );
+    expect(screen.getByRole('link', { name: 'Continue editing' })).toHaveAttribute(
+      'href',
+      '/articles/new',
+    );
+  });
+
+  it('shows the plain empty state when the user has no articles on a selected topic', async () => {
+    getArticlesRequest.mockResolvedValue({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ articles: [], isLastPage: true }),
+    });
+    history.replace('/alice/articles?tag=cats');
+
+    renderList();
+
     expect(await screen.findByText('No articles.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'You have no articles yet' }),
+    ).not.toBeInTheDocument();
   });
 
   describe("other user's articles", () => {
@@ -296,14 +342,44 @@ describe('Articles list', () => {
     it('shows the published articles of all authors on /articles', async () => {
       renderRoutes('/articles', { authenticated: false, user: {} });
 
-      expect(await screen.findByText('No articles.')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'No articles yet' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/No one has published an article yet/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+        'href',
+        '/signin?back=%2Farticles%2Fnew',
+      );
       expect(history.location.pathname).toBe('/articles');
+      expect(screen.queryByRole('link', { name: 'Create an article' })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Create a new article' })).not.toBeInTheDocument();
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
       expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({
         published: true,
         author: undefined,
       });
+    });
+
+    it('invites a signed-in user to write the first article on an empty /articles page', async () => {
+      renderRoutes('/articles', ownState);
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'No articles yet' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('No one has published an article yet. You can be the first to write one.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Create an article' })).toHaveAttribute(
+        'href',
+        '/articles/new',
+      );
+    });
+
+    it('shows the plain empty state on /articles filtered by a topic', async () => {
+      renderRoutes('/articles?tag=cats', ownState);
+
+      expect(await screen.findByText('No articles.')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'No articles yet' })).not.toBeInTheDocument();
     });
 
     it('shows the list of another user to an anonymous visitor', async () => {

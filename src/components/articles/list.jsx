@@ -9,6 +9,7 @@ import { existingArticleURI, newArticleURI } from '../../services/drafts';
 import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
 import { DraftIndicator } from '../post/draft-indicator';
+import { SignInLink } from '../sign-in-link';
 import { ArticleDates } from './article-header';
 import styles from './list.module.scss';
 
@@ -20,6 +21,7 @@ export default function ListPage() {
   const dispatch = useDispatch();
   const { params, location, navigate } = useNouter();
   const { userName } = params;
+  const authenticated = useSelector((state) => state.authenticated);
   const isOwn = useSelector(
     (state) =>
       !!userName &&
@@ -69,6 +71,9 @@ export default function ListPage() {
   }
 
   const users = publishedList?.users || [];
+  const articles = isOwn ? orderBy([...drafts, ...published], mainTime, 'desc') : published;
+  const showOwnEmptyState = isOwn && !tag && articles.length === 0;
+  const showAllEmptyState = !userName && !tag && articles.length === 0;
 
   return (
     <div>
@@ -92,19 +97,75 @@ export default function ListPage() {
           </p>
         </div>
       )}
-      {isOwn && (
-        <p>
-          <Link to="/articles/new">Create a new article</Link>{' '}
-          <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
-        </p>
+      {showOwnEmptyState ? (
+        <OwnEmptyState />
+      ) : showAllEmptyState ? (
+        <AllEmptyState authenticated={authenticated} />
+      ) : (
+        <>
+          {isOwn && (
+            <p>
+              <Link to="/articles/new">Create a new article</Link>{' '}
+              <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
+            </p>
+          )}
+          {/* Drafts are visible to their author only */}
+          <ArticleList articles={articles} users={users} userName={userName} />
+        </>
       )}
-      {/* Drafts are visible to their author only */}
-      <ArticleList
-        articles={isOwn ? orderBy([...drafts, ...published], mainTime, 'desc') : published}
-        users={users}
-        userName={userName}
-      />
     </div>
+  );
+}
+
+function OwnEmptyState() {
+  return (
+    <section className={styles.emptyState}>
+      <h2 className={styles.emptyTitle}>You have no articles yet</h2>
+      <p>
+        Articles are for longer stories, guides, notes, and photo essays that need more room and
+        structure than a regular post. You can format text with headings, lists, quotes, code, and
+        tables, and place images, photo galleries, and YouTube videos right in the text with
+        captions.
+      </p>
+      <p>
+        New articles start as private drafts visible only to you, so you can take your time in the
+        visual or Markdown editor. When an article is ready, publish it by attaching it to a post in
+        your feed or a group — the post announces the article, controls who can see it, and holds
+        its comments and likes.
+      </p>
+      <div className={styles.emptyActions}>
+        <Link to="/articles/new" className="btn btn-primary">
+          Create your first article
+        </Link>
+        <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
+      </div>
+    </section>
+  );
+}
+
+function AllEmptyState({ authenticated }) {
+  return (
+    <section className={styles.emptyState}>
+      <h2 className={styles.emptyTitle}>No articles yet</h2>
+      <p>
+        No one has published an article yet.{' '}
+        {authenticated ? (
+          'You can be the first to write one.'
+        ) : (
+          <>
+            <SignInLink back="/articles/new">Sign in</SignInLink> to write the first one.
+          </>
+        )}
+      </p>
+      {authenticated && (
+        <div className={styles.emptyActions}>
+          <Link to="/articles/new" className="btn btn-primary">
+            Create an article
+          </Link>
+          <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
+        </div>
+      )}
+    </section>
   );
 }
 
