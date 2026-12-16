@@ -434,7 +434,6 @@ export function posts(state = {}, action) {
         },
       };
     }
-    case response(CREATE_POST):
     case response(GET_ARTICLE): {
       // The announcement post of the article (it can be liked on the article page)
       return mergeByIds(state, (action.payload.posts || []).map(postParser), {
@@ -442,6 +441,7 @@ export function posts(state = {}, action) {
         update: true,
       });
     }
+    case response(CREATE_POST):
     case response(GET_SINGLE_POST):
     case response(PIN_POST):
     case response(UNPIN_POST): {
