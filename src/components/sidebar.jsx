@@ -98,7 +98,12 @@ const SideBarFriends = ({ user }) => {
               <Link to="/filter/saves">Saved posts</Link>
             </li>
             <li className="p-articles">
-              <Link to={`/${encodeURIComponent(user.username)}/articles`}>Articles</Link>
+              <Link
+                to={`/${encodeURIComponent(user.username)}/articles`}
+                className="with-label--new"
+              >
+                Articles
+              </Link>
             </li>
             <li className="p-best-of">
               <Link to="/summary/1">Best of the day</Link>
@@ -171,7 +176,9 @@ const SideBarFreeFeed = () => (
           <Link to="/all-groups">Public groups</Link>
         </li>
         <li>
-          <Link to="/articles">All articles</Link>
+          <Link to="/articles" className="with-label--new">
+            All articles
+          </Link>
         </li>
         <li>
           <Link to="/support">Support</Link> /{' '}
