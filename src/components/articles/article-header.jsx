@@ -27,6 +27,8 @@ export function ArticleHeader({
   post,
   editing = false,
   unsaved = false,
+  onSave,
+  saveDisabled = false,
   children,
 }) {
   const actionStatus = useSelector((state) => state.articleActionStatus);
@@ -66,6 +68,15 @@ export function ArticleHeader({
               <>
                 <span aria-hidden="true">·</span>
                 <span className={styles.unsaved}>Unsaved changes</span>
+                {onSave && (
+                  <span>
+                    (
+                    <ButtonLink onClick={onSave} disabled={saveDisabled}>
+                      save now
+                    </ButtonLink>
+                    )
+                  </span>
+                )}
               </>
             )}
           </div>

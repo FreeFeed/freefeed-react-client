@@ -84,9 +84,19 @@
 }
 
 .actions {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.savedNotice {
+  color: #3c763d;
+  font-size: 13px;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-lighter;
+  }
 }
 
 @media (max-width: 480px) {

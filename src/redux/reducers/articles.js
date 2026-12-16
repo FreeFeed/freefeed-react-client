@@ -79,6 +79,22 @@ export const article = fromResponse(
   ({ payload, request }) => ({ ...fullArticle(payload), requestId: request.articleId }),
   null,
   (state, action) => {
+    if (action.type === response(CREATE_ARTICLE) && action.payload.article) {
+      return { ...fullArticle(action.payload), requestId: action.payload.article.id };
+    }
+    if (
+      action.type === response(UPDATE_ARTICLE) &&
+      state &&
+      action.payload.article?.id === state.data.id
+    ) {
+      return {
+        ...state,
+        data: { ...state.data, ...action.payload.article },
+        users: action.payload.users || state.users,
+        posts: action.payload.posts ?? state.posts,
+        subscriptions: action.payload.subscriptions || state.subscriptions,
+      };
+    }
     // Detaching and undoing (detach or delete) respond with the full article
     if (
       (action.type === response(DETACH_ARTICLE) || action.type === response(UNDO_ACTION)) &&

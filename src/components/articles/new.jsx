@@ -46,16 +46,20 @@ export default function ArticleEditorPage() {
   const loadStatus = useSelector((state) => state.articleLoadStatus);
   const { articleId } = useNouter().params;
 
+  const alreadyLoaded = !!articleId && loadedArticle?.requestId === articleId;
+
   useEffect(() => {
-    if (articleId) {
+    if (articleId && !alreadyLoaded) {
       dispatch(getArticle(articleId));
     }
+  }, [articleId, alreadyLoaded, dispatch]);
 
+  useEffect(() => {
     return () => {
       dispatch(resetArticle());
       dispatch(resetSaveArticle());
     };
-  }, [articleId, dispatch]);
+  }, [dispatch]);
 
   if (articleId && loadStatus.error) {
     return <p className="alert alert-danger">Cannot load article: {loadStatus.errorText}</p>;
@@ -82,11 +86,13 @@ function ArticleForm({ articleId, article, loadedArticle }) {
   const { username } = user;
   const listURI = `/${encodeURIComponent(username)}/articles`;
   const saveStatus = useSelector((state) => state.articleSaveStatus);
+  const savedArticle = useSelector((state) => state.article?.data);
   const saveDrafts = useSelector((state) => state.user.frontendPreferences.saveDrafts);
   const saveConflict = useSelector((state) => state.articleSaveConflict);
   // The server version of the article that the changes are based on
   const [base, setBase] = useState(article);
   const [conflictError, setConflictError] = useState('');
+  const [savedNotice, setSavedNotice] = useState(false);
 
   // The draft key is based on the loaded article id: the route may contain a short id
   const draftKey = article ? existingArticleURI(article.id) : newArticleURI();
@@ -115,6 +121,7 @@ function ArticleForm({ articleId, article, loadedArticle }) {
 
   // Saves the changed field to the draft or drops the draft if nothing differs from the article
   const changeField = (field, value) => {
+    setSavedNotice(false);
     const values = { text: body, digest, tags, [field]: value };
     if (base && isSameAsArticle(values, base)) {
       deleteDraft(draftKey);
@@ -164,14 +171,26 @@ function ArticleForm({ articleId, article, loadedArticle }) {
     doneEditingAndDeleteDraft(draftKey);
   };
 
-  // The navigation happens after PreventPageLeaving is released
+  // After creating a new article, switch to its edit URL (replace so Back leaves the editor).
+  // After updating an existing article, stay on the edit page and sync `base` with the saved version.
   useEffect(() => {
-    saveStatus.success && navigate(listURI);
-  }, [saveStatus.success, navigate, listURI]);
+    if (!saveStatus.success || !savedArticle?.id) {
+      return;
+    }
+    if (!articleId) {
+      navigate(`/articles/${savedArticle.id}/edit`, { replace: true });
+    } else if (savedArticle.id === article?.id) {
+      setBase(savedArticle);
+      setIsStale(false);
+      setSavedNotice(true);
+      dispatch(resetSaveArticle());
+    }
+  }, [saveStatus.success, articleId, article?.id, savedArticle, navigate, dispatch]);
 
-  const onSubmit = (event) => {
-    event.preventDefault();
-    if (!body.trim() || saveStatus.loading || isUploading) {
+  const saveDisabled = !body.trim() || saveStatus.loading || isUploading;
+
+  const saveArticle = () => {
+    if (saveDisabled) {
       return;
     }
 
@@ -180,6 +199,11 @@ function ArticleForm({ articleId, article, loadedArticle }) {
         ? updateArticle(articleId, base.version, getContent(), { draftKey })
         : createArticle(getContent(), { draftKey }),
     );
+  };
+
+  const onSubmit = (event) => {
+    event.preventDefault();
+    saveArticle();
   };
 
   const getContent = () => ({ digest, body, tags: parseTags(tags) });
@@ -221,6 +245,8 @@ function ArticleForm({ articleId, article, loadedArticle }) {
           post={loadedArticle.posts?.find(({ id }) => id === article.postId)}
           editing
           unsaved={isFormDirty}
+          onSave={saveArticle}
+          saveDisabled={saveDisabled}
         />
       )}
       {isFirstArticle && (
@@ -307,16 +333,17 @@ function ArticleForm({ articleId, article, loadedArticle }) {
       </div>
       <div className={styles.footer}>
         <div className={styles.actions}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={!body.trim() || saveStatus.loading || isUploading}
-          >
-            {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
+          <button type="submit" className="btn btn-primary" disabled={saveDisabled}>
+            {getSubmitLabel(saveStatus.loading, articleId)}
           </button>
           <Link to={listURI} className="btn btn-default" onClick={onCancel}>
             Cancel
           </Link>
+          {savedNotice && (
+            <span className={styles.savedNotice} role="status">
+              Saved
+            </span>
+          )}
         </div>
         {!articleId && (
           <p className={styles.hint}>
@@ -328,6 +355,13 @@ function ArticleForm({ articleId, article, loadedArticle }) {
     </form>
   );
 }
+
+const getSubmitLabel = (loading, articleId) => {
+  if (loading) {
+    return 'Saving…';
+  }
+  return articleId ? 'Save changes' : 'Save draft';
+};
 
 // Returns true only once we know the user has neither published articles nor drafts.
 // Reuses already loaded article lists / draft flag to avoid extra requests or flicker.

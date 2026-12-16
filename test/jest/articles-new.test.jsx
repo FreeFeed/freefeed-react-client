@@ -372,7 +372,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
     expect(createArticleRequest).not.toHaveBeenCalled();
   });
 
-  it('creates a draft through Redux and returns to the article list', async () => {
+  it('creates a draft through Redux and opens its edit page', async () => {
     const user = userEvent.setup();
     createArticleRequest.mockResolvedValue({
       status: 201,
@@ -396,7 +396,9 @@ describe('Article editor page', { timeout: 20000 }, () => {
         undefined,
       ),
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/articles/article-id/edit', { replace: true }),
+    );
   });
 
   it('keeps the form open when saving fails', async () => {
@@ -437,7 +439,18 @@ describe('Article editor page', { timeout: 20000 }, () => {
     updateArticleRequest.mockResolvedValue({
       status: 200,
       headers: { has: () => false },
-      json: () => Promise.resolve({ article: { id: 'article-id', version: 4 } }),
+      json: () =>
+        Promise.resolve({
+          article: {
+            id: 'article-id',
+            version: 4,
+            createdAt: '2026-09-27T09:00:00.000Z',
+            updatedAt: '2026-09-27T11:00:00.000Z',
+            digest: 'Updated digest',
+            body: '# Existing article',
+            tags: ['first', 'second'],
+          },
+        }),
     });
     renderPage();
 
@@ -464,7 +477,20 @@ describe('Article editor page', { timeout: 20000 }, () => {
         undefined,
       ),
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+    expect(await screen.findByText('Saved')).toBeVisible();
+    expect(navigate).not.toHaveBeenCalled();
+
+    // A subsequent save uses the updated version and keeps the user on the edit page
+    await user.type(screen.getByLabelText('Digest'), '!');
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(updateArticleRequest.mock.calls.at(-1)[0]).toMatchObject({
+        articleId: 'article-id',
+        expectedVersion: 4,
+        digest: 'Updated digest!',
+      }),
+    );
   });
 
   describe('drafts', () => {
@@ -491,8 +517,18 @@ describe('Article editor page', { timeout: 20000 }, () => {
     const openExisting = async ({ saveDrafts = true } = {}) => {
       routerParams.articleId = 'article-id';
       getArticleRequest.mockResolvedValue(okResponse({ article }));
-      updateArticleRequest.mockResolvedValue(
-        okResponse({ article: { id: 'article-id', version: 4 } }),
+      updateArticleRequest.mockImplementation(({ digest, body, tags, expectedVersion }) =>
+        Promise.resolve(
+          okResponse({
+            article: {
+              ...article,
+              version: expectedVersion + 1,
+              digest: digest ?? article.digest,
+              body: body ?? article.body,
+              tags: tags ?? article.tags,
+            },
+          }),
+        ),
       );
       renderPage({ saveDrafts });
       await screen.findByLabelText('Digest');
@@ -527,19 +563,18 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     });
 
-    it('marks unsaved changes and disables Publish without showing a top Save button', async () => {
+    it('marks unsaved changes with a save now link and disables Publish', async () => {
       await openExisting();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
       expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'save now' })).not.toBeInTheDocument();
 
       fireEvent.change(screen.getByLabelText('Digest'), { target: { value: 'Changed' } });
 
       expect(screen.getByText('Unsaved changes')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      fireEvent.click(screen.getByRole('button', { name: 'save now' }));
       await waitFor(() =>
         expect(updateArticleRequest).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -691,11 +726,13 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
       await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith('/articles/article-id/edit', { replace: true }),
+      );
       expect(hasDraft(newKey)).toBe(false);
     });
 
-    it('deletes the existing article draft after a successful save', async () => {
+    it('deletes the existing article draft and stays on the edit page after a successful save', async () => {
       const user = userEvent.setup();
       await openExisting();
       await user.type(screen.getByLabelText('Digest'), '!');
@@ -703,8 +740,11 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+      expect(await screen.findByText('Saved')).toBeVisible();
+      expect(navigate).not.toHaveBeenCalled();
       expect(hasDraft(existingKey)).toBe(false);
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
     });
 
     it('keeps the draft when saving fails', async () => {
@@ -780,7 +820,8 @@ describe('Article editor page', { timeout: 20000 }, () => {
           digest: 'Existing digest!',
           body: bodyText('# Existing article'),
         });
-        await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+        expect(await screen.findByText('Saved')).toBeVisible();
+        expect(navigate).not.toHaveBeenCalled();
         expect(hasDraft(existingKey)).toBe(false);
       });
 
@@ -987,7 +1028,9 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
         await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-        await waitFor(() => expect(navigate).toHaveBeenCalledWith('/alice/articles'));
+        await waitFor(() =>
+          expect(navigate).toHaveBeenCalledWith('/articles/article-id/edit', { replace: true }),
+        );
         expect(unblock).toHaveBeenCalled();
       });
     });
