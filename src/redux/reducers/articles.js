@@ -74,6 +74,21 @@ const fullArticle = (payload) => ({
   subscriptions: payload.subscriptions || [],
 });
 
+// Keep submitted content as fallback in case the update response omits full fields
+const mergeUpdatedArticle = (state, { payload, request }) => ({
+  ...state,
+  data: {
+    ...state.data,
+    ...(request?.body !== undefined && { body: request.body }),
+    ...(request?.digest !== undefined && { digest: request.digest }),
+    ...(request?.tags !== undefined && { tags: request.tags }),
+    ...payload.article,
+  },
+  users: payload.users || state.users,
+  posts: payload.posts ?? state.posts,
+  subscriptions: payload.subscriptions || state.subscriptions,
+});
+
 export const article = fromResponse(
   GET_ARTICLE,
   ({ payload, request }) => ({ ...fullArticle(payload), requestId: request.articleId }),
@@ -82,26 +97,14 @@ export const article = fromResponse(
     if (action.type === response(CREATE_ARTICLE) && action.payload.article) {
       return { ...fullArticle(action.payload), requestId: action.payload.article.id };
     }
-    if (
-      action.type === response(UPDATE_ARTICLE) &&
-      state &&
-      action.payload.article?.id === state.data.id
-    ) {
-      return {
-        ...state,
-        data: { ...state.data, ...action.payload.article },
-        users: action.payload.users || state.users,
-        posts: action.payload.posts ?? state.posts,
-        subscriptions: action.payload.subscriptions || state.subscriptions,
-      };
-    }
-    // Detaching and undoing (detach or delete) respond with the full article
-    if (
-      (action.type === response(DETACH_ARTICLE) || action.type === response(UNDO_ACTION)) &&
-      state &&
-      action.payload.article?.id === state.data.id
-    ) {
-      return { ...state, ...fullArticle(action.payload) };
+    if (state && action.payload?.article?.id === state.data.id) {
+      if (action.type === response(UPDATE_ARTICLE)) {
+        return mergeUpdatedArticle(state, action);
+      }
+      // Detaching and undoing (detach or delete) respond with the full article
+      if (action.type === response(DETACH_ARTICLE) || action.type === response(UNDO_ACTION)) {
+        return { ...state, ...fullArticle(action.payload) };
+      }
     }
     return state;
   },

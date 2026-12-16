@@ -34,11 +34,15 @@ const parseTags = (tags) =>
     .map((tag) => tag.trim())
     .filter(Boolean);
 
-// Body is compared without trailing whitespace because the editor normalizes it
+// Compare normalized values: the editor trims/adds trailing newlines, and the server may trim
+// digest and normalize tags (deduplicate / case / whitespace).
+const normalizeTags = (tags) => [...new Set(parseTags(tags).map((tag) => tag.toLowerCase()))];
+
 const isSameAsArticle = ({ text, digest, tags }, article) =>
-  text.trim() === article.body.trim() &&
-  digest === article.digest &&
-  parseTags(tags).join('\n') === article.tags.join('\n');
+  text.trim() === (article.body || '').trim() &&
+  digest.trim() === (article.digest || '').trim() &&
+  normalizeTags(tags).join('\n') ===
+    (article.tags || []).map((tag) => tag.toLowerCase()).join('\n');
 
 export default function ArticleEditorPage() {
   const dispatch = useDispatch();
@@ -181,6 +185,13 @@ function ArticleForm({ articleId, article, loadedArticle }) {
       navigate(`/articles/${savedArticle.id}/edit`, { replace: true });
     } else if (savedArticle.id === article?.id) {
       setBase(savedArticle);
+      // Sync normalized server values for digest and tags so the form matches `base`
+      if (savedArticle.digest !== undefined) {
+        setDigest(savedArticle.digest);
+      }
+      if (savedArticle.tags !== undefined) {
+        setTags(savedArticle.tags.join(', '));
+      }
       setIsStale(false);
       setSavedNotice(true);
       dispatch(resetSaveArticle());

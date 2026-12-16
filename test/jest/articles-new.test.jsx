@@ -747,6 +747,32 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
     });
 
+    it('clears Unsaved changes even when the update response omits body or normalizes digest/tags', async () => {
+      const user = userEvent.setup();
+      await openExisting();
+      updateArticleRequest.mockResolvedValueOnce(
+        okResponse({
+          article: {
+            id: 'article-id',
+            version: 4,
+            digest: 'Existing digest!',
+            tags: ['first', 'second'],
+          },
+        }),
+      );
+
+      await user.type(screen.getByLabelText('Digest'), '!  ');
+      await setBody('# Updated title');
+      expect(screen.getByText('Unsaved changes')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByText('Saved')).toBeVisible();
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+      expect(screen.getByLabelText('Digest')).toHaveValue('Existing digest!');
+    });
+
     it('keeps the draft when saving fails', async () => {
       const user = userEvent.setup();
       createArticleRequest.mockResolvedValue({
