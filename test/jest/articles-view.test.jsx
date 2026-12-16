@@ -43,6 +43,7 @@ function ArticleBody({ showHDRImages = false, ...props }) {
 }
 
 vi.mock('../../src/services/lightbox');
+vi.mock('../../src/components/articles/list', () => ({ default: () => null }));
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -653,7 +654,9 @@ Video **caption**
       mockArticle({ postId: 'post-id', updatedAt }, [post]);
       renderPage();
 
-      const time = await screen.findByText(/^Published/);
+      const publishedLink = await screen.findByRole('link', { name: 'Published' });
+      expect(publishedLink).toHaveAttribute('href', '/david/abc');
+      const time = publishedLink.parentElement;
       expect(time).toHaveTextContent(text);
       expect(time.querySelector('time')).toHaveAttribute(
         'datetime',
