@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
+import cn from 'classnames';
 import { orderBy } from 'lodash-es';
 import { useDispatch, useSelector } from 'react-redux';
+import { faNewspaper } from '@fortawesome/free-regular-svg-icons';
 
 import { combineAsyncStates, initialAsyncState } from '../../redux/async-helpers';
 import { getArticles } from '../../redux/action-creators';
@@ -8,6 +10,8 @@ import { articleListKey } from '../../redux/reducers/articles';
 import { existingArticleURI, newArticleURI } from '../../services/drafts';
 import { Link, useNouter } from '../../services/nouter';
 import { articleURI } from '../../utils/canonical-uri';
+import { splitTitleEmoji } from '../article-card';
+import { Icon } from '../fontawesome-icons';
 import { DraftIndicator } from '../post/draft-indicator';
 import { SignInLink } from '../sign-in-link';
 import { ArticleDates } from './article-header';
@@ -71,9 +75,11 @@ export default function ListPage() {
   }
 
   const users = publishedList?.users || [];
-  const articles = isOwn ? orderBy([...drafts, ...published], mainTime, 'desc') : published;
-  const showOwnEmptyState = isOwn && !tag && articles.length === 0;
-  const showAllEmptyState = !userName && !tag && articles.length === 0;
+  const sortedDrafts = isOwn ? orderBy(drafts, mainTime, 'desc') : emptyArticles;
+  const sortedPublished = orderBy(published, mainTime, 'desc');
+  const isEmpty = sortedDrafts.length === 0 && sortedPublished.length === 0;
+  const showOwnEmptyState = isOwn && !tag && isEmpty;
+  const showAllEmptyState = !userName && !tag && isEmpty;
 
   return (
     <div>
@@ -104,13 +110,19 @@ export default function ListPage() {
       ) : (
         <>
           {isOwn && (
-            <p>
-              <Link to="/articles/new">Create a new article</Link>{' '}
+            <div className={styles.createAction}>
+              <Link to="/articles/new" className="btn btn-primary btn-sm">
+                Create a new article
+              </Link>
               <DraftIndicator draftKey={newArticleURI()} to="/articles/new" />
-            </p>
+            </div>
           )}
-          {/* Drafts are visible to their author only */}
-          <ArticleList articles={articles} users={users} userName={userName} />
+          <ArticleSections
+            drafts={sortedDrafts}
+            published={sortedPublished}
+            users={users}
+            userName={userName}
+          />
         </>
       )}
     </div>
@@ -176,53 +188,95 @@ const mainTime = (article) => (article.postId && article.publishedAt) || article
 // Drafts open in the editor, published articles open for reading
 const editArticleURI = (article) => `/articles/${article.id}/edit`;
 
+function ArticleSections({ drafts, published, users, userName }) {
+  if (drafts.length === 0 && published.length === 0) {
+    return <p>No articles.</p>;
+  }
+  return (
+    <>
+      {published.length > 0 && (
+        <ArticleSection articles={published} users={users} userName={userName} />
+      )}
+      {/* Drafts are visible to their author only */}
+      {drafts.length > 0 && (
+        <ArticleSection title="Drafts" articles={drafts} users={users} userName={userName} />
+      )}
+    </>
+  );
+}
+
 // Without 'userName' (articles of all authors) every article shows its author
-function ArticleList({ articles, users, userName }) {
+function ArticleSection({ title, articles, users, userName }) {
   const authorOf = (article) => users.find(({ id }) => id === article.authorId);
   return (
-    <section>
-      {articles.length === 0 ? (
-        <p>No articles.</p>
-      ) : (
-        <ul>
-          {articles.map((article) => (
-            <li key={article.id}>
-              {!article.postId && '(Draft) '}
-              <strong>
-                <Link
-                  to={
-                    article.postId
-                      ? articleURI(article, userName || authorOf(article)?.username)
-                      : editArticleURI(article)
-                  }
-                >
-                  {article.title}
-                </Link>
-              </strong>
-              {article.digest && <p>{article.digest}</p>}
-              <div>
-                {!userName && authorOf(article) && (
-                  <>
-                    <Link to={`/${authorOf(article).username}`}>
-                      {authorOf(article).screenName || authorOf(article).username}
-                    </Link>
-                    {' · '}
-                  </>
-                )}
-                <ArticleDates
-                  label={article.postId ? 'Published' : 'Created'}
-                  time={mainTime(article)}
-                  updatedAt={article.updatedAt}
-                />{' '}
-                <DraftIndicator
-                  draftKey={existingArticleURI(article.id)}
-                  to={editArticleURI(article)}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className={styles.section} aria-label={title || undefined}>
+      {title && <h2 className={styles.sectionHeading}>{title}</h2>}
+      <ul className={styles.list}>
+        {articles.map((article) => (
+          <li key={article.id}>
+            <ArticleListCard article={article} author={authorOf(article)} userName={userName} />
+          </li>
+        ))}
+      </ul>
     </section>
+  );
+}
+
+function ArticleListCard({ article, author, userName }) {
+  const isDraft = !article.postId;
+  const href = isDraft
+    ? editArticleURI(article)
+    : articleURI(article, userName || author?.username);
+  const tagBase = userName ? `/${encodeURIComponent(userName)}/articles` : '/articles';
+  const { emoji, title } = splitTitleEmoji(article.title);
+
+  return (
+    <article className={cn(styles.card, isDraft && styles.draftCard)}>
+      {emoji ? (
+        <span className={styles.cardEmoji} aria-hidden="true">
+          {emoji}
+        </span>
+      ) : (
+        <Icon icon={faNewspaper} className={styles.cardIcon} />
+      )}
+      <div className={styles.cardBody}>
+        <Link className={styles.cardTitle} to={href}>
+          {title}
+        </Link>
+        {article.digest && <p className={styles.cardDigest}>{article.digest}</p>}
+        <div className={styles.cardFooter}>
+          {article.tags?.length > 0 && (
+            <div className={styles.cardTags} aria-label="Topics">
+              {article.tags.map((topic) => (
+                <Link
+                  key={topic}
+                  className={styles.cardTag}
+                  to={`${tagBase}?tag=${encodeURIComponent(topic)}`}
+                >
+                  {topic}
+                </Link>
+              ))}
+            </div>
+          )}
+          <div className={styles.cardMeta}>
+            {!userName && author && (
+              <>
+                <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
+                {' · '}
+              </>
+            )}
+            <ArticleDates
+              label={isDraft ? 'Created' : 'Published'}
+              time={mainTime(article)}
+              updatedAt={article.updatedAt}
+            />{' '}
+            <DraftIndicator
+              draftKey={existingArticleURI(article.id)}
+              to={editArticleURI(article)}
+            />
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }

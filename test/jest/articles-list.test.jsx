@@ -89,6 +89,7 @@ describe('Articles list', () => {
                 postId: published ? 'post-id' : null,
                 title: published ? 'Published article' : 'Draft article',
                 digest: published ? 'Published digest' : 'Draft digest',
+                tags: published ? ['travel', 'guides'] : [],
                 createdAt: '2026-09-26T10:00:00.000Z',
                 publishedAt: published ? '2026-09-28T10:00:00.000Z' : null,
                 updatedAt: '2026-10-05T10:00:00.000Z',
@@ -112,24 +113,110 @@ describe('Articles list', () => {
       'href',
       '/alice/articles/published-id',
     );
-    // The lists are mixed by date
+    // Published articles come first, followed by a separate Drafts section
+    expect(screen.getByRole('heading', { level: 2, name: 'Drafts' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Published' })).not.toBeInTheDocument();
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Published article');
+    expect(items[0]).toHaveTextContent('Published digest');
     expect(items[1]).toHaveTextContent('Draft article');
+    expect(items[1]).toHaveTextContent('Draft digest');
+    // Topic links are shown on cards that have tags
+    expect(within(items[0]).getByRole('link', { name: 'travel' })).toHaveAttribute(
+      'href',
+      '/alice/articles?tag=travel',
+    );
+    expect(within(items[0]).getByRole('link', { name: 'guides' })).toHaveAttribute(
+      'href',
+      '/alice/articles?tag=guides',
+    );
     // Dates: the publication or creation time, then the update time
     expect(items[0]).toHaveTextContent(/Published .+, updated /);
     expect(items[1]).toHaveTextContent(/Created .+, updated /);
-    // Drafts are marked, published articles are not
-    expect(screen.getByText('Draft article').closest('li')).toHaveTextContent(
-      /^\(Draft\) Draft article/,
-    );
-    expect(screen.getByText('Published article').closest('li')).not.toHaveTextContent('(Draft)');
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
     ).toEqual([
       { published: true, author: 'alice' },
       { published: false, author: 'alice' },
     ]);
+  });
+
+  it('omits section headings when the user has only published articles', async () => {
+    getArticlesRequest.mockImplementation(({ published }) =>
+      Promise.resolve({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            articles: published
+              ? [
+                  {
+                    id: 'published-id',
+                    postId: 'post-id',
+                    title: 'Published article',
+                    digest: 'Published digest',
+                    createdAt: '2026-09-26T10:00:00.000Z',
+                    publishedAt: '2026-09-28T10:00:00.000Z',
+                    updatedAt: '2026-10-05T10:00:00.000Z',
+                  },
+                ]
+              : [],
+            isLastPage: true,
+          }),
+      }),
+    );
+
+    renderList();
+
+    expect(await screen.findByText('Published article')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Drafts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Published' })).not.toBeInTheDocument();
+  });
+
+  it('uses a leading emoji from the title as the card icon', async () => {
+    getArticlesRequest.mockImplementation(({ published }) =>
+      Promise.resolve({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            articles: published
+              ? [
+                  {
+                    id: 'emoji-id',
+                    postId: 'post-1',
+                    title: '🏖️   Beach trip',
+                    digest: '',
+                    createdAt: '2026-09-26T10:00:00.000Z',
+                    publishedAt: '2026-09-28T10:00:00.000Z',
+                    updatedAt: '2026-09-28T10:00:00.000Z',
+                  },
+                  {
+                    id: 'only-emoji-id',
+                    postId: 'post-2',
+                    title: '🏖️',
+                    digest: '',
+                    createdAt: '2026-09-25T10:00:00.000Z',
+                    publishedAt: '2026-09-27T10:00:00.000Z',
+                    updatedAt: '2026-09-27T10:00:00.000Z',
+                  },
+                ]
+              : [],
+            isLastPage: true,
+          }),
+      }),
+    );
+
+    renderList();
+
+    const link = await screen.findByRole('link', { name: 'Beach trip' });
+    const card = link.closest('article');
+    expect(card).toHaveTextContent('🏖️');
+    expect(card.querySelector('svg')).toBeNull();
+
+    // A title consisting solely of an emoji keeps it as the link text with the fallback icon
+    const onlyEmojiLink = screen.getByRole('link', { name: '🏖️' });
+    expect(onlyEmojiLink.closest('article').querySelector('svg')).not.toBeNull();
   });
 
   it('shows an error when loading fails', async () => {
@@ -532,7 +619,7 @@ describe('Articles list', () => {
 
       const link = screen.getByRole('link', { name: 'Create a new article' });
       expect(link).toHaveAttribute('href', '/articles/new');
-      const indicator = within(link.closest('p')).getByRole('link', { name: 'Continue editing' });
+      const indicator = within(link.parentElement).getByRole('link', { name: 'Continue editing' });
       expect(indicator).toHaveAttribute('href', '/articles/new');
 
       await userEvent.click(indicator);
