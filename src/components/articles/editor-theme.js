@@ -7,7 +7,7 @@ export const editorTheme = EditorView.theme({
     borderRadius: '4px',
     color: 'inherit',
     fontFamily: 'inherit',
-    minHeight: '240px',
+    minHeight: '320px',
   },
   '&.cm-focused': {
     borderColor: '#66afe9',
@@ -18,7 +18,7 @@ export const editorTheme = EditorView.theme({
     fontFamily: 'monospace',
   },
   '.cm-content': {
-    minHeight: '216px',
+    minHeight: '296px',
     padding: '12px',
   },
   '.cm-gutters': {
@@ -29,7 +29,7 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-scroller': {
     fontFamily: 'inherit',
-    minHeight: '240px',
+    minHeight: '320px',
     overflow: 'auto',
   },
 });

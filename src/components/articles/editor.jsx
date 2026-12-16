@@ -374,6 +374,24 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
         if (cancelled) {
           void editor.destroy();
         } else {
+          // Crepe's top bar renders plain <button>s without title attributes or row wrappers;
+          // copy tooltips from our markers and mark the media divider so it breaks onto a second row.
+          for (const marker of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-title]')) {
+            marker.closest('button')?.setAttribute('title', marker.dataset.topBarTitle);
+          }
+          mount
+            .querySelector('.milkdown-top-bar .top-bar-heading-button')
+            ?.setAttribute('title', 'Text style');
+          const firstMediaButton = mount
+            .querySelector('.milkdown-top-bar .article-media-btn')
+            ?.closest('button');
+          if (firstMediaButton) {
+            firstMediaButton.previousElementSibling?.classList.add('article-media-break');
+            const label = document.createElement('span');
+            label.className = 'article-media-label';
+            label.textContent = 'Insert:';
+            firstMediaButton.before(label);
+          }
           editorRef.current = editor;
           setReady(true);
         }
@@ -468,6 +486,10 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       <div className={styles.toolbar}>
         {label && <label className={styles.label}>{label}</label>}
         <div className={styles.controls}>
+          {/* A new tab keeps the unsaved article */}
+          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
+            Syntax help
+          </a>
           <div className={styles.modes} role="group" aria-label="Editor mode">
             {[
               ['visual', 'Visual'],
@@ -485,10 +507,6 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
               </button>
             ))}
           </div>
-          {/* A new tab keeps the unsaved article */}
-          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-            Syntax help
-          </a>
         </div>
       </div>
       <input
@@ -542,6 +560,11 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
       <UploadProgress {...uploadProgressProps} allowRetry={false} />
       {mode === 'source' && <SourceEditor value={source} onChange={onSourceChange} />}
+      <span className={styles.hint}>
+        {mode === 'visual'
+          ? 'The first line becomes the article title. You can paste or drop images directly into the text.'
+          : 'Start the first line with # for the article title. Markdown and FreeFeed media tags are supported.'}
+      </span>
     </>
   );
 }

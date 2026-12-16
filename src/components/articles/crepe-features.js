@@ -9,6 +9,7 @@ import { blockConfig } from '@milkdown/kit/plugin/block';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
+import { faImage, faImages, faPlayCircle } from '@fortawesome/free-regular-svg-icons';
 
 import '@milkdown/crepe/theme/classic.css';
 import '@milkdown/crepe/theme/common/block-edit.css';
@@ -22,6 +23,32 @@ import '@milkdown/crepe/theme/common/top-bar.css';
 
 const titlePlaceholder = 'Article title';
 const textPlaceholder = 'Write your article…';
+
+const iconSvg = ({ icon: [width, height, , , path] }) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>`;
+
+const TOP_BAR_TOOLTIPS = {
+  bold: 'Bold',
+  italic: 'Italic',
+  strikethrough: 'Strikethrough',
+  code: 'Inline code',
+  'bullet-list': 'Bulleted list',
+  'ordered-list': 'Numbered list',
+  link: 'Insert link',
+  table: 'Insert table',
+  'code-block': 'Code block',
+  quote: 'Quote',
+  hr: 'Horizontal rule',
+  image: 'Upload an image',
+  gallery: 'Upload a gallery of images',
+  embed: 'Embed a YouTube video',
+};
+
+const MEDIA_ITEMS = [
+  ['image', 'Image', faImage],
+  ['gallery', 'Gallery', faImages],
+  ['embed', 'Embed', faPlayCircle],
+];
 
 const isEmpty = (node, type) => node?.type.name === type && node.content.size === 0;
 const isEmptyDoc = (doc) => doc.childCount === 1 && isEmpty(doc.firstChild, 'paragraph');
@@ -87,23 +114,20 @@ export function addArticleFeatures(crepe, openMediaForm) {
         const list = builder.getGroup('list').group;
         list.items = list.items.filter(({ key }) => key !== 'task-list');
         const media = builder.addGroup('media', 'Media');
-        for (const [type, label] of [
-          ['image', 'Image'],
-          ['embed', 'Embed'],
-          ['gallery', 'Gallery'],
-        ]) {
+        for (const [type, label, icon] of MEDIA_ITEMS) {
           media.addItem(type, {
-            icon: label,
+            icon: `<span class="article-media-btn" data-top-bar-title="${TOP_BAR_TOOLTIPS[type]}">${iconSvg(icon)}<span>${label}</span></span>`,
             active: () => false,
             onRun: () => openMediaForm(type),
           });
         }
-        // Crepe's top bar does not provide accessible names for its icon-only buttons.
+        // Crepe's top bar does not provide accessible names or tooltips for its buttons.
         for (const group of builder.build()) {
           for (const item of group.items) {
             if (group.key !== 'media' && !item.selector) {
               const label = item.key.replaceAll('-', ' ');
-              item.icon = `<span class="sr-only">${label}</span>${item.icon}`;
+              const title = TOP_BAR_TOOLTIPS[item.key] || label;
+              item.icon = `<span class="sr-only" data-top-bar-title="${title}">${label}</span>${item.icon}`;
             }
           }
         }

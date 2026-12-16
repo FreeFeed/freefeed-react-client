@@ -904,10 +904,28 @@ inline ![external](https://outside.example/inline.png)
       window.getSelection().selectAllChildren(visual.querySelector('p'));
       fireEvent(document, new Event('selectionchange'));
     });
-    await act(async () =>
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'bold', exact: true })),
+    const boldButton = screen.getByRole('button', { name: 'bold', exact: true });
+    expect(boldButton).toHaveAttribute('title', 'Bold');
+    expect(screen.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
+      'title',
+      'Upload an image',
     );
+    expect(screen.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
+      'title',
+      'Upload a gallery of images',
+    );
+    expect(screen.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
+      'title',
+      'Embed a YouTube video',
+    );
+    const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
+    expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
+    expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
+      'article-media-break',
+    );
+    await act(async () => fireEvent.pointerDown(boldButton));
     expect(visual.querySelector('strong')).toHaveTextContent('Text');
+    expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
 
     await act(async () => {
       visual.focus();

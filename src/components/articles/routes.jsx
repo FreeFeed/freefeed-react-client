@@ -9,6 +9,7 @@ const ArticlePage = lazyRetry(() => import('./view'));
 const HelpPage = lazyRetry(() => import('./help'));
 
 const PublicLayout = ({ children }) => <Layout authenticatedOnly={false}>{children}</Layout>;
+const NewArticleLayout = ({ children }) => <Layout title="New article">{children}</Layout>;
 const HelpLayout = ({ children }) => (
   <Layout authenticatedOnly={false} title="Writing articles">
     {children}
@@ -32,7 +33,7 @@ export function articlesRoute(rootPath) {
     <>
       <Route path={`${rootPath}`} nest>
         <Switch>
-          <Route path="new" component={Layout}>
+          <Route path="new" component={NewArticleLayout}>
             <ArticleEditorPage />
           </Route>
           <Route path="help" component={HelpLayout}>

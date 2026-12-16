@@ -4,10 +4,13 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   createArticle,
   getArticle,
+  getArticleDraftsFlag,
+  getArticles,
   resetArticle,
   resetSaveArticle,
   updateArticle,
 } from '../../redux/action-creators';
+import { ARTICLE_DRAFTS_LIST_KEY, articleListKey } from '../../redux/reducers/articles';
 import {
   deleteDraft,
   deleteEmptyDraft,
@@ -106,6 +109,7 @@ function ArticleForm({ articleId, article, loadedArticle }) {
   const [isUploading, setIsUploading] = useState(false);
 
   const title = useMemo(() => extractTitle(body), [body]);
+  const isFirstArticle = useHasNoArticles(!articleId, username);
 
   const isFormDirty = base
     ? !isSameAsArticle({ text: body, digest, tags }, base)
@@ -211,15 +215,27 @@ function ArticleForm({ articleId, article, loadedArticle }) {
 
   return (
     <form className={styles.form} onSubmit={onSubmit}>
-      {/* Only own articles are editable, so the author is the current user */}
-      <ArticleHeader
-        article={article}
-        title={title}
-        author={user}
-        post={article && loadedArticle.posts?.find(({ id }) => id === article.postId)}
-        editing
-        unsaved={isFormDirty}
-      />
+      {article && (
+        /* Only own articles are editable, so the author is the current user */
+        <ArticleHeader
+          article={article}
+          title={title}
+          author={user}
+          post={loadedArticle.posts?.find(({ id }) => id === article.postId)}
+          editing
+          unsaved={isFormDirty}
+        />
+      )}
+      {isFirstArticle && (
+        <div className={styles.firstArticle}>
+          <p className={styles.firstArticleTitle}>Ready to write your first article?</p>
+          <p className={styles.firstArticleText}>
+            Start with whatever is on your mind — a story, a guide, a photo essay, or just rough
+            notes. Everything stays a private draft until you decide to publish it, so there is no
+            rush.
+          </p>
+        </div>
+      )}
       <PreventPageLeaving prevent={!saveDrafts && isFormDirty && !saveStatus.success} />
       {isStale && (
         <div className="alert alert-warning">
@@ -247,57 +263,138 @@ function ArticleForm({ articleId, article, loadedArticle }) {
         )
       )}
       <div className={styles.field}>
-        <label htmlFor="article-tags">Topics</label>
-        <input
-          id="article-tags"
-          className={`form-control ${styles.input}`}
-          value={tags}
-          onChange={onTagsChange}
-          placeholder="Comma-separated topics"
-          aria-describedby="article-tags-hint"
-        />
-        <span id="article-tags-hint" className={styles.hint}>
-          The topics of your article, separated by commas. Readers can use them to find other
-          articles on the same topics.
-        </span>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor="article-digest">Digest</label>
-        <textarea
-          id="article-digest"
-          className={`form-control ${styles.textarea}`}
-          value={digest}
-          onChange={onDigestChange}
-          maxLength={2000}
-          rows={3}
-          aria-describedby="article-digest-hint"
-        />
-        <span id="article-digest-hint" className={styles.hint}>
-          This text is shown in the post announcing the article and is used in article search.
-        </span>
-      </div>
-      <div className={styles.field}>
         <ArticleEditor
           key={editorKey}
-          label="Body"
           value={body}
           onChange={onBodyChange}
           onUploadingChange={setIsUploading}
         />
-        <span className={styles.hint}>Use # for the article title.</span>
       </div>
-      <div className={styles.actions}>
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={!body.trim() || saveStatus.loading || isUploading}
-        >
-          {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
-        </button>
-        <Link to={listURI} className="btn btn-default" onClick={onCancel}>
-          Cancel
-        </Link>
+      <div className={styles.details}>
+        <div className={styles.field}>
+          <label htmlFor="article-digest">Digest</label>
+          <textarea
+            id="article-digest"
+            className={`form-control ${styles.textarea}`}
+            value={digest}
+            onChange={onDigestChange}
+            placeholder="A short summary of your article…"
+            maxLength={2000}
+            rows={3}
+            aria-describedby="article-digest-hint"
+          />
+          <span id="article-digest-hint" className={styles.hint}>
+            A short preview shown in the post announcing your article and in article lists, and
+            indexed by search. It helps readers understand what the article is about before opening
+            it.
+          </span>
+        </div>
+        <div className={styles.field}>
+          <div className={styles.fieldHeader}>
+            <label htmlFor="article-tags">Topics</label>
+            <span className={styles.optional}>optional</span>
+          </div>
+          <input
+            id="article-tags"
+            className={`form-control ${styles.input}`}
+            value={tags}
+            onChange={onTagsChange}
+            placeholder="e.g. travel, books, photography"
+            aria-describedby="article-tags-hint"
+          />
+          <span id="article-tags-hint" className={styles.hint}>
+            Comma-separated topics shown in the article header. Readers can click a topic to find
+            other articles on the same subject.
+          </span>
+        </div>
+      </div>
+      <div className={styles.footer}>
+        <div className={styles.actions}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={!body.trim() || saveStatus.loading || isUploading}
+          >
+            {saveStatus.loading ? 'Saving…' : articleId ? 'Save changes' : 'Save draft'}
+          </button>
+          <Link to={listURI} className="btn btn-default" onClick={onCancel}>
+            Cancel
+          </Link>
+        </div>
+        {!articleId && (
+          <p className={styles.hint}>
+            Drafts are visible only to you. Once saved, you can publish the article by attaching it
+            to a post.
+          </p>
+        )}
       </div>
     </form>
   );
+}
+
+// Returns true only once we know the user has neither published articles nor drafts.
+// Reuses already loaded article lists / draft flag to avoid extra requests or flicker.
+function useHasNoArticles(enabled, username) {
+  const dispatch = useDispatch();
+  const publishedKey = username ? articleListKey({ published: true, author: username }) : null;
+  const draftsKey = username ? articleListKey({ published: false, author: username }) : null;
+  const publishedCheckKey = username ? `has-published:${username}` : null;
+
+  const hasPublished = useSelector((state) => {
+    if (!publishedKey) {
+      return null;
+    }
+    if (state.articleListStatuses?.[publishedKey]?.success) {
+      return state.articleLists[publishedKey].articles.length > 0;
+    }
+    if (state.articleListStatuses?.[publishedCheckKey]?.success) {
+      return state.articleLists[publishedCheckKey].articles.length > 0;
+    }
+    return null;
+  });
+
+  const hasDrafts = useSelector((state) => {
+    if (!draftsKey) {
+      return null;
+    }
+    if (state.hasArticleDrafts === true) {
+      return true;
+    }
+    if (state.articleListStatuses?.[draftsKey]?.success) {
+      return state.articleLists[draftsKey].articles.length > 0;
+    }
+    return state.hasArticleDrafts ?? null;
+  });
+
+  const publishedCheckStatus = useSelector(
+    (state) => publishedCheckKey && state.articleListStatuses?.[publishedCheckKey],
+  );
+  const draftsCheckStatus = useSelector(
+    (state) => state.articleListStatuses?.[ARTICLE_DRAFTS_LIST_KEY],
+  );
+
+  useEffect(() => {
+    if (!enabled || !username || hasPublished === true || hasDrafts === true) {
+      return;
+    }
+    if (hasPublished === null && !publishedCheckStatus?.loading && !publishedCheckStatus?.error) {
+      dispatch(getArticles(true, { author: username, limit: 1, listKey: publishedCheckKey }));
+    }
+    if (hasDrafts === null && !draftsCheckStatus?.loading && !draftsCheckStatus?.error) {
+      dispatch(getArticleDraftsFlag());
+    }
+  }, [
+    enabled,
+    username,
+    hasPublished,
+    hasDrafts,
+    publishedCheckKey,
+    publishedCheckStatus?.loading,
+    publishedCheckStatus?.error,
+    draftsCheckStatus?.loading,
+    draftsCheckStatus?.error,
+    dispatch,
+  ]);
+
+  return enabled && hasPublished === false && hasDrafts === false;
 }

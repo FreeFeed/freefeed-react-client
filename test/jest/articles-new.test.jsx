@@ -18,9 +18,12 @@ import {
 import {
   article,
   articleActionStatus,
+  articleLists,
+  articleListStatuses,
   articleLoadStatus,
   articleSaveConflict,
   articleSaveStatus,
+  hasArticleDrafts,
 } from '../../src/redux/reducers/articles';
 import {
   deleteAllDrafts,
@@ -35,6 +38,7 @@ import {
   createAttachment as createAttachmentRequest,
   createArticle as createArticleRequest,
   getArticle as getArticleRequest,
+  getArticles as getArticlesRequest,
   updateArticle as updateArticleRequest,
   getAttachmentsInfo,
 } from '../../src/services/api';
@@ -72,6 +76,7 @@ vi.mock('../../src/services/api', async (importOriginal) => ({
   createAttachment: vi.fn(),
   createArticle: vi.fn(),
   getArticle: vi.fn(),
+  getArticles: vi.fn(),
   updateArticle: vi.fn(),
   getAttachmentsInfo: vi.fn(),
 }));
@@ -129,9 +134,12 @@ describe('Article editor page', { timeout: 20000 }, () => {
   const rootReducer = combineReducers({
     article,
     articleActionStatus,
+    articleLists,
+    articleListStatuses,
     articleLoadStatus,
     articleSaveConflict,
     articleSaveStatus,
+    hasArticleDrafts,
     attachmentUploads,
     attachmentUploadStatuses,
     serverInfo: (state = { attachments: { fileSizeLimit: Infinity } }) => state,
@@ -140,7 +148,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
     user: (state = { frontendPreferences: { saveDrafts: true } }) => state,
   });
 
-  const createTestStore = (saveDrafts) =>
+  const createTestStore = (saveDrafts, initialState = {}) =>
     createStore(
       rootReducer,
       {
@@ -149,6 +157,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
           username: 'alice',
           frontendPreferences: { saveDrafts, timeDisplay: { amPm: false, absolute: false } },
         },
+        ...initialState,
       },
       applyMiddleware(
         draftsMiddleware,
@@ -159,8 +168,8 @@ describe('Article editor page', { timeout: 20000 }, () => {
       ),
     );
 
-  const renderPage = ({ saveDrafts = true } = {}) => {
-    const store = createTestStore(saveDrafts);
+  const renderPage = ({ saveDrafts = true, initialState } = {}) => {
+    const store = createTestStore(saveDrafts, initialState);
 
     render(
       <Provider store={store}>
@@ -186,6 +195,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
     deleteAllDrafts();
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     delete routerParams.articleId;
+    getArticlesRequest.mockImplementation(() => new Promise(() => {}));
     getAttachmentsInfo.mockImplementation(async (ids) => ({
       json: async () => ({
         attachments: ids.map((id) => ({ id, mediaType: 'image', width: 1600, height: 1200 })),
@@ -194,22 +204,121 @@ describe('Article editor page', { timeout: 20000 }, () => {
     }));
   });
 
-  it('renders fields and enables saving once the body is not empty', async () => {
+  it('renders the editor first, followed by Digest and Topics, and enables saving once the body is not empty', async () => {
     renderPage();
 
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Digest')).toBeInTheDocument();
-    expect(screen.getByLabelText('Topics')).toBeInTheDocument();
-    expect(await screen.findByRole('textbox', { name: 'Visual Markdown' })).toHaveAttribute(
-      'contenteditable',
-      'true',
-    );
-    expect(screen.getByText('Use # for the article title.')).toBeInTheDocument();
+    const editor = await screen.findByRole('textbox', { name: 'Visual Markdown' });
+    const digest = screen.getByLabelText('Digest');
+    const topics = screen.getByLabelText('Topics');
+    expect(editor).toHaveAttribute('contenteditable', 'true');
+    expect(editor.compareDocumentPosition(digest)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(digest.compareDocumentPosition(topics)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      screen.getByText(
+        'The first line becomes the article title. You can paste or drop images directly into the text.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Drafts are visible only to you/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', '/alice/articles');
 
+    await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
+    fireEvent.click(screen.getByText('Source'));
+    expect(
+      screen.getByText(
+        'Start the first line with # for the article title. Markdown and FreeFeed media tags are supported.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Visual'));
+
     await setBody('# Hello');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  });
+
+  describe('first article welcome message', () => {
+    const listResponse = (articles) => ({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve({ articles, isLastPage: true }),
+    });
+
+    it('shows a motivating note above the form when the user has no articles yet', async () => {
+      getArticlesRequest.mockResolvedValue(listResponse([]));
+      renderPage();
+
+      expect(await screen.findByText('Ready to write your first article?')).toBeInTheDocument();
+      expect(screen.getByText(/Start with whatever is on your mind/)).toBeInTheDocument();
+      expect(getArticlesRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ published: true, author: 'alice', limit: 1 }),
+        undefined,
+      );
+      expect(getArticlesRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ published: false, limit: 1 }),
+        undefined,
+      );
+    });
+
+    it('reuses already loaded empty lists without extra requests', async () => {
+      renderPage({
+        initialState: {
+          articleLists: {
+            'alice/published': { articles: [] },
+            'alice/drafts': { articles: [] },
+          },
+          articleListStatuses: {
+            'alice/published': { success: true },
+            'alice/drafts': { success: true },
+          },
+        },
+      });
+
+      expect(screen.getByText('Ready to write your first article?')).toBeInTheDocument();
+      expect(getArticlesRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not show the note when the user already has a published article', async () => {
+      getArticlesRequest.mockImplementation(({ published }) =>
+        Promise.resolve(listResponse(published ? [{ id: 'a1' }] : [])),
+      );
+      renderPage();
+
+      await waitFor(() => expect(getArticlesRequest).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText('Ready to write your first article?')).not.toBeInTheDocument();
+    });
+
+    it('does not show the note when the user already has a draft', async () => {
+      renderPage({ initialState: { hasArticleDrafts: true } });
+
+      expect(screen.queryByText('Ready to write your first article?')).not.toBeInTheDocument();
+      expect(getArticlesRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not show the note or check article lists when editing an existing article', async () => {
+      routerParams.articleId = 'article-id';
+      getArticleRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            article: {
+              id: 'article-id',
+              authorId: 'user-id',
+              version: 1,
+              createdAt: '2026-09-27T09:00:00.000Z',
+              updatedAt: '2026-09-27T09:00:00.000Z',
+              digest: '',
+              body: '# Existing',
+              tags: [],
+            },
+          }),
+      });
+      renderPage();
+
+      await screen.findByLabelText('Digest');
+      expect(screen.queryByText('Ready to write your first article?')).not.toBeInTheDocument();
+      expect(getArticlesRequest).not.toHaveBeenCalled();
+    });
   });
 
   it('does not save while an image is uploading', async () => {
@@ -439,20 +548,12 @@ describe('Article editor page', { timeout: 20000 }, () => {
       );
     });
 
-    it('shows the placeholders in the header of a new article', async () => {
+    it('omits the article header placeholders on a new article page', async () => {
       await openNew();
 
-      const title = document.querySelector('header h1');
-      expect(title).toHaveTextContent('Article title (Draft)');
-      expect(screen.getByText('Article date')).toBeVisible();
-      expect(screen.getByRole('link', { name: 'alice' })).toHaveAttribute(
-        'href',
-        '/alice/articles',
-      );
+      expect(document.querySelector('header')).toBeNull();
+      expect(screen.queryByText('Article date')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
-
-      await setBody('# New title');
-      expect(title).toHaveTextContent('New title (Draft)');
     });
 
     it('does not create a draft when a new article page is opened', async () => {
