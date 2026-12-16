@@ -509,22 +509,25 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
     const editorText = () => screen.getByRole('textbox', { name: 'Visual Markdown' }).textContent;
 
-    it('shows the article header with the title of the edited text', async () => {
+    it('shows a compact status bar without duplicate title or author when editing an article', async () => {
       await openExisting();
 
-      const title = document.querySelector('header h1');
-      expect(title).toHaveTextContent('Existing article (Draft)');
+      expect(document.querySelector('header h1')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'alice' })).not.toBeInTheDocument();
+      expect(screen.getByText('Draft')).toBeVisible();
+      expect(screen.getByText(/^Created/)).toBeVisible();
       expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute(
         'href',
         '/articles/article-id',
       );
       expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-
-      await setBody('# Changed title');
-      expect(title).toHaveTextContent('Changed title (Draft)');
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     });
 
-    it('offers to save the unsaved changes instead of publishing', async () => {
+    it('marks unsaved changes and disables Publish without showing a top Save button', async () => {
       await openExisting();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
       expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
@@ -534,8 +537,9 @@ describe('Article editor page', { timeout: 20000 }, () => {
 
       expect(screen.getByText('Unsaved changes')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() =>
         expect(updateArticleRequest).toHaveBeenCalledWith(
           expect.objectContaining({

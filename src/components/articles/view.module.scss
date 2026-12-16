@@ -1,3 +1,5 @@
+@use '../../../styles/helvetica/dark-vars.scss';
+
 .article {
   margin: 0 auto;
   max-width: 760px;
@@ -5,9 +7,28 @@
 }
 
 .title {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
   font-size: 32px;
+  gap: 10px;
   line-height: 1.2;
   margin: 0;
+}
+
+.draftBadge {
+  background: rgb(127 127 127 / 0.14);
+  border: 1px solid rgb(127 127 127 / 0.3);
+  border-radius: 999px;
+  color: #666;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 2px 9px;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-lighter;
+  }
 }
 
 .header {
@@ -17,23 +38,67 @@
   margin-bottom: 24px;
 }
 
+.editBar {
+  align-items: center;
+  border-bottom: 1px solid rgb(127 127 127 / 0.2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 12px;
+}
+
 .comments {
   margin: 0;
 }
 
 .meta {
-  align-items: baseline;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.metaInfo {
+  align-items: center;
+  color: #666;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  opacity: 0.7;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-darker;
+  }
+}
+
+.unsaved {
+  color: #a96700;
+  font-weight: 600;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$accent-color;
+  }
 }
 
 .actions {
-  align-items: baseline;
+  align-items: center;
   display: flex;
-  gap: 12px;
+  gap: 6px;
   margin-left: auto;
+}
+
+.moreButton {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 30px;
+  min-width: 30px;
+  padding-left: 7px;
+  padding-right: 7px;
+
+  svg {
+    height: 14px;
+    width: 14px;
+  }
 }
 
 .body {
@@ -254,8 +319,4 @@
   .title {
     font-size: 28px;
   }
-}
-
-.muted {
-  opacity: 0.5;
 }

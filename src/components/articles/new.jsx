@@ -26,7 +26,6 @@ import { Link, useNouter } from '../../services/nouter';
 import { PreventPageLeaving } from '../prevent-page-leaving';
 import ArticleEditor from './editor';
 import { ArticleHeader } from './article-header';
-import { extractTitle } from './article-mdast';
 import styles from './new.module.scss';
 
 const parseTags = (tags) =>
@@ -108,7 +107,6 @@ function ArticleForm({ articleId, article, loadedArticle }) {
   const [editorKey, setEditorKey] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
 
-  const title = useMemo(() => extractTitle(body), [body]);
   const isFirstArticle = useHasNoArticles(!articleId, username);
 
   const isFormDirty = base
@@ -219,7 +217,6 @@ function ArticleForm({ articleId, article, loadedArticle }) {
         /* Only own articles are editable, so the author is the current user */
         <ArticleHeader
           article={article}
-          title={title}
           author={user}
           post={loadedArticle.posts?.find(({ id }) => id === article.postId)}
           editing

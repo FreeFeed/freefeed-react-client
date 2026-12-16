@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Provider, useStore } from 'react-redux';
+import { faEye } from '@fortawesome/free-regular-svg-icons';
+import { faCode } from '@fortawesome/free-solid-svg-icons';
 import { EditorView, minimalSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
@@ -22,7 +24,7 @@ import ArticleBody from './body';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
 import { editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
-import { addArticleFeatures } from './crepe-features';
+import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
 import {
   getMediaInsertPos,
   insertUploaded,
@@ -30,6 +32,7 @@ import {
   useMilkdownUpload,
 } from './milkdown-upload';
 import { removeGalleryImage, reorderGallery } from './gallery-order';
+import { Icon } from '../fontawesome-icons';
 import { UploadProgress } from '../uploader/progress';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './editor.module.scss';
@@ -191,7 +194,24 @@ function mediaView(store) {
   };
 }
 
-function SourceEditor({ value, onChange }) {
+function insertInSource(view, snippet) {
+  if (!view) {
+    return;
+  }
+  const { from, to } = view.state.selection.main;
+  const { doc } = view.state;
+  const before = from > 0 && doc.sliceString(from - 1, from) !== '\n' ? '\n\n' : '';
+  const after = to < doc.length && doc.sliceString(to, to + 1) !== '\n' ? '\n\n' : '';
+  const text = `${before}${snippet}${after}`;
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+function SourceEditor({ value, onChange, viewRef }) {
   const ref = useRef(null);
   useEffect(() => {
     const view = new EditorView({
@@ -213,7 +233,11 @@ function SourceEditor({ value, onChange }) {
         }),
       ],
     });
-    return () => view.destroy();
+    viewRef.current = view;
+    return () => {
+      viewRef.current = null;
+      view.destroy();
+    };
     // The source view owns its document until the mode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -227,6 +251,8 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   onChangeRef.current = onChange;
   const ref = useRef(null);
   const editorRef = useRef(null);
+  const sourceViewRef = useRef(null);
+  const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
@@ -237,7 +263,20 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   const [insertError, setInsertError] = useState('');
   const fileInputRef = useRef(null);
   const galleryPicker = useRef(false);
-  const { uploader, uploadImages, isUploading, uploadProgressProps } = useMilkdownUpload();
+  const { uploader, uploadImages, uploadImagesMarkdown, isUploading, uploadProgressProps } =
+    useMilkdownUpload();
+
+  const openMediaForm = useCallback((type) => {
+    if (type === 'embed') {
+      setMediaUrls('');
+      setInsertError('');
+      dialogRef.current.showModal();
+    } else {
+      galleryPicker.current = type === 'gallery';
+      fileInputRef.current.multiple = galleryPicker.current;
+      fileInputRef.current.click();
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,24 +284,14 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     ref.current.appendChild(mount);
     // Crepe's top bar handles pointerdown only; native keyboard activation emits click.
     mount.addEventListener('click', (event) => {
-      if (event.detail === 0) {
+      if (event.detail === 0 && !event.target.closest('.article-mode-slot')) {
         event.target
           .closest('.milkdown-top-bar button')
           ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
-    addArticleFeatures(crepe, (type) => {
-      if (type === 'embed') {
-        setMediaUrls('');
-        setInsertError('');
-        dialogRef.current.showModal();
-      } else {
-        galleryPicker.current = type === 'gallery';
-        fileInputRef.current.multiple = galleryPicker.current;
-        fileInputRef.current.click();
-      }
-    });
+    addArticleFeatures(crepe, openMediaForm);
     const editor = crepe.editor
       .config((ctx) => {
         ctx.get(listenerCtx).markdownUpdated((_ctx, markdown) => onChangeRef.current?.(markdown));
@@ -386,11 +415,19 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
             .querySelector('.milkdown-top-bar .article-media-btn')
             ?.closest('button');
           if (firstMediaButton) {
-            firstMediaButton.previousElementSibling?.classList.add('article-media-break');
-            const label = document.createElement('span');
-            label.className = 'article-media-label';
-            label.textContent = 'Insert:';
-            firstMediaButton.before(label);
+            const mediaBreak = firstMediaButton.previousElementSibling;
+            mediaBreak?.classList.add('article-media-break');
+            const modeSlot = document.createElement('span');
+            modeSlot.className = 'article-mode-slot';
+            mediaBreak?.before(modeSlot);
+            const labelEl = document.createElement('span');
+            labelEl.className = 'article-media-label';
+            labelEl.textContent = 'Insert:';
+            firstMediaButton.before(labelEl);
+            const helpSlot = document.createElement('span');
+            helpSlot.className = 'article-help-slot';
+            firstMediaButton.parentElement?.append(helpSlot);
+            setTopBarSlots({ mode: modeSlot, help: helpSlot });
           }
           editorRef.current = editor;
           setReady(true);
@@ -406,12 +443,13 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     return () => {
       cancelled = true;
       editorRef.current = null;
+      setTopBarSlots({ mode: null, help: null });
       if (editor.status === 'Created') {
         void editor.destroy();
       }
       mount.remove();
     };
-  }, [store, uploader, initialValue]);
+  }, [store, uploader, initialValue, openMediaForm]);
 
   useEffect(() => onUploadingChange?.(isUploading), [isUploading, onUploadingChange]);
 
@@ -445,9 +483,18 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     input.value = '';
     if (files.length > 0) {
       const gallery = galleryPicker.current;
-      editorRef.current?.action((ctx) =>
-        insertUploaded(ctx, (schema) => uploadImages(files, schema, { gallery })),
-      );
+      if (mode === 'source') {
+        void uploadImagesMarkdown(files, { gallery }).then((uploaded) => {
+          if (uploaded) {
+            insertInSource(sourceViewRef.current, uploaded.markdown);
+          }
+          return null;
+        });
+      } else {
+        editorRef.current?.action((ctx) =>
+          insertUploaded(ctx, (schema) => uploadImages(files, schema, { gallery })),
+        );
+      }
     }
   };
 
@@ -460,55 +507,37 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       setInsertError('Enter a YouTube video URL.');
       return;
     }
-    const source = `<Embed>${new URL(url).href}</Embed>`;
-    editorRef.current.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
-      const node = view.state.schema.nodes.article_embed.create({ source });
-      const tr = view.state.tr;
-      const { from } = view.state.selection;
-      const position = getMediaInsertPos(view.state.doc, from);
-      if (position !== from) {
-        tr.insert(position, node);
-        tr.setSelection(TextSelection.create(tr.doc, position + 1));
-      } else {
-        tr.replaceSelectionWith(node);
-      }
-      view.dispatch(tr.scrollIntoView());
-    });
+    const embedSource = `<Embed>${new URL(url).href}</Embed>`;
+    if (mode === 'source') {
+      insertInSource(sourceViewRef.current, embedSource);
+    } else {
+      editorRef.current.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        const node = view.state.schema.nodes.article_embed.create({ source: embedSource });
+        const tr = view.state.tr;
+        const { from } = view.state.selection;
+        const position = getMediaInsertPos(view.state.doc, from);
+        if (position !== from) {
+          tr.insert(position, node);
+          tr.setSelection(TextSelection.create(tr.doc, position + 1));
+        } else {
+          tr.replaceSelectionWith(node);
+        }
+        view.dispatch(tr.scrollIntoView());
+      });
+    }
     dialogRef.current.close();
   };
 
   // The modal dialog moves focus away; the editor keeps its selection in state.
-  const focusEditor = () => editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());
+  const focusEditor = () =>
+    mode === 'source'
+      ? sourceViewRef.current?.focus()
+      : editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());
 
   return (
     <>
-      <div className={styles.toolbar}>
-        {label && <label className={styles.label}>{label}</label>}
-        <div className={styles.controls}>
-          {/* A new tab keeps the unsaved article */}
-          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-            Syntax help
-          </a>
-          <div className={styles.modes} role="group" aria-label="Editor mode">
-            {[
-              ['visual', 'Visual'],
-              ['source', 'Source'],
-            ].map(([value, text]) => (
-              <button
-                type="button"
-                key={value}
-                className={`btn btn-default btn-sm ${mode === value ? 'active' : ''}`}
-                aria-pressed={mode === value}
-                disabled={isUploading || (!ready && (value === 'visual' || !error))}
-                onClick={() => selectMode(value)}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+      {label && <label className={styles.label}>{label}</label>}
       <input
         type="file"
         accept="image/*"
@@ -558,8 +587,65 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
       <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
+      {mode === 'visual' &&
+        topBarSlots.mode &&
+        createPortal(
+          <button
+            type="button"
+            className={`top-bar-item ${styles.modeButton}`}
+            disabled={isUploading}
+            title="Switch to Markdown source"
+            onClick={() => selectMode('source')}
+          >
+            <Icon icon={faCode} /> Source
+          </button>,
+          topBarSlots.mode,
+        )}
+      {mode === 'visual' &&
+        topBarSlots.help &&
+        createPortal(
+          /* A new tab keeps the unsaved article */
+          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
+            Syntax help
+          </a>,
+          topBarSlots.help,
+        )}
       <UploadProgress {...uploadProgressProps} allowRetry={false} />
-      {mode === 'source' && <SourceEditor value={source} onChange={onSourceChange} />}
+      {mode === 'source' && (
+        <div className={styles.source}>
+          <div className={styles.sourceBar}>
+            <span className={styles.sourceBarLabel}>Insert:</span>
+            {MEDIA_ITEMS.map(([type, text, icon]) => (
+              <button
+                type="button"
+                key={type}
+                className={styles.sourceBarButton}
+                disabled={isUploading}
+                title={TOP_BAR_TOOLTIPS[type]}
+                onClick={() => openMediaForm(type)}
+              >
+                <Icon icon={icon} /> {text}
+              </button>
+            ))}
+            <div className={styles.sourceBarRight}>
+              {/* A new tab keeps the unsaved article */}
+              <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
+                Syntax help
+              </a>
+              <button
+                type="button"
+                className={`${styles.sourceBarButton} ${styles.modeButton}`}
+                disabled={isUploading || !ready}
+                title="Switch to visual editor"
+                onClick={() => selectMode('visual')}
+              >
+                <Icon icon={faEye} /> Visual
+              </button>
+            </div>
+          </div>
+          <SourceEditor value={source} onChange={onSourceChange} viewRef={sourceViewRef} />
+        </div>
+      )}
       <span className={styles.hint}>
         {mode === 'visual'
           ? 'The first line becomes the article title. You can paste or drop images directly into the text.'

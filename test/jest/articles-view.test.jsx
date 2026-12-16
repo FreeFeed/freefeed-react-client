@@ -709,7 +709,7 @@ Video **caption**
         'datetime',
         new Date(1761658642562).toISOString(),
       );
-      expect(screen.queryByText('(Draft)')).not.toBeInTheDocument();
+      expect(screen.queryByText('Draft')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
@@ -717,7 +717,7 @@ Video **caption**
       mockArticle({});
       renderPage();
 
-      expect(await screen.findByText('(Draft)')).toBeVisible();
+      expect(await screen.findByText('Draft')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
       expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
       expect(screen.queryByText(/comment/)).not.toBeInTheDocument();
@@ -727,7 +727,7 @@ Video **caption**
       mockArticle({ authorId: 'someone-else' });
       renderPage();
 
-      expect(await screen.findByText('(Draft)')).toBeVisible();
+      expect(await screen.findByText('Draft')).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
@@ -741,18 +741,21 @@ Video **caption**
       expect(history.location.pathname).toBe('/');
     });
 
-    it('shows the Unpublish button to the author of a published article', async () => {
+    it('shows the Unpublish action in the More actions menu to the author of a published article', async () => {
       mockArticle({ postId: 'post-id' }, [post]);
       renderPage();
 
-      expect(await screen.findByRole('button', { name: 'Unpublish' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      expect(screen.getByRole('button', { name: 'Unpublish' })).toBeVisible();
     });
 
-    it('does not show the Unpublish button to others', async () => {
+    it('does not show the More actions menu or Unpublish to others', async () => {
       mockArticle({ authorId: 'someone-else', postId: 'post-id' }, [post]);
       renderPage();
 
       await screen.findByRole('heading', { name: /^Article title/ });
+      expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Unpublish' })).not.toBeInTheDocument();
     });
 
@@ -780,9 +783,10 @@ Video **caption**
       });
       renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
 
-      expect(await screen.findByText('(Draft)')).toBeVisible();
+      expect(await screen.findByText('Draft')).toBeVisible();
       expect(detachArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
       expect(screen.getByRole('button', { name: 'Publish' })).toBeVisible();
       expect(screen.queryByRole('link', { name: 'Add your comment' })).not.toBeInTheDocument();
@@ -797,7 +801,8 @@ Video **caption**
       });
       renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Unpublish' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }));
 
       expect(await screen.findByText(/Cannot change the article/)).toBeVisible();
       expect(screen.getByRole('link', { name: 'Add your comment' })).toBeVisible();
@@ -991,11 +996,12 @@ Video **caption**
         json: () => Promise.resolve(body),
       });
 
-    it('shows the Delete button to the author only', async () => {
+    it('shows the Delete action to the author only', async () => {
       mockArticle({ authorId: 'someone-else' });
       renderPage();
 
       await screen.findByRole('heading', { name: /^Article title/ });
+      expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     });
 
@@ -1013,7 +1019,8 @@ Video **caption**
       confirmResult = false;
       const history = renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
       expect(window.confirm).toHaveBeenCalled();
       expect(deleteArticleRequest).not.toHaveBeenCalled();
@@ -1027,7 +1034,8 @@ Video **caption**
       const paths = [];
       history.listen(({ location }) => paths.push(location.pathname));
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
       await waitFor(() => expect(paths).toContain('/david/articles'));
       expect(deleteArticleRequest.mock.calls[0][0]).toEqual({ articleId: 'article-id' });
@@ -1038,7 +1046,8 @@ Video **caption**
       mockDeletion(403, { err: 'Forbidden' });
       const history = renderPage();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
       expect(await screen.findByText(/Cannot change the article: Forbidden/)).toBeVisible();
       expect(history.location.pathname).toBe('/david/articles/article-id');

@@ -1,24 +1,12 @@
 @use '../../../styles/helvetica/dark-vars.scss';
 
-.toolbar {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-}
-
 .label {
   margin: 0;
 }
 
-.controls {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  margin-left: auto;
-}
-
 .help {
   font-size: 12px;
+  padding: 0 4px;
 }
 
 .hint {
@@ -30,9 +18,111 @@
   }
 }
 
-.modes {
+.modeButton {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  line-height: 1;
+  padding: 2px 8px;
+
+  svg {
+    height: 13px;
+    width: 13px;
+  }
+}
+
+.source {
+  :global(.cm-editor) {
+    :global(.dark-theme) & {
+      border-color: dark-vars.$separator-color;
+    }
+  }
+}
+
+.sourceBar {
+  align-items: center;
+  background: #f5f5f5;
+  border: 1px solid #ccc;
+  border-bottom: 1px solid rgb(119 119 119 / 0.35);
+  border-radius: 4px 4px 0 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  padding: 4px 6px;
+
+  :global(.dark-theme) & {
+    background: dark-vars.$bg-color;
+    border-color: dark-vars.$separator-color;
+  }
+}
+
+.sourceBarLabel {
+  color: #555;
+  font-size: 13px;
+  padding: 0 2px;
+  user-select: none;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-lighter;
+  }
+}
+
+.sourceBarButton {
+  align-items: center;
+  background: #fff;
+  border: 1px solid rgb(119 119 119 / 0.35);
+  border-radius: 4px;
+  color: #333;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  gap: 6px;
+  height: 28px;
+  line-height: 1;
+  padding: 2px 8px;
+
+  svg {
+    color: #555;
+    fill: currentcolor;
+    height: 14px;
+    width: 14px;
+  }
+
+  &:hover:not(:disabled) {
+    background: #eee;
+    border-color: rgb(119 119 119 / 0.65);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #66afe9;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  :global(.dark-theme) & {
+    background: dark-vars.$bg-color-lighter;
+    border-color: color-mix(in srgb, #{dark-vars.$separator-color}, transparent 35%);
+    color: dark-vars.$text-color;
+
+    svg {
+      color: dark-vars.$text-color-lighter;
+    }
+
+    &:hover:not(:disabled) {
+      background: dark-vars.$bg-color-lightest;
+      border-color: dark-vars.$separator-color;
+    }
+  }
+}
+
+.sourceBarRight {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .visual {
@@ -177,6 +267,24 @@
     font-size: 13px;
     padding: 0 2px;
     user-select: none;
+  }
+
+  :global(.milkdown-top-bar .article-mode-slot),
+  :global(.milkdown-top-bar .article-help-slot) {
+    align-items: center;
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  :global(.milkdown-top-bar .article-mode-slot .top-bar-item) {
+    gap: 6px;
+    padding: 2px 8px;
+
+    svg {
+      color: var(--crepe-color-on-surface-variant);
+      height: 14px;
+      width: 14px;
+    }
   }
 
   :global(.milkdown-top-bar .top-bar-heading-selector) {

@@ -1,24 +1,30 @@
 /* global CONFIG */
+import cn from 'classnames';
+import { Portal } from 'react-portal';
 import { useDispatch, useSelector } from 'react-redux';
+import { faEyeSlash, faTrashAlt } from '@fortawesome/free-regular-svg-icons';
 import { faGlobeAmericas, faLock, faUserFriends } from '@fortawesome/free-solid-svg-icons';
 
 import { deleteArticle, detachArticle, setArticleToPublish } from '../../redux/action-creators';
 import { Link, useNouter } from '../../services/nouter';
+import { ButtonLink } from '../button-link';
 import TimeDisplay from '../time-display';
 import { Icon } from '../fontawesome-icons';
+import { faEllipsis } from '../fontawesome-custom-icons';
+import { BOTTOM_LEFT, CLOSE_ON_CLICK_OUTSIDE } from '../hooks/drop-down';
+import { useDropDownKbd } from '../hooks/drop-down-kbd';
+import menuStyles from '../dropdown-menu.module.scss';
 import styles from './view.module.scss';
 
 /**
- * The article title, author, date (of the announcement post, if published) and the
- * author actions. Used on the reading page (with likes and comments as children) and
- * on the editor page, where the title follows the edited text and Edit is replaced
- * by View. A new article (no `article`) has placeholders instead of the title and date.
+ * Full article header on the reading/preview page (title, draft badge, author, dates,
+ * author actions, and optional likes/comments children), or a compact status/action bar
+ * on the editor page (without the duplicate title and author name).
  */
 export function ArticleHeader({
   article,
   author,
   post,
-  title = article?.title,
   editing = false,
   unsaved = false,
   children,
@@ -26,48 +32,74 @@ export function ArticleHeader({
   const actionStatus = useSelector((state) => state.articleActionStatus);
   const isOwn = useSelector((state) => state.user?.id) === article?.authorId;
 
+  const dates = article.postId ? (
+    post && (
+      <ArticleDates
+        label="Published"
+        labelTo={author && `/${author.username}/${post.shortId}`}
+        time={+post.createdAt}
+        updatedAt={article.updatedAt}
+      />
+    )
+  ) : (
+    <ArticleDates label="Created" time={article.createdAt} updatedAt={article.updatedAt} />
+  );
+
+  const actions = isOwn && (
+    <AuthorActions
+      article={article}
+      editing={editing}
+      unsaved={unsaved}
+      disabled={actionStatus.loading}
+    />
+  );
+
   return (
     <>
-      <header className={styles.header}>
-        <h1 className={styles.title}>
-          {title || <span className={styles.muted}>Article title</span>}
-          {!article?.postId && <span className={styles.muted}> (Draft)</span>}
-        </h1>
-        <div className={styles.meta}>
-          {post && <PostPrivacyIcon post={post} />}
-          {author && (
-            <>
-              <Link to={`/${author.username}/articles`}>
-                {author.screenName || author.username}
-              </Link>
-              <span aria-hidden="true">·</span>
-            </>
-          )}
-          {!article ? (
-            <span>Article date</span>
-          ) : article.postId ? (
-            post && (
-              <ArticleDates
-                label="Published"
-                labelTo={author && `/${author.username}/${post.shortId}`}
-                time={+post.createdAt}
-                updatedAt={article.updatedAt}
-              />
-            )
-          ) : (
-            <ArticleDates label="Created" time={article.createdAt} updatedAt={article.updatedAt} />
-          )}
-          {isOwn && (
-            <AuthorActions
-              article={article}
-              editing={editing}
-              unsaved={unsaved}
-              disabled={actionStatus.loading}
-            />
-          )}
-        </div>
-        {children}
-      </header>
+      {editing ? (
+        <header className={styles.editBar}>
+          <div className={styles.metaInfo}>
+            {!article.postId && <span className={styles.draftBadge}>Draft</span>}
+            {post && <PostPrivacyIcon post={post} />}
+            {dates}
+            {unsaved && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className={styles.unsaved}>Unsaved changes</span>
+              </>
+            )}
+          </div>
+          {actions}
+        </header>
+      ) : (
+        <header className={styles.header}>
+          <h1 className={styles.title}>
+            {article.title}
+            {!article.postId && (
+              <>
+                {' '}
+                <span className={styles.draftBadge}>Draft</span>
+              </>
+            )}
+          </h1>
+          <div className={styles.meta}>
+            <div className={styles.metaInfo}>
+              {post && <PostPrivacyIcon post={post} />}
+              {author && (
+                <>
+                  <Link to={`/${author.username}/articles`}>
+                    {author.screenName || author.username}
+                  </Link>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              {dates}
+            </div>
+            {actions}
+          </div>
+          {children}
+        </header>
+      )}
       {actionStatus.error && (
         <p className="alert alert-danger">Cannot change the article: {actionStatus.errorText}</p>
       )}
@@ -136,33 +168,14 @@ function AuthorActions({ article, editing, unsaved, disabled }) {
     );
 
   return (
-    <span className={styles.actions}>
-      {unsaved && (
-        <>
-          <span>Unsaved changes</span>
-          {/* The header is inside the editor form */}
-          <button type="submit" className="btn btn-primary btn-xs">
-            Save
-          </button>
-        </>
-      )}
-      {article.postId ? (
-        <button
-          type="button"
-          className="btn btn-default btn-xs"
-          onClick={unpublish}
-          disabled={disabled}
-          title="Make the article a draft again; the post stays as a regular post"
-        >
-          Unpublish
-        </button>
-      ) : (
+    <div className={styles.actions}>
+      {!article.postId && (
         // The saved version is published, so the changes must be saved first
         <button
           type="button"
-          className="btn btn-success btn-xs"
+          className="btn btn-success btn-sm"
           onClick={publish}
-          disabled={unsaved}
+          disabled={unsaved || disabled}
           title={unsaved ? 'Save the changes before publishing' : undefined}
         >
           Publish
@@ -170,13 +183,88 @@ function AuthorActions({ article, editing, unsaved, disabled }) {
       )}
       {/* The reading page replaces this URL with the canonical one */}
       {editing ? (
-        <Link to={`/articles/${article.id}`}>View</Link>
+        <Link to={`/articles/${article.id}`} className="btn btn-default btn-sm">
+          View
+        </Link>
       ) : (
-        <Link to={`/articles/${article.id}/edit`}>Edit</Link>
+        <Link to={`/articles/${article.id}/edit`} className="btn btn-default btn-sm">
+          Edit
+        </Link>
       )}
-      <button type="button" className="btn btn-default btn-xs" onClick={remove} disabled={disabled}>
-        Delete
+      <MoreActionsMenu
+        published={!!article.postId}
+        disabled={disabled}
+        onUnpublish={unpublish}
+        onDelete={remove}
+      />
+    </div>
+  );
+}
+
+function MoreActionsMenu({ published, disabled, onUnpublish, onDelete }) {
+  const { opened, toggle, pivotRef, menuRef, close } = useDropDownKbd({
+    closeOn: CLOSE_ON_CLICK_OUTSIDE,
+    position: BOTTOM_LEFT,
+  });
+
+  const run = (action) => (event) => {
+    event.preventDefault();
+    close();
+    action();
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        ref={pivotRef}
+        className={`btn btn-default btn-sm ${styles.moreButton}`}
+        onClick={toggle}
+        disabled={disabled}
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={opened}
+        title="More actions"
+      >
+        <Icon icon={faEllipsis} />
       </button>
-    </span>
+      {opened && (
+        <Portal>
+          <ul ref={menuRef} className={menuStyles.list}>
+            {published && (
+              <li className={menuStyles.item}>
+                <ButtonLink
+                  className={menuStyles.link}
+                  onClick={run(onUnpublish)}
+                  disabled={disabled}
+                  title="Make the article a draft again; the post stays as a regular post"
+                >
+                  <span className={menuStyles.iconicCentered}>
+                    <span className={menuStyles.iconicIcon}>
+                      <Icon icon={faEyeSlash} />
+                    </span>
+                    <span>Unpublish</span>
+                  </span>
+                </ButtonLink>
+              </li>
+            )}
+            <li className={menuStyles.item}>
+              <ButtonLink
+                className={cn(menuStyles.link, menuStyles.danger)}
+                onClick={run(onDelete)}
+                disabled={disabled}
+              >
+                <span className={menuStyles.iconicCentered}>
+                  <span className={menuStyles.iconicIcon}>
+                    <Icon icon={faTrashAlt} />
+                  </span>
+                  <span>Delete</span>
+                </span>
+              </ButtonLink>
+            </li>
+          </ul>
+        </Portal>
+      )}
+    </>
   );
 }

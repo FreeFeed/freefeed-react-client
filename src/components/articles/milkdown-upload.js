@@ -68,8 +68,8 @@ export function useMilkdownUpload() {
     return () => uploads.clear();
   }, []);
 
-  const uploadImages = useCallback(
-    async (files, schema, { gallery = false } = {}) => {
+  const uploadImagesMarkdown = useCallback(
+    async (files, { gallery = false } = {}) => {
       const images = Array.from(files).filter((file) => file.type.startsWith('image/'));
       const uploads = Promise.all(
         images.map(
@@ -92,15 +92,35 @@ export function useMilkdownUpload() {
         })
         .join('\n\n');
       if (!markdown) {
-        return [];
+        return null;
       }
-      return gallery || images.length > 1
-        ? schema.nodes.article_gallery.create({ source: `<Gallery>\n${markdown}\n</Gallery>` })
-        : schema.nodes.article_image.create({ source: markdown });
+      const isGallery = gallery || images.length > 1;
+      return {
+        markdown: isGallery ? `<Gallery>\n${markdown}\n</Gallery>` : markdown,
+        isGallery,
+      };
     },
     [uploadFile],
   );
+  const uploadImages = useCallback(
+    async (files, schema, options) => {
+      const uploaded = await uploadImagesMarkdown(files, options);
+      if (!uploaded) {
+        return [];
+      }
+      return uploaded.isGallery
+        ? schema.nodes.article_gallery.create({ source: uploaded.markdown })
+        : schema.nodes.article_image.create({ source: uploaded.markdown });
+    },
+    [uploadImagesMarkdown],
+  );
   const uploader = useCallback((files, schema) => uploadImages(files, schema), [uploadImages]);
 
-  return { uploader, uploadImages, isUploading: pendingCount > 0, uploadProgressProps };
+  return {
+    uploader,
+    uploadImages,
+    uploadImagesMarkdown,
+    isUploading: pendingCount > 0,
+    uploadProgressProps,
+  };
 }

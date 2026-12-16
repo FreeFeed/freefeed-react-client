@@ -27,7 +27,7 @@ const textPlaceholder = 'Write your article…';
 const iconSvg = ({ icon: [width, height, , , path] }) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>`;
 
-const TOP_BAR_TOOLTIPS = {
+export const TOP_BAR_TOOLTIPS = {
   bold: 'Bold',
   italic: 'Italic',
   strikethrough: 'Strikethrough',
@@ -44,7 +44,7 @@ const TOP_BAR_TOOLTIPS = {
   embed: 'Embed a YouTube video',
 };
 
-const MEDIA_ITEMS = [
+export const MEDIA_ITEMS = [
   ['image', 'Image', faImage],
   ['gallery', 'Gallery', faImages],
   ['embed', 'Embed', faPlayCircle],

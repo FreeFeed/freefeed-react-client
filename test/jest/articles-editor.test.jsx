@@ -918,6 +918,11 @@ inline ![external](https://outside.example/inline.png)
       'title',
       'Embed a YouTube video',
     );
+    const sourceButton = screen.getByRole('button', { name: 'Source', exact: true });
+    expect(sourceButton.closest('.milkdown-top-bar')).not.toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Syntax help' }).closest('.milkdown-top-bar'),
+    ).not.toBeNull();
     const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
     expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
@@ -1127,6 +1132,47 @@ inline ![external](https://outside.example/inline.png)
     const id = '11111111-2222-3333-4444-555555555555';
     await act(async () => finish({ attachments: { id, fileName: file.name, mediaType: 'image' } }));
     await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false));
+    await act(async () => unmount());
+  });
+
+  it('supports uploading images and embedding videos from the source mode toolbar', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    createAttachment.mockResolvedValue({
+      attachments: { id, fileName: 'photo.png', mediaType: 'image' },
+    });
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: '# Title', onChange });
+    fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+    expect(screen.getByRole('button', { name: 'Visual', exact: true })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Syntax help' })).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText('Choose images');
+    const click = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Image', exact: true }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(fileInput.multiple).toBe(false);
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.stringMatching(new RegExp(`!\\[photo\\.png\\]\\([^)]*${id}[^)]*\\)`)),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }));
+    const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
+    expect(dialog).toHaveAttribute('open');
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
+    );
+    expect(dialog).not.toHaveAttribute('open');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.stringContaining('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>'),
+    );
+
     await act(async () => unmount());
   });
 });

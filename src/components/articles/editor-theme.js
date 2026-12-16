@@ -4,7 +4,8 @@ export const editorTheme = EditorView.theme({
   '&': {
     backgroundColor: 'transparent',
     border: '1px solid #ccc',
-    borderRadius: '4px',
+    borderRadius: '0 0 4px 4px',
+    borderTop: 0,
     color: 'inherit',
     fontFamily: 'inherit',
     minHeight: '320px',
