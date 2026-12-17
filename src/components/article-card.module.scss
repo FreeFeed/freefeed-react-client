@@ -9,13 +9,23 @@
   border: 1px solid #ddd;
   border-radius: 3px;
 
-  &:hover {
-    text-decoration: none !important;
-  }
-
   :global(.dark-theme) & {
     background-color: dark-vars.$bg-color-lighter;
     border-color: dark-vars.$separator-color;
+  }
+}
+
+.link {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 0.5em;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: none !important;
   }
 }
 
