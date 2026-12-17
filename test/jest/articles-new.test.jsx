@@ -187,6 +187,9 @@ describe('Article editor page', { timeout: 20000 }, () => {
     fireEvent.click(screen.getByText('Visual'));
   };
 
+  // The body is normalized by the editor, so a trailing newline may or may not be there yet
+  const bodyText = (markdown) => expect.stringMatching(new RegExp(`^${markdown}\\n?$`));
+
   let confirmSpy;
 
   beforeEach(() => {
@@ -395,7 +398,7 @@ describe('Article editor page', { timeout: 20000 }, () => {
       expect(createArticleRequest).toHaveBeenCalledWith(
         {
           digest: 'Short description',
-          body: '# Hello\n',
+          body: bodyText('# Hello'),
           tags: ['First', 'second'],
         },
         undefined,
@@ -544,9 +547,6 @@ describe('Article editor page', { timeout: 20000 }, () => {
       renderPage(options);
       await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
     };
-
-    // The body is normalized by the editor, so a trailing newline may or may not be there yet
-    const bodyText = (markdown) => expect.stringMatching(new RegExp(`^${markdown}\\n?$`));
 
     const editorText = () => screen.getByRole('textbox', { name: 'Visual Markdown' }).textContent;
 
