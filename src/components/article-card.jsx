@@ -70,32 +70,40 @@ export function ArticleCard({
 }) {
   const { emoji, title } = article ? splitTitleEmoji(article.title) : { emoji: null, title: '' };
 
+  const icon = emoji ? (
+    <span className={styles.emojiIcon} aria-hidden="true">
+      {emoji}
+    </span>
+  ) : (
+    <Icon icon={faNewspaper} className={styles.icon} />
+  );
+
   return (
-    <Link
+    <div
       className={cn(styles.card, truncate && styles.truncate, className)}
-      to={articleURI(article, username)}
-      {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       role="group"
       aria-label={ariaLabel}
     >
-      {emoji ? (
-        <span className={styles.emojiIcon} aria-hidden="true">
-          {emoji}
-        </span>
-      ) : (
-        <Icon icon={faNewspaper} className={styles.icon} />
-      )}
-      <div className={styles.body}>
-        {article ? (
-          <>
+      {article ? (
+        <Link
+          className={styles.link}
+          to={articleURI(article, username)}
+          aria-label={title}
+          {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        >
+          {icon}
+          <div className={styles.body}>
             <div className={styles.title}>{title}</div>
             {article.digest && <div className={styles.digest}>{article.digest}</div>}
-          </>
-        ) : (
-          placeholder
-        )}
-      </div>
+          </div>
+        </Link>
+      ) : (
+        <>
+          {icon}
+          <div className={styles.body}>{placeholder}</div>
+        </>
+      )}
       {actions}
-    </Link>
+    </div>
   );
 }
