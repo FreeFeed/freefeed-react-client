@@ -187,8 +187,12 @@
 }
 
 .cardMeta {
+  align-items: center;
   color: #666;
+  display: flex;
+  flex-wrap: wrap;
   font-size: 12px;
+  gap: 0 5px;
 
   .cardTags + & {
     margin-left: auto;
@@ -196,6 +200,20 @@
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;
+  }
+}
+
+.cardAuthor {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.cardAuthorAvatar {
+  border-radius: 50%;
+
+  &::after {
+    border-radius: 50%;
   }
 }
 

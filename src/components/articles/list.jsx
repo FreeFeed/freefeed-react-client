@@ -14,6 +14,7 @@ import { splitTitleEmoji } from '../article-card';
 import { Icon } from '../fontawesome-icons';
 import { DraftIndicator } from '../post/draft-indicator';
 import { SignInLink } from '../sign-in-link';
+import { UserPicture } from '../user-picture';
 import { ArticleDates } from './article-header';
 import styles from './list.module.scss';
 
@@ -265,8 +266,17 @@ function ArticleListCard({ article, author, userName }) {
         <div className={styles.cardMeta}>
           {!userName && author && (
             <>
-              <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
-              {' · '}
+              <Link className={styles.cardAuthor} to={`/${author.username}`}>
+                <UserPicture
+                  user={author}
+                  size={18}
+                  withLink={false}
+                  aria-hidden="true"
+                  className={styles.cardAuthorAvatar}
+                />
+                {author.screenName || author.username}
+              </Link>
+              <span aria-hidden="true">·</span>
             </>
           )}
           <ArticleDates
@@ -274,7 +284,7 @@ function ArticleListCard({ article, author, userName }) {
             labelTo={postURI}
             time={mainTime(article)}
             updatedAt={article.updatedAt}
-          />{' '}
+          />
           <DraftIndicator draftKey={existingArticleURI(article.id)} to={editArticleURI(article)} />
         </div>
       </div>

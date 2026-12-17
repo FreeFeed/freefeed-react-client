@@ -525,7 +525,14 @@ describe('Articles list', () => {
                 updatedAt: '2026-09-27T10:00:00.000Z',
               },
             ],
-            users: [{ id: 'bob-id', username: 'bob', screenName: 'Bob' }],
+            users: [
+              {
+                id: 'bob-id',
+                username: 'bob',
+                screenName: 'Bob',
+                profilePictureMediumUrl: 'https://example.com/bob.jpg',
+              },
+            ],
             isLastPage: true,
           }),
       });
@@ -545,7 +552,12 @@ describe('Articles list', () => {
         'href',
         '/articles',
       );
-      expect(screen.getByRole('link', { name: 'Bob' })).toHaveAttribute('href', '/bob');
+      const authorLink = screen.getByRole('link', { name: 'Bob' });
+      expect(authorLink).toHaveAttribute('href', '/bob');
+      expect(within(authorLink).getByRole('img', { hidden: true })).toHaveAttribute(
+        'src',
+        'https://example.com/bob.jpg',
+      );
       expect(screen.getByRole('link', { name: 'Published' })).toHaveAttribute(
         'href',
         '/bob/bob-post-id',
