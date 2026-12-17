@@ -513,7 +513,13 @@ class Post extends Component {
             </Expandable>
             {!props.isEditing && (
               <>
-                {props.articleId && <PostArticle articleId={props.articleId} wrapInPostBody />}
+                {props.articleId && (
+                  <PostArticle
+                    articleId={props.articleId}
+                    wrapInPostBody
+                    highlightTerms={props.highlightTerms}
+                  />
+                )}
 
                 {this.props.attachments.length > 0 && (
                   <div className="post-body" role="region" aria-label="Post attachments">

@@ -2,6 +2,7 @@ import cn from 'classnames';
 import { faNewspaper } from '@fortawesome/free-regular-svg-icons';
 import { Link } from '../services/nouter';
 import { articleURI } from '../utils/canonical-uri';
+import { highlightString } from '../utils/search-highlighter';
 import { Icon } from './fontawesome-icons';
 import styles from './article-card.module.scss';
 
@@ -48,6 +49,7 @@ export function splitTitleEmoji(title) {
  *   placeholder?: import('react').ReactNode,
  *   actions?: import('react').ReactNode,
  *   className?: string,
+ *   highlightTerms?: RegExp[],
  *   'aria-label'?: string,
  * }} props
  *
@@ -66,6 +68,7 @@ export function ArticleCard({
   placeholder = null,
   actions = null,
   className,
+  highlightTerms = [],
   'aria-label': ariaLabel,
 }) {
   const { emoji, title } = article ? splitTitleEmoji(article.title) : { emoji: null, title: '' };
@@ -93,8 +96,16 @@ export function ArticleCard({
         >
           {icon}
           <div className={styles.body}>
-            <div className={styles.title}>{title}</div>
-            {article.digest && <div className={styles.digest}>{article.digest}</div>}
+            <div className={styles.title}>
+              {highlightTerms.length > 0 ? highlightString(title, highlightTerms) : title}
+            </div>
+            {article.digest && (
+              <div className={styles.digest}>
+                {highlightTerms.length > 0
+                  ? highlightString(article.digest, highlightTerms)
+                  : article.digest}
+              </div>
+            )}
           </div>
         </Link>
       ) : (
