@@ -1,5 +1,5 @@
 /* global vi, beforeAll, afterAll, beforeEach, afterEach, describe, expect, it */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
@@ -202,6 +202,11 @@ describe('Article editor page', { timeout: 20000 }, () => {
         idsNotFound: [],
       }),
     }));
+  });
+
+  // Unmount inside async act so ProseMirror mediaView's queued root.unmount() settles cleanly
+  afterEach(async () => {
+    await act(async () => cleanup());
   });
 
   it('renders the editor first, followed by Digest and Topics, and enables saving once the body is not empty', async () => {

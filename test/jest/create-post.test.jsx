@@ -564,7 +564,7 @@ describe('CreatePost article attaching', () => {
       expect(getDraft(draftKey)).toBeUndefined();
     });
 
-    it('keeps the draft that has only an article id', () => {
+    it('keeps the draft that has only an article id', async () => {
       mockArticle(200, { article: SAVED });
       setDraftField(draftKey, 'articleId', SAVED.id);
 
@@ -572,6 +572,7 @@ describe('CreatePost article attaching', () => {
 
       expect(getDraft(draftKey)).toBeDefined();
       expect(screen.getByRole('group', { name: 'Attached article' })).toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: SAVED.title })).toBeInTheDocument();
     });
 
     it('restores the attached article by id on mount', async () => {
