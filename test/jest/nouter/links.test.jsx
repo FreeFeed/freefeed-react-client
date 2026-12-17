@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createMemoryHistory } from 'history';
 import userEvent from '@testing-library/user-event';
@@ -61,5 +61,23 @@ describe('Nouter: Link test', () => {
       await userEvent.click(screen.getByText('Index'));
       expect(screen.getByText('Index page')).toBeDefined();
     });
+  });
+
+  it('should leave the navigation to the browser outside of a Router', () => {
+    let prevented;
+    render(
+      // The wrapper stops jsdom from trying to navigate
+      <div
+        onClick={(e) => {
+          prevented = e.defaultPrevented;
+          e.preventDefault();
+        }}
+      >
+        <Link to="/foo">Foo</Link>
+      </div>,
+    );
+    expect(screen.getByText('Foo')).toHaveAttribute('href', '/foo');
+    expect(() => fireEvent.click(screen.getByText('Foo'))).not.toThrow();
+    expect(prevented).toBe(false);
   });
 });

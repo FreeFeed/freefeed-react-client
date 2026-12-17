@@ -23,6 +23,7 @@ import SinglePost from './components/single-post';
 import User from './components/user';
 import SearchFeed from './components/search-feed';
 import PlainFeed from './components/plain-feed';
+import { articlesRoute } from './components/articles/routes';
 import { settingsRoute } from './components/settings/routes';
 import { CALENDAR_START_YEAR } from './utils/calendar-utils';
 
@@ -52,16 +53,22 @@ const history = createBrowserHistory();
 
 {
   let lastLocationKey = null;
+  let lastPage = null;
   // Scroll to top on navigation events
   history.listen((e) => {
     // If location key is the same, then we returned back from the lightbox. The
     // lightbox uses native pushState/back to close itself by the Back button. In
-    // this case we should not scroll to the top.
+    // this case we should not scroll to the top. A change of the hash alone is
+    // a move within the page, so it doesn't scroll to the top either.
     const locationKey = e.location.key;
+    const page = `${e.location.pathname}${e.location.search}`;
     if (locationKey !== lastLocationKey) {
-      safeScrollTo(0, 0);
+      if (page !== lastPage) {
+        safeScrollTo(0, 0);
+      }
       lastLocationKey = locationKey;
     }
+    lastPage = page;
   });
 
   // Initialize history API (assign some key to the current location)
@@ -233,6 +240,7 @@ function App() {
                 path="reset"
                 component={lazyLoad(() => import('./components/reset-password'))}
               />
+              {articlesRoute('articles')}
               {settingsRoute('settings')}
               <Route
                 path="settings/archive"

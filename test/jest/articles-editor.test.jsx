@@ -1,0 +1,1178 @@
+/* global vi, describe, it, expect, beforeEach, beforeAll, afterAll */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { EditorView } from 'codemirror';
+import { CrepeBuilder } from '@milkdown/crepe/builder';
+import { editorViewCtx } from '@milkdown/kit/core';
+import { blockConfig } from '@milkdown/kit/plugin/block';
+import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
+import { applyMiddleware, combineReducers, createStore } from 'redux';
+import { Provider } from 'react-redux';
+import SortableJS from 'sortablejs';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import ArticleEditor from '../../src/components/articles/editor';
+import { renderArticleBody } from '../../src/components/articles/body';
+import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
+import { openLightbox } from '../../src/services/lightbox';
+import { attachmentPreviewUrl, getAttachmentsInfo, createAttachment } from '../../src/services/api';
+import { addArticleFeatures } from '../../src/components/articles/crepe-features';
+import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
+import { asyncMiddleware } from '../../src/redux/middlewares/async-mw';
+import {
+  attachmentUploads,
+  attachmentUploadStatuses,
+} from '../../src/redux/reducers/attachment-uploads';
+
+vi.mock('../../src/services/api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getAttachmentsInfo: vi.fn(),
+  createAttachment: vi.fn(),
+}));
+
+vi.mock('sortablejs', () => ({
+  default: vi.fn(function (el, options) {
+    this.el = el;
+    this.options = options;
+    this.destroy = vi.fn();
+  }),
+}));
+
+vi.mock('../../src/services/lightbox', () => ({ openLightbox: vi.fn() }));
+
+const originalRangeGetClientRects = Range.prototype.getClientRects;
+const originalRangeGetBoundingClientRect = Range.prototype.getBoundingClientRect;
+const originalDialog = {
+  showModal: HTMLDialogElement.prototype.showModal,
+  close: HTMLDialogElement.prototype.close,
+};
+beforeAll(() => {
+  vi.stubGlobal(
+    'ClipboardEvent',
+    class extends Event {
+      constructor(type, options) {
+        super(type, options);
+        this.clipboardData = options.clipboardData;
+      }
+    },
+  );
+  vi.stubGlobal(
+    'DragEvent',
+    class extends MouseEvent {
+      constructor(type, options) {
+        super(type, options);
+        this.dataTransfer = options.dataTransfer;
+      }
+    },
+  );
+  Range.prototype.getClientRects = () => [];
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  // jsdom does not implement modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    if (this.open) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    }
+  };
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+  Range.prototype.getClientRects = originalRangeGetClientRects;
+  Range.prototype.getBoundingClientRect = originalRangeGetBoundingClientRect;
+  Object.assign(HTMLDialogElement.prototype, originalDialog);
+});
+
+async function openEditor({ value = sampleMarkdown, onChange, onUploadingChange } = {}) {
+  const store = createStore(
+    combineReducers({
+      attachmentUploads,
+      attachmentUploadStatuses,
+      serverInfo: (state = { attachments: { fileSizeLimit: Infinity } }) => state,
+      serverInfoStatus: (state = { initial: false, success: true }) => state,
+      showHDRImages: (state = false) => state,
+    }),
+    applyMiddleware(abortableUploadMiddleware, asyncMiddleware),
+  );
+  let result;
+  await act(async () => {
+    result = render(
+      <Provider store={store}>
+        <ArticleEditor value={value} onChange={onChange} onUploadingChange={onUploadingChange} />
+      </Provider>,
+    );
+  });
+  await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
+  expect(screen.queryByRole('alert')).toBeNull();
+  return result;
+}
+
+// The drop indicator library does not clear its 30 ms hide timer on destroy, and
+// the timer throws once the editor is gone: let it fire before unmounting.
+const settleDropIndicator = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+function sourceView() {
+  return EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Markdown source' }));
+}
+
+function setSource(source) {
+  const view = sourceView();
+  act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: source } }));
+}
+
+const image = attachmentPreviewUrl('c0fe7b01-a33c-4c34-a23f-0d2e01494edc', 'image');
+const secondImage = attachmentPreviewUrl('b780877f-8503-42f4-bf52-64bf521fda42', 'image');
+const sampleMarkdown = `# Тестовая статья
+
+Обычный текст, **жирный**, *курсив*, ~~зачёркивание~~ и \`код\`. [FreeFeed](https://freefeed.net).
+
+## Списки и цитата
+
+* Первый пункт
+* Второй пункт
+  * Вложенный пункт
+
+1. Первый шаг
+2. Второй шаг
+
+> Цитата с **выделением**.
+
+---
+
+| Название | Значение |
+| --- | --- |
+| Markdown | Текст |
+
+\`\`\`js
+const answer = 42;
+\`\`\`
+
+![Картинка](${image})
+Подпись с *курсивом* и @david.
+
+<Embed>
+https://www.youtube.com/watch?v=dQw4w9WgXcQ
+</Embed>
+Подпись под **видео**.
+Вторая строка подписи.
+
+<Gallery>
+![Первая](${image})
+Подпись к первой картинке.
+
+![Вторая](${secondImage})
+Подпись ко второй картинке.
+</Gallery>
+Общая **подпись** галереи.
+
+Последний абзац.
+`;
+
+// Milkdown is slow in jsdom: long scenarios take several seconds even without load
+describe('Article editor', { timeout: 20000 }, () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAttachmentsInfo.mockImplementation(async (ids) => ({
+      json: async () => ({
+        attachments: ids.map((id) => ({ id, mediaType: 'image', width: 1200, height: 900 })),
+        idsNotFound: [],
+      }),
+    }));
+  });
+
+  it.each([
+    [1200, 1600, 300, 400],
+    [1200, 900, 533, 400],
+    [1600, 800, 600, 300],
+    [200, 100, 200, 100],
+  ])(
+    'fits a %s × %s image into the editor without changing its proportions',
+    async (width, height, previewWidth, previewHeight) => {
+      getAttachmentsInfo.mockImplementation(async (ids) => ({
+        json: async () => ({
+          attachments: ids.map((id) => ({ id, mediaType: 'image', width, height })),
+          idsNotFound: [],
+        }),
+      }));
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const id = `11111111-2222-3333-4444-${String(width * 10000 + height).padStart(12, '0')}`;
+      setSource(`![Photo](${attachmentPreviewUrl(id, 'image')})`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const image = await screen.findByRole('img', { name: 'Photo' });
+      expect(image).toHaveAttribute('width', String(previewWidth));
+      expect(image).toHaveAttribute('height', String(previewHeight));
+      expect(image).toHaveAttribute(
+        'src',
+        attachmentPreviewUrl(id, 'image', previewWidth, previewHeight),
+      );
+      await act(async () => unmount());
+    },
+  );
+
+  it.each(['image', 'embed', 'gallery'])(
+    'moves a whole %s block with its caption and supports undo/redo',
+    async (type) => {
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+      const source = {
+        image: `![Photo](${url})`,
+        embed: '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>',
+        gallery: `<Gallery>\n![First](${url})\nFirst *caption*\n\n![Second](${url})\nSecond **caption**\n</Gallery>`,
+      }[type];
+      setSource(`Before\n\n${source}\nCaption with **formatting** and @david.\n\nAfter`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const block = visual.querySelector('[data-article-media]');
+      if (type !== 'embed') {
+        await waitFor(() => expect(block.querySelector('img')).not.toBeNull());
+      }
+      const data = new Map();
+      const dataTransfer = {
+        files: [],
+        clearData: () => data.clear(),
+        setData: (type, value) => data.set(type, value),
+        getData: (type) => data.get(type) ?? '',
+      };
+      const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({
+        pos: 0,
+        inside: -1,
+      });
+      const updates = vi.spyOn(ProseMirrorView.prototype, 'updateState');
+      try {
+        // Images start from the actual preview, other blocks from its surrounding area.
+        const target = type === 'image' ? block.querySelector('img') : block.firstChild;
+        await act(async () => fireEvent.dragStart(target, { dataTransfer }));
+        const view = updates.mock.contexts.at(-1);
+        expect(view.dragging.slice.content.firstChild.type.name).toBe(`article_${type}`);
+        expect(view.dragging.slice.content.firstChild.textContent).toBe(
+          'Caption with formatting and @david.',
+        );
+        expect(data.get('text/html')).toContain(`data-article-media="${type}"`);
+        for (const [index, element] of [...visual.children].entries()) {
+          vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+            new DOMRect(0, index * 100, 600, 100),
+          );
+        }
+        coords.mockReturnValue({ pos: view.state.doc.content.size, inside: -1 });
+        await act(async () => fireEvent.drop(visual, { dataTransfer, clientY: 1000 }));
+        expect(view.state.doc.child(1).textContent).toBe('After');
+        expect(view.state.doc.child(2).type.name).toBe(`article_${type}`);
+        expect(visual.querySelectorAll('[data-article-media]')).toHaveLength(1);
+        expect(createAttachment).not.toHaveBeenCalled();
+        await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+        expect(view.state.doc.child(1).type.name).toBe(`article_${type}`);
+        await act(async () =>
+          fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+        );
+        expect(view.state.doc.child(2).type.name).toBe(`article_${type}`);
+        await act(async () => fireEvent.click(screen.getByText('Source')));
+        expect(sourceView().state.doc.toString().trim()).toBe(
+          `Before\n\nAfter\n\n${source}\nCaption with **formatting** and @david.`,
+        );
+      } finally {
+        coords.mockRestore();
+        updates.mockRestore();
+        await settleDropIndicator();
+        await act(async () => unmount());
+      }
+    },
+  );
+
+  it.each([false, true])(
+    'removes a standalone image and supports undo/redo (caption: %s)',
+    async (caption) => {
+      const { unmount } = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+      const image = `![Photo](${url})${caption ? '\nPhoto **caption**' : ''}`;
+      setSource(`Before\n\n${image}\n\nAfter`);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const button = await screen.findByRole('button', { name: 'Remove image: Photo' });
+      expect(button).toHaveAttribute('type', 'button');
+      await act(async () => fireEvent.click(button));
+      expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+      expect(visual).toHaveFocus();
+      expect(visual).toHaveTextContent('Before');
+      expect(visual).toHaveTextContent('After');
+      expect(openLightbox).not.toHaveBeenCalled();
+      await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+      await screen.findByRole('button', { name: 'Remove image: Photo' });
+      if (caption) {
+        expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+          'Photo caption',
+        );
+      }
+      await act(async () =>
+        fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+      );
+      expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      expect(sourceView().state.doc.toString().trim()).toBe('Before\n\nAfter');
+      await act(async () => unmount());
+    },
+  );
+
+  it('keeps the editor usable after removing its only image and restores it with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`![Only image](${url})\nOnly **caption**`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove image: Only image' })),
+    );
+    expect(visual.querySelector('[data-article-media]')).toBeNull();
+    expect(visual.querySelector('p')).not.toBeNull();
+    expect(visual).toHaveFocus();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: Only image' });
+    expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+      'Only caption',
+    );
+    await act(async () => unmount());
+  });
+
+  it('removes a gallery image independently, retains captions and restores the last image with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    const first = `![First](${url})\nFirst **caption**`;
+    const second = `![Second](${url})\nSecond *caption*`;
+    const gallery = `<Gallery>\n${first}\n\n${second}\n</Gallery>`;
+    setSource(`${gallery}\nCommon **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const button = await screen.findByRole('button', { name: 'Remove image: Second' });
+    await act(async () => fireEvent.click(button.querySelector('path')));
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    const node = visual.querySelector('[data-article-media="gallery"]');
+    expect(node.dataset.source).toContain(first);
+    expect(node.dataset.source).not.toContain(second);
+    expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
+      'Common caption',
+    );
+    expect(openLightbox).not.toHaveBeenCalled();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: Second' });
+    expect(node.dataset.source).toBe(gallery);
+    await act(async () =>
+      fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Remove image: First' })),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(0));
+    expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
+      'Common caption',
+    );
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: First' });
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const source = sourceView().state.doc.toString();
+    expect(source).toContain(first);
+    expect(source).not.toContain(second);
+    expect(source).toContain('</Gallery>\nCommon **caption**');
+    expect(source).toContain('After');
+    await act(async () => unmount());
+  });
+
+  it('reorders gallery images with their captions, supports undo and leaves other galleries alone', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    const first = `![First](${url})\nFirst **caption**`;
+    const second = `![Second](${url})\nSecond *caption*`;
+    const gallery = `<Gallery>\n${first}\n\n${second}\n</Gallery>`;
+    setSource(`${gallery}\nCommon **caption**\n\n${gallery}\nOther caption`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(4));
+    const container = visual.querySelector('[data-gallery-from] > div');
+    await waitFor(() =>
+      expect(
+        SortableJS.mock.instances.findLast((instance) => instance.el === container),
+      ).toBeDefined(),
+    );
+    const sortable = SortableJS.mock.instances.findLast((instance) => instance.el === container);
+    expect(sortable.options.forceFallback).toBe(true);
+    const preview = container.closest('[draggable="true"]');
+    sortable.options.onChoose();
+    expect(preview.draggable).toBe(false);
+    sortable.options.onUnchoose();
+    expect(preview.draggable).toBe(true);
+    const setData = vi.fn();
+    const dataTransfer = {
+      files: [],
+      setData,
+      clearData: vi.fn(),
+    };
+    await act(async () => fireEvent.dragStart(container.querySelector('img'), { dataTransfer }));
+    expect(setData).not.toHaveBeenCalled();
+    const item = container.firstElementChild;
+    await act(async () => {
+      container.append(item);
+      sortable.options.onEnd({ item, oldIndex: 0, newIndex: 1 });
+    });
+    await waitFor(() => expect(visual.querySelector('img')).toHaveAttribute('alt', 'Second'));
+    const galleries = visual.querySelectorAll('[data-article-media="gallery"]');
+    expect(galleries[0].dataset.source).toBe(`<Gallery>\n${second}\n\n${first}\n</Gallery>`);
+    expect(galleries[1].dataset.source).toBe(gallery);
+    expect(screen.getAllByRole('textbox', { name: 'Gallery caption' })[0]).toHaveTextContent(
+      'Common caption',
+    );
+    expect(sortable.destroy).toHaveBeenCalled();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await waitFor(() => expect(galleries[0].dataset.source).toBe(gallery));
+    await act(async () =>
+      fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true }),
+    );
+    await waitFor(() => expect(galleries[0].dataset.source).toContain(`${second}\n\n${first}`));
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    expect(sourceView().state.doc.toString()).toContain(
+      `${second}\n\n${first}\n</Gallery>\nCommon **caption**`,
+    );
+    expect(sourceView().state.doc.toString()).toContain(`${gallery}\nOther caption`);
+    await settleDropIndicator();
+    await act(async () => unmount());
+  });
+
+  it.each(['paste', 'drop'])('uploads a single image through Redux on %s', async (method) => {
+    let finish;
+    createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    setSource('Before');
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const file = new File(['image'], 'photo[1].png', { type: 'image/png' });
+    const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({ pos: 1 });
+    fireEvent[method](visual, {
+      clipboardData: {
+        files: [file],
+        getData: (type) => (type === 'text/html' ? '<img src="file:///photo.png">' : ''),
+      },
+      dataTransfer: { files: [file], types: ['Files'], getData: () => '' },
+    });
+    coords.mockRestore();
+    await waitFor(() =>
+      expect(createAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ file, name: file.name }),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
+      ),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
+    expect(screen.getByText('Source')).toBeDisabled();
+    const id = '11111111-2222-3333-4444-555555555555';
+    await act(async () => finish({ attachments: { id, fileName: file.name, mediaType: 'image' } }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    expect(visual.querySelector('[data-article-media="image"]')).not.toBeNull();
+    expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull();
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toContain(
+      `![photo\\[1\\].png](${attachmentPreviewUrl(id, 'image')})`,
+    );
+    expect(sourceView().state.doc.toString()).toContain('Before');
+    await settleDropIndicator();
+    await act(async () => unmount());
+  });
+
+  it.each(['paste', 'drop'])(
+    'groups images on %s in file order at the mapped position',
+    async (method) => {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
+      );
+      const { unmount } = await openEditor();
+      fireEvent.click(screen.getByText('Source'));
+      setSource('Before after');
+      fireEvent.click(screen.getByText('Visual'));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      await act(async () => {
+        visual.focus();
+        window.getSelection().collapse(visual.querySelector('p').firstChild, 7);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      const files = [
+        new File(['image'], 'first.png', { type: 'image/png' }),
+        new File(['text'], 'text.txt', { type: 'text/plain' }),
+        new File(['image'], 'second.png', { type: 'image/png' }),
+      ];
+      const coords = vi.spyOn(ProseMirrorView.prototype, 'posAtCoords').mockReturnValue({ pos: 8 });
+      fireEvent[method](visual, {
+        clipboardData: { files, getData: () => '' },
+        dataTransfer: { files, types: ['Files'], getData: () => '' },
+      });
+      coords.mockRestore();
+      await waitFor(() => expect(uploads.size).toBe(2));
+      await act(async () => {
+        const text = visual.querySelector('p').firstChild;
+        text.textContent = 'Edited ' + text.textContent;
+      });
+      const firstId = '11111111-2222-3333-4444-555555555555';
+      const secondId = '77777777-7777-4777-8777-777777777777';
+      await act(async () =>
+        uploads.get('second.png')({ attachments: { id: secondId, fileName: 'second.png' } }),
+      );
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      await act(async () =>
+        uploads.get('first.png')({ attachments: { id: firstId, fileName: 'first.png' } }),
+      );
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(1);
+      fireEvent.click(screen.getByText('Source'));
+      const source = sourceView().state.doc.toString();
+      expect(source).toContain(
+        `Edited Before \n\n<Gallery>\n![first.png](${attachmentPreviewUrl(firstId, 'image')})\n\n![second.png](${attachmentPreviewUrl(secondId, 'image')})\n</Gallery>\n\nafter`,
+      );
+      await settleDropIndicator();
+      await act(async () => unmount());
+    },
+  );
+
+  it.each([false, true])(
+    'clears the placeholder after upload failures (all failed: %s)',
+    async (allFailed) => {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve, reject) => uploads.set(file.name, { resolve, reject })),
+      );
+      const { unmount } = await openEditor();
+      fireEvent.click(screen.getByText('Source'));
+      setSource('Before');
+      fireEvent.click(screen.getByText('Visual'));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const files = ['first.png', 'second.png'].map(
+        (name) => new File(['image'], name, { type: 'image/png' }),
+      );
+      fireEvent.paste(visual, { clipboardData: { files, getData: () => '' } });
+      await waitFor(() => expect(uploads.size).toBe(2));
+      await act(async () => uploads.get('second.png').reject(new Error('Network error')));
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      expect(screen.getByText('Network error')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      await act(async () => {
+        if (allFailed) {
+          uploads.get('first.png').reject(new Error('First upload failed'));
+        } else {
+          uploads.get('first.png').resolve({
+            attachments: { id: '11111111-2222-3333-4444-555555555555', fileName: 'first.png' },
+          });
+        }
+      });
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(screen.getByText('Source')).toBeEnabled();
+      expect(visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(
+        allFailed ? 0 : 1,
+      );
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain('Before');
+      expect(sourceView().state.doc.toString()).not.toContain('second.png');
+      await act(async () => unmount());
+    },
+  );
+
+  it('aborts an upload without inserting an image', async () => {
+    let signal;
+    let failUpload;
+    createAttachment.mockImplementation((params, options) => {
+      signal = options.signal;
+      return new Promise((resolve, reject) => (failUpload = reject));
+    });
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    setSource('Before');
+    fireEvent.click(screen.getByText('Visual'));
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Visual Markdown' }), {
+      clipboardData: {
+        files: [new File(['image'], 'photo.png', { type: 'image/png' })],
+        getData: () => '',
+      },
+    });
+    await waitFor(() => expect(signal).toBeDefined());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByTitle('Abort'));
+    confirm.mockRestore();
+    expect(signal.aborted).toBe(true);
+    await act(async () => failUpload(new Error('Request aborted')));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toBe('Before\n');
+    await act(async () => unmount());
+  });
+
+  it('disables block handles without removing the slash menu or toolbars', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const crepe = new CrepeBuilder({ root, defaultValue: '# Heading\n\nText' });
+    addArticleFeatures(crepe, () => {});
+    await crepe.create();
+    await waitFor(() => expect(root.querySelector('.milkdown-block-handle')).not.toBeNull());
+    const originalElementFromPoint = document.elementFromPoint;
+    try {
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const filterNodes = ctx.get(blockConfig.key).filterNodes;
+          expect(filterNodes(view.state.doc.resolve(0), view.state.doc.firstChild)).toBe(false);
+          vi.spyOn(view, 'posAtCoords').mockReturnValue({ pos: 1, inside: 0 });
+          document.elementFromPoint = () => view.dom.firstChild;
+          fireEvent.pointerMove(view.dom, { clientX: 0, clientY: 0 });
+        });
+      });
+      expect(root.querySelector('.milkdown-block-handle')).toHaveAttribute('data-show', 'false');
+      await waitFor(() => expect(root.querySelector('.milkdown-slash-menu')).not.toBeNull());
+      expect(root.querySelector('.milkdown-top-bar')).not.toBeNull();
+      expect(root.querySelector('.milkdown-toolbar')).not.toBeNull();
+      // Confirm that the simulated pointer movement would show an enabled handle.
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          ctx.update(blockConfig.key, (options) => ({ ...options, filterNodes: () => true }));
+          fireEvent.pointerMove(ctx.get(editorViewCtx).dom, { clientX: 0, clientY: 0 });
+        });
+      });
+      await waitFor(() =>
+        expect(root.querySelector('.milkdown-block-handle')).toHaveAttribute('data-show', 'true'),
+      );
+    } finally {
+      Object.assign(document, { elementFromPoint: originalElementFromPoint });
+      await crepe.destroy();
+      root.remove();
+    }
+  });
+
+  it('shows the title and text placeholders and starts an empty article with the title', async () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const crepe = new CrepeBuilder({ root, defaultValue: '' });
+    addArticleFeatures(crepe, () => {});
+    await crepe.create();
+    try {
+      const empty = root.querySelector('.ProseMirror > p.article-empty');
+      expect(empty).toHaveAttribute('data-placeholder', 'Article title');
+      expect(empty).toHaveAttribute('data-text', 'Write your article…');
+
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          view.someProp('handleTextInput', (handle) => handle(view, 1, 1, 'T'));
+        });
+      });
+      expect(root.querySelector('.ProseMirror > h1')).toHaveTextContent('T');
+      expect(root.querySelector('.article-empty')).toBeNull();
+      expect(crepe.getMarkdown()).toBe('# T\n');
+
+      await act(async () => {
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const { state } = view;
+          view.dispatch(
+            state.tr.insert(state.doc.content.size, state.schema.nodes.paragraph.create()),
+          );
+        });
+      });
+      expect(root.querySelector('.ProseMirror > p')).toHaveAttribute(
+        'data-placeholder',
+        'Write your article…',
+      );
+    } finally {
+      await crepe.destroy();
+      root.remove();
+    }
+  });
+
+  it('round-trips explicit breaks and empty paragraphs without interpreting other HTML or code', async () => {
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    const tags = ['<br>', '<br/>', '<br />', '<BR>', '<Br  />'];
+    setSource(
+      tags.map((tag) => `First${tag}Second`).join('\n\n') +
+        '\n\n<br />\n\n<br>\n\nLast\n\n<br>\nLeading\n\nBefore\n<br>\nAfter' +
+        '\n\n<Gallery>\n</Gallery>\nCaption<br>line' +
+        '\n\n| Cell |\n| --- |\n| First<br>Second |' +
+        '\n\n`<br>`\n\n```html\n<br>\n```\n\n\\<br>\n\n&lt;br&gt;' +
+        '\n\n<br onclick="alert(1)">\n\n<br class="example" />\n\n<script>alert(1)</script>',
+    );
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    expect(visual.querySelectorAll('br[data-type="html"]')).toHaveLength(9);
+    expect([...visual.querySelectorAll('p')].filter((p) => p.textContent === '')).toHaveLength(2);
+    expect(visual.querySelector('pre code')).toHaveTextContent('<br>');
+    expect(visual).toHaveTextContent('<br onclick="alert(1)">');
+    expect(visual).toHaveTextContent('<br class="example" />');
+    expect(visual.querySelector('script, [onclick], br.example')).toBeNull();
+    await act(async () => {
+      visual.querySelector('p').firstChild.textContent = 'Changed';
+    });
+    fireEvent.click(screen.getByText('Source'));
+    const output = sourceView().state.doc.toString();
+    expect(output).toContain('Changed<br>Second');
+    expect(output).toContain('<br />\n\n<br />\n\nLast');
+    expect(output).toContain('Caption<br>line');
+    expect(output).toContain('<br onclick="alert(1)">');
+    const reading = document.createElement('div');
+    reading.innerHTML = renderToStaticMarkup(renderArticleBody(output));
+    expect(reading.querySelectorAll('br')).toHaveLength(11);
+    expect(reading.querySelector('script, [onclick], br.example')).toBeNull();
+    fireEvent.click(screen.getByText('Visual'));
+    expect(visual.querySelectorAll('br[data-type="html"]')).toHaveLength(9);
+    expect([...visual.querySelectorAll('p')].filter((p) => p.textContent === '')).toHaveLength(2);
+    await act(async () => unmount());
+  });
+
+  it('round-trips the sample, visual edits and custom media source edits', async () => {
+    const { unmount } = await openEditor();
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    expect(visual.querySelector('h1')).toHaveTextContent('Тестовая статья');
+    expect(visual.querySelector('table')).not.toBeNull();
+    expect(visual.querySelector('blockquote')).not.toBeNull();
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(3));
+    expect(visual.querySelectorAll('iframe')).toHaveLength(1);
+
+    fireEvent.click(screen.getByText('Source'));
+    const first = sourceView().state.doc.toString();
+    const mediaSources = (source) =>
+      parseArticleObjects(source)
+        .filter(({ type }) => type !== 'image')
+        .map((object) => source.slice(object.from, object.caption?.to ?? object.to));
+    expect(mediaSources(first)).toEqual(mediaSources(sampleMarkdown));
+    expect(first).toContain('![Картинка]');
+    expect(first).toContain('Подпись с *курсивом* и @david.');
+    expect(first).toContain('const answer = 42;');
+    setSource(first.replace('Тестовая статья', 'Изменённая статья'));
+    fireEvent.click(screen.getByText('Visual'));
+    expect(visual.querySelector('h1')).toHaveTextContent('Изменённая статья');
+
+    await act(async () => {
+      visual.querySelector('h1').firstChild.insertData(0, 'Новый ');
+    });
+    fireEvent.click(screen.getAllByText('Edit Markdown')[1]);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Media Markdown' }), {
+      target: { value: '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>' },
+    });
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Video caption' }).querySelector('strong').textContent =
+        'ролик';
+    });
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Image caption' }).querySelector('em').textContent =
+        'наклоном';
+    });
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Gallery caption' }).querySelector('strong').textContent =
+        'текст';
+    });
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toContain('# Новый Изменённая статья');
+    expect(sourceView().state.doc.toString()).toContain(
+      '<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nПодпись под **ролик**.\nВторая строка подписи.',
+    );
+    expect(sourceView().state.doc.toString()).toContain('Подпись с *наклоном* и @david.');
+    expect(sourceView().state.doc.toString()).toContain('Общая **текст** галереи.');
+    fireEvent.click(screen.getByText('Visual'));
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).toContain('Подпись под **ролик**.');
+    await act(async () => unmount());
+  });
+
+  it('keeps code literal, preserves empty and adjacent media blocks, and does not render unsafe HTML or external images', async () => {
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    const source = `# Title
+
+\`\`\`md
+<Gallery>
+![alt](https://outside.example/image.png)
+</Gallery>
+\`\`\`
+
+<Gallery>
+</Gallery>
+<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>
+caption
+
+![outside](https://outside.example/image.png)
+outside caption
+
+inline ![external](https://outside.example/inline.png)
+
+<script>alert(1)</script>
+
+[unsafe](javascript:alert%281%29)
+`;
+    setSource(source);
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    expect(visual.querySelector('pre')).toHaveTextContent('<Gallery>');
+    expect(visual.querySelectorAll('script')).toHaveLength(0);
+    await waitFor(() => expect(visual.querySelectorAll('img[src]')).toHaveLength(0));
+    expect(visual.querySelector('a[href^="javascript:"]')).toBeNull();
+    fireEvent.click(screen.getByText('Source'));
+    const output = sourceView().state.doc.toString();
+    expect(output).toContain('<Gallery>\n</Gallery>');
+    expect(output).toContain('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\ncaption');
+    expect(output).toContain('<script>alert(1)</script>');
+    expect(output).toContain('outside caption');
+    expect(output).toContain('inline ![external](https://outside.example/inline.png)');
+    await act(async () => unmount());
+  });
+
+  it('retains document-wide reference definitions used inside custom media', async () => {
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(
+      `<Gallery>\n![image][photo]\ncaption [link][site]\n</Gallery>\nCommon **caption** [link][site]\n\n[photo]: ${url}\n[site]: https://freefeed.net`,
+    );
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await waitFor(() => expect(visual.querySelectorAll('img[data-attachment-id]')).toHaveLength(1));
+    const caption = screen.getByRole('textbox', { name: 'Gallery caption' });
+    expect(caption.querySelector('a')).toHaveAttribute('href', 'https://freefeed.net');
+    await act(async () => {
+      caption.querySelector('strong').textContent = 'description';
+    });
+    fireEvent.click(screen.getByText('Source'));
+    const output = sourceView().state.doc.toString();
+    expect(output).toContain('![image][photo]\ncaption [link][site]');
+    expect(output).toContain(`[photo]: ${url}`);
+    expect(output).toContain('[site]: https://freefeed.net');
+    expect(output).toContain('Common **description** [link](https://freefeed.net)');
+    fireEvent.click(screen.getByText('Visual'));
+    await waitFor(() => expect(visual.querySelectorAll('img[data-attachment-id]')).toHaveLength(1));
+    await act(async () => unmount());
+  });
+
+  it('adds and removes captions in place without duplicating media or losing following formatting', async () => {
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    const image = `![image](${attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image')})`;
+    setSource(
+      `${image}\n\n<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\n\n<Gallery>\n</Gallery>\n\n**After** _media_.`,
+    );
+    fireEvent.click(screen.getByText('Visual'));
+    for (const [name, text] of [
+      ['Image caption', 'Image text'],
+      ['Video caption', 'Video text'],
+      ['Gallery caption', 'Gallery text'],
+    ]) {
+      const caption = screen.getByRole('textbox', { name });
+      expect(caption).toHaveTextContent('');
+      expect(caption).toHaveAttribute('data-placeholder', 'Add a caption…');
+      // ProseMirror must reconcile each caption before the next DOM edit.
+      // eslint-disable-next-line no-await-in-loop
+      await act(async () => {
+        caption.textContent = text;
+      });
+    }
+    fireEvent.click(screen.getByText('Source'));
+    const output = sourceView().state.doc.toString();
+    expect(output).toContain(`${image}\nImage text`);
+    expect(output).toContain('</Embed>\nVideo text');
+    expect(output).toContain('</Gallery>\nGallery text');
+    expect(output).toContain('**After** _media_.');
+    expect(parseArticleObjects(output).map(({ type }) => type)).toEqual([
+      'image',
+      'embed',
+      'gallery',
+    ]);
+    fireEvent.click(screen.getByText('Visual'));
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Gallery caption' }).replaceChildren();
+    });
+    fireEvent.click(screen.getByText('Source'));
+    expect(sourceView().state.doc.toString()).not.toContain('Gallery text');
+    expect(sourceView().state.doc.toString()).toContain('</Gallery>\n\n**After** _media_.');
+    await act(async () => unmount());
+  });
+
+  it('formats text and inserts an embed from the Crepe top bar', async () => {
+    const { unmount } = await openEditor();
+    fireEvent.click(screen.getByText('Source'));
+    setSource('Text\n\nMiddle\n\nEnd');
+    fireEvent.click(screen.getByText('Visual'));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await act(async () => {
+      visual.focus();
+      window.getSelection().selectAllChildren(visual.querySelector('p'));
+      fireEvent(document, new Event('selectionchange'));
+    });
+    const boldButton = screen.getByRole('button', { name: 'bold', exact: true });
+    expect(boldButton).toHaveAttribute('title', 'Bold');
+    expect(screen.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
+      'title',
+      'Upload an image',
+    );
+    expect(screen.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
+      'title',
+      'Upload a gallery of images',
+    );
+    expect(screen.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
+      'title',
+      'Embed a YouTube video',
+    );
+    const sourceButton = screen.getByRole('button', { name: 'Source', exact: true });
+    expect(sourceButton.closest('.milkdown-top-bar')).not.toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Syntax help' }).closest('.milkdown-top-bar'),
+    ).not.toBeNull();
+    const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
+    expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
+    expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
+      'article-media-break',
+    );
+    await act(async () => fireEvent.pointerDown(boldButton));
+    expect(visual.querySelector('strong')).toHaveTextContent('Text');
+    expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
+
+    await act(async () => {
+      visual.focus();
+      const last = visual.lastChild;
+      window.getSelection().collapse(last, last.childNodes.length);
+      fireEvent(document, new Event('selectionchange'));
+    });
+    const openDialog = () =>
+      act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+      );
+    await openDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveTextContent('Only YouTube links are supported');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+    expect(dialog).not.toHaveAttribute('open');
+    expect(visual.querySelector('[data-article-media]')).toBeNull();
+
+    await openDialog();
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
+      target: { value: 'https://outside.example/image.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('YouTube');
+    expect(dialog).toHaveAttribute('open');
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
+    );
+    expect(dialog).not.toHaveAttribute('open');
+    expect(visual.querySelector('[data-article-media="embed"]')).not.toBeNull();
+    await act(async () => {
+      screen.getByRole('textbox', { name: 'Video caption' }).textContent = 'Video caption';
+    });
+    fireEvent.click(screen.getByText('Source'));
+    const output = sourceView().state.doc.toString();
+    expect(output).toContain('**Text**');
+    expect(output).toContain('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>\nVideo caption');
+    expect(createAttachment).not.toHaveBeenCalled();
+    await act(async () => unmount());
+  });
+
+  describe('uploading from the Crepe top bar', () => {
+    const ids = ['11111111-2222-3333-4444-555555555555', '77777777-7777-4777-8777-777777777777'];
+
+    async function setup(label, names, markdown = 'Before after') {
+      const uploads = new Map();
+      createAttachment.mockImplementation(
+        ({ file }) => new Promise((resolve) => uploads.set(file.name, resolve)),
+      );
+      const result = await openEditor();
+      await act(async () => fireEvent.click(screen.getByText('Source')));
+      setSource(markdown);
+      await act(async () => fireEvent.click(screen.getByText('Visual')));
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      return { ...result, uploads, visual, label, names };
+    }
+
+    async function choose({ label, names, visual }) {
+      const mediaCount = visual.querySelectorAll('[data-article-media]').length;
+      const input = document.querySelector('input[type="file"]');
+      const click = vi.spyOn(input, 'click');
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: label, exact: true }), { detail: 0 }),
+      );
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(input).toHaveAttribute('accept', 'image/*');
+      expect(input).toHaveStyle({ display: 'none' });
+      expect(input.multiple).toBe(label === 'Gallery');
+      const files = names.map((name) => new File(['image'], name, { type: 'image/png' }));
+      await act(async () => fireEvent.change(input, { target: { files } }));
+      await waitFor(() => expect(createAttachment).toHaveBeenCalledTimes(names.length));
+      expect(screen.getByRole('status')).toHaveTextContent('Uploading image…');
+      expect(screen.getByText('Source')).toBeDisabled();
+      expect(visual.querySelectorAll('[data-article-media]')).toHaveLength(mediaCount);
+      return input;
+    }
+
+    const finishAll = (uploads, names) =>
+      act(async () =>
+        names.forEach((name, index) =>
+          uploads.get(name)({ attachments: { id: ids[index], fileName: name } }),
+        ),
+      );
+
+    it('inserts an image at the mapped cursor position and ignores a cancelled picker', async () => {
+      const state = await setup('Image', ['photo.png']);
+      const { visual, uploads } = state;
+      await act(async () => {
+        visual.focus();
+        window.getSelection().collapse(visual.querySelector('p').firstChild, 7);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      const input = document.querySelector('input[type="file"]');
+      await act(async () => fireEvent.change(input, { target: { files: [] } }));
+      expect(screen.queryByRole('status')).toBeNull();
+      await choose(state);
+      await act(async () => {
+        const text = visual.querySelector('p').firstChild;
+        text.textContent = 'Edited ' + text.textContent;
+      });
+      await finishAll(uploads, ['photo.png']);
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(screen.getByText('Source')).toBeEnabled();
+      expect(visual.querySelectorAll('[data-article-media="image"]')).toHaveLength(1);
+      expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull();
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain(
+        `Edited Before \n\n![photo.png](${attachmentPreviewUrl(ids[0], 'image')})\n\nafter`,
+      );
+      await act(async () => state.unmount());
+    });
+
+    it.each([[['first.png', 'second.png']], [['only.png']]])(
+      'always inserts a gallery from the Gallery button (%j)',
+      async (names) => {
+        const state = await setup('Gallery', names);
+        await choose(state);
+        await finishAll(state.uploads, names);
+        await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+        expect(state.visual.querySelectorAll('[data-article-media="gallery"]')).toHaveLength(1);
+        expect(state.visual.querySelector('[data-article-media="image"]')).toBeNull();
+        fireEvent.click(screen.getByText('Source'));
+        const images = names
+          .map((name, index) => `![${name}](${attachmentPreviewUrl(ids[index], 'image')})`)
+          .join('\n\n');
+        expect(sourceView().state.doc.toString()).toContain(`<Gallery>\n${images}\n</Gallery>`);
+        await act(async () => state.unmount());
+      },
+    );
+
+    it('resets the input and inserts nothing when every upload fails', async () => {
+      let fail;
+      const state = await setup('Gallery', ['photo.png']);
+      createAttachment.mockImplementation(() => new Promise((resolve, reject) => (fail = reject)));
+      const input = await choose(state);
+      expect(input.value).toBe('');
+      await act(async () => fail(new Error('Network error')));
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(state.visual.querySelector('[data-article-media]')).toBeNull();
+      expect(screen.getByText('Source')).toBeEnabled();
+      await act(async () => state.unmount());
+    });
+
+    it('inserts after the media block when the cursor is inside its caption', async () => {
+      const url = attachmentPreviewUrl('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', 'image');
+      const state = await setup('Image', ['photo.png'], `![Old](${url})\nCaption text\n\nAfter`);
+      const { visual, uploads } = state;
+      await act(async () => {
+        visual.focus();
+        const caption = screen.getByRole('textbox', { name: 'Image caption' });
+        window.getSelection().collapse(caption.firstChild, 3);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      await choose(state);
+      await finishAll(uploads, ['photo.png']);
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(visual.querySelectorAll('[data-article-media="image"]')).toHaveLength(2);
+      fireEvent.click(screen.getByText('Source'));
+      expect(sourceView().state.doc.toString()).toContain(
+        `![Old](${url})\nCaption text\n\n![photo.png](${attachmentPreviewUrl(ids[0], 'image')})\n\nAfter`,
+      );
+      await act(async () => state.unmount());
+    });
+  });
+
+  it('reports Markdown changes made in the visual and source modes', async () => {
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: 'Text', onChange });
+    expect(onChange).not.toHaveBeenCalled();
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await act(async () => {
+      visual.querySelector('p').firstChild.textContent = 'Visual edit';
+    });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('Visual edit\n'));
+    fireEvent.click(screen.getByText('Source'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    setSource('Source edit');
+    expect(onChange).toHaveBeenLastCalledWith('Source edit');
+    fireEvent.click(screen.getByText('Visual'));
+    await waitFor(() => expect(visual).toHaveTextContent('Source edit'));
+    await act(async () => unmount());
+  });
+
+  it('reports the upload state', async () => {
+    let finish;
+    createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const onUploadingChange = vi.fn();
+    const { unmount } = await openEditor({ value: 'Text', onUploadingChange });
+    expect(onUploadingChange).toHaveBeenLastCalledWith(false);
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+    fireEvent.paste(screen.getByRole('textbox', { name: 'Visual Markdown' }), {
+      clipboardData: { files: [file], getData: () => '' },
+    });
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(true));
+    const id = '11111111-2222-3333-4444-555555555555';
+    await act(async () => finish({ attachments: { id, fileName: file.name, mediaType: 'image' } }));
+    await waitFor(() => expect(onUploadingChange).toHaveBeenLastCalledWith(false));
+    await act(async () => unmount());
+  });
+
+  it('supports uploading images and embedding videos from the source mode toolbar', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    createAttachment.mockResolvedValue({
+      attachments: { id, fileName: 'photo.png', mediaType: 'image' },
+    });
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: '# Title', onChange });
+    fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+    expect(screen.getByRole('button', { name: 'Visual', exact: true })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Syntax help' })).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText('Choose images');
+    const click = vi.spyOn(fileInput, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Image', exact: true }));
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(fileInput.multiple).toBe(false);
+    const file = new File(['image'], 'photo.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.stringMatching(new RegExp(`!\\[photo\\.png\\]\\([^)]*${id}[^)]*\\)`)),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }));
+    const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
+    expect(dialog).toHaveAttribute('open');
+    fireEvent.change(screen.getByLabelText('YouTube video URL'), {
+      target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
+    });
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Insert', exact: true })),
+    );
+    expect(dialog).not.toHaveAttribute('open');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.stringContaining('<Embed>https://youtu.be/dQw4w9WgXcQ</Embed>'),
+    );
+
+    await act(async () => unmount());
+  });
+});

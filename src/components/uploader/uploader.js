@@ -78,13 +78,11 @@ export function useUploader({
   const maxFileSize = useServerValue(selectFileSizeLimit, Infinity);
 
   const doUploadFile = useCallback(
-    (file) => {
+    (file, uplId) => {
       if (fileIds.length + unfinishedFiles.size >= maxCount) {
         // No more files accepting
         return;
       }
-
-      const uplId = `upl${nextId++}`;
       uploadIds.add(uplId);
 
       const sizeError = checkFileSize(file, maxFileSize);
@@ -103,18 +101,20 @@ export function useUploader({
   const filesQueue = useRef([]);
   const uploadFile = useCallback(
     (file) => {
-      filesQueue.current.push(file);
+      const uploadId = `upl${nextId++}`;
+      filesQueue.current.push({ file, uploadId });
       if (filesQueue.current.length === 1) {
         forceUpdate();
       }
+      return uploadId;
     },
     [forceUpdate],
   );
 
   // Process queue by one file on every render
   useEffect(() => {
-    const file = filesQueue.current.shift();
-    file && doUploadFile(file);
+    const upload = filesQueue.current.shift();
+    upload && doUploadFile(upload.file, upload.uploadId);
   });
 
   useEffect(() => {

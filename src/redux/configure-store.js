@@ -26,6 +26,7 @@ import {
   appVersionMiddleware,
   reloadFeedMiddleware,
   draftsMiddleware,
+  articleDraftsMiddleware,
   resetPasswordCompleteMiddleware,
   abortableUploadMiddleware,
   undoMiddleware,
@@ -67,6 +68,7 @@ const middlewareFactories = [
   () => appVersionMiddleware,
   () => reloadFeedMiddleware,
   () => draftsMiddleware,
+  () => articleDraftsMiddleware,
   () => undoMiddleware,
   historyMiddlewareFactory,
   // This middleware should be after other feed-modifiers
