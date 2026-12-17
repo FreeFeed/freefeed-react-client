@@ -27,6 +27,10 @@
   &:hover {
     text-decoration: none !important;
   }
+
+  &:focus {
+    text-decoration: none !important;
+  }
 }
 
 .icon {
@@ -55,7 +59,7 @@
   overflow-wrap: anywhere;
   font-size: 1.5em;
   line-height: 1.1;
-  color: #666;
+  color: #444;
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;

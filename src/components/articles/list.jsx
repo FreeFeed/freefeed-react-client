@@ -235,50 +235,47 @@ function ArticleListCard({ article, author, userName }) {
 
   return (
     <article className={cn(styles.card, isDraft && styles.draftCard)}>
-      {emoji ? (
-        <span className={styles.cardEmoji} aria-hidden="true">
-          {emoji}
-        </span>
-      ) : (
-        <Icon icon={faNewspaper} className={styles.cardIcon} />
-      )}
-      <div className={styles.cardBody}>
-        <Link className={styles.cardTitle} to={href}>
-          {title}
-        </Link>
-        {article.digest && <p className={styles.cardDigest}>{article.digest}</p>}
-        <div className={styles.cardFooter}>
-          {article.tags?.length > 0 && (
-            <div className={styles.cardTags} aria-label="Topics">
-              {article.tags.map((topic) => (
-                <Link
-                  key={topic}
-                  className={styles.cardTag}
-                  to={`${tagBase}?tag=${encodeURIComponent(topic)}`}
-                >
-                  {topic}
-                </Link>
-              ))}
-            </div>
-          )}
-          <div className={styles.cardMeta}>
-            {!userName && author && (
-              <>
-                <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
-                {' · '}
-              </>
-            )}
-            <ArticleDates
-              label={isDraft ? 'Created' : 'Published'}
-              labelTo={postURI}
-              time={mainTime(article)}
-              updatedAt={article.updatedAt}
-            />{' '}
-            <DraftIndicator
-              draftKey={existingArticleURI(article.id)}
-              to={editArticleURI(article)}
-            />
+      <Link className={styles.cardLink} to={href} aria-label={title}>
+        {emoji ? (
+          <span className={styles.cardEmoji} aria-hidden="true">
+            {emoji}
+          </span>
+        ) : (
+          <Icon icon={faNewspaper} className={styles.cardIcon} />
+        )}
+        <div className={styles.cardBody}>
+          <div className={styles.cardTitle}>{title}</div>
+          {article.digest && <p className={styles.cardDigest}>{article.digest}</p>}
+        </div>
+      </Link>
+      <div className={styles.cardFooter}>
+        {article.tags?.length > 0 && (
+          <div className={styles.cardTags} aria-label="Topics">
+            {article.tags.map((topic) => (
+              <Link
+                key={topic}
+                className={styles.cardTag}
+                to={`${tagBase}?tag=${encodeURIComponent(topic)}`}
+              >
+                {topic}
+              </Link>
+            ))}
           </div>
+        )}
+        <div className={styles.cardMeta}>
+          {!userName && author && (
+            <>
+              <Link to={`/${author.username}`}>{author.screenName || author.username}</Link>
+              {' · '}
+            </>
+          )}
+          <ArticleDates
+            label={isDraft ? 'Created' : 'Published'}
+            labelTo={postURI}
+            time={mainTime(article)}
+            updatedAt={article.updatedAt}
+          />{' '}
+          <DraftIndicator draftKey={existingArticleURI(article.id)} to={editArticleURI(article)} />
         </div>
       </div>
     </article>

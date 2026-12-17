@@ -130,12 +130,16 @@ describe('Articles list', () => {
       'href',
       '/alice/articles?tag=guides',
     );
+    const articleLink = within(items[0]).getByRole('link', { name: 'Published article' });
+    const digest = within(items[0]).getByText('Published digest');
+    const topicLink = within(items[0]).getByRole('link', { name: 'travel' });
+    expect(articleLink).toContainElement(digest);
+    expect(articleLink).not.toContainElement(topicLink);
     // Dates: the publication or creation time, then the update time; Published links to the post
     expect(items[0]).toHaveTextContent(/Published .+, updated /);
-    expect(within(items[0]).getByRole('link', { name: 'Published' })).toHaveAttribute(
-      'href',
-      '/alice/post-id',
-    );
+    const publishedLink = within(items[0]).getByRole('link', { name: 'Published' });
+    expect(publishedLink).toHaveAttribute('href', '/alice/post-id');
+    expect(articleLink).not.toContainElement(publishedLink);
     expect(items[1]).toHaveTextContent(/Created .+, updated /);
     expect(within(items[1]).queryByRole('link', { name: 'Created' })).not.toBeInTheDocument();
     expect(

@@ -43,13 +43,11 @@
 }
 
 .card {
-  align-items: flex-start;
   background-color: #fff;
   border: 1px solid #ddd;
   border-radius: 6px;
   display: flex;
-  gap: 12px;
-  padding: 14px 16px;
+  flex-direction: column;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
@@ -94,11 +92,49 @@
   min-width: 0;
 }
 
+.cardLink {
+  align-items: flex-start;
+  border-radius: 5px 5px 0 0;
+  color: inherit;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+
+  &:hover,
+  &:focus {
+    color: inherit;
+    text-decoration: none !important;
+  }
+
+  &:hover {
+    background-color: rgb(0 0 0 / 0.025);
+  }
+
+  :global(.dark-theme) & {
+    &,
+    &:hover,
+    &:focus {
+      color: inherit;
+    }
+
+    &:hover {
+      background-color: rgb(255 255 255 / 0.04);
+    }
+  }
+}
+
 .cardTitle {
+  color: #444;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-darker;
+  }
 }
 
 .cardDigest {
@@ -115,10 +151,18 @@
 
 .cardFooter {
   align-items: center;
+  background-color: rgb(127 127 127 / 0.05);
+  border-radius: 0 0 5px 5px;
+  border-top: 1px solid rgb(127 127 127 / 0.2);
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  margin-top: 4px;
+  padding: 6px 16px;
+
+  :global(.dark-theme) & {
+    background-color: rgb(127 127 127 / 0.08);
+    border-top-color: dark-vars.$separator-color;
+  }
 }
 
 .cardTags {
