@@ -164,6 +164,7 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     setupFiles: './test/vitest-setup.js',
     css: {
+      include: [/prosemirror\.css$/],
       modules: {
         classNameStrategy: 'non-scoped',
       },

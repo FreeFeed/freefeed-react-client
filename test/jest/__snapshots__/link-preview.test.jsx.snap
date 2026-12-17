@@ -343,7 +343,7 @@ exports[`LinkPreview > Shows a Google Docs preview 1`] = `
       class="google-docs-inner"
       href="https://docs.google.com/document/d/1GbH0-Tc0Rs-T18JRA3Y--uOo_-lzzzTiCbYCHvs6K_4/edit?usp=sharing"
       rel="noreferrer"
-      style="background-size: 120%; padding-bottom: 45.45454545454545%; background-position: center 24.199999999999996%;"
+      style="background-size: 120% auto; padding-bottom: 45.4545%; background-position: center 24.2%;"
       target="_blank"
     />
   </div>
@@ -575,12 +575,12 @@ exports[`LinkPreview > Shows a video preview for Coub 1`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 533.3333333333334px;"
+    style="max-width: 533.333px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 533.3333333333334px; max-height: 330px; background-image: url("https://coub-anubis-a.akamaized.net/coub_storage/coub/simple/cw_image/ce289137929/a46bb680bae77df60147a/1441008976_00029.jpg"); padding-bottom: 56.25%;"
+      style="max-size: 533.333px 330px; padding-bottom: 56.25%; background-image: url("https://coub-anubis-a.akamaized.net/coub_storage/coub/simple/cw_image/ce289137929/a46bb680bae77df60147a/1441008976_00029.jpg");"
     >
       <svg
         aria-hidden="true"
@@ -616,12 +616,12 @@ exports[`LinkPreview > Shows a video preview for Gfycat 1`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 370.5263157894737px;"
+    style="max-width: 370.526px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 370.5263157894737px; max-height: 330px; background-image: url("https://thumbs.gfycat.com/DismalIndolentGalago-mobile.jpg"); padding-bottom: 89.0625%;"
+      style="max-size: 370.526px 330px; padding-bottom: 89.0625%; background-image: url("https://thumbs.gfycat.com/DismalIndolentGalago-mobile.jpg");"
     >
       <svg
         aria-hidden="true"
@@ -657,12 +657,12 @@ exports[`LinkPreview > Shows a video preview for Giphy 1`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 462.18487394957987px;"
+    style="max-width: 462.185px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 462.18487394957987px; max-height: 330px; background-image: url("https://i.giphy.com/media/ncAcktdglyCuVrKeZG/giphy_s.gif"); padding-bottom: 71.39999999999999%;"
+      style="max-size: 462.185px 330px; padding-bottom: 71.4%; background-image: url("https://i.giphy.com/media/ncAcktdglyCuVrKeZG/giphy_s.gif");"
     >
       <svg
         aria-hidden="true"
@@ -698,12 +698,12 @@ exports[`LinkPreview > Shows a video preview for Vimeo 1`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 532.9165037789691px;"
+    style="max-width: 532.917px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 532.9165037789691px; max-height: 330px; background-image: url("https://i.vimeocdn.com/video/988324592_450.jpg"); padding-bottom: 56.33802816901409%;"
+      style="max-size: 532.917px 330px; padding-bottom: 56.338%; background-image: url("https://i.vimeocdn.com/video/988324592_450.jpg");"
     >
       <svg
         aria-hidden="true"
@@ -739,12 +739,12 @@ exports[`LinkPreview > Shows a video preview for Youtube 1`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 533.3333333333334px;"
+    style="max-width: 533.333px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 533.3333333333334px; max-height: 330px; padding-bottom: 56.25%; background-image: url("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");"
+      style="max-size: 533.333px 330px; padding-bottom: 56.25%; background-image: url("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");"
     >
       <svg
         aria-hidden="true"
@@ -780,12 +780,12 @@ exports[`LinkPreview > Shows a video preview for Youtube 2`] = `
 <DocumentFragment>
   <div
     class="video-preview link-preview-content"
-    style="max-width: 533.3333333333334px;"
+    style="max-width: 533.333px;"
   >
     <div
       aria-label="Video preview"
       class="static-preview"
-      style="max-width: 533.3333333333334px; max-height: 330px; padding-bottom: 56.25%; background-image: url("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");"
+      style="max-size: 533.333px 330px; padding-bottom: 56.25%; background-image: url("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");"
     >
       <iframe
         allow="autoplay"
@@ -822,7 +822,7 @@ exports[`LinkPreview > Shows an Apple Music preview 1`] = `
       height="150"
       sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
       src="https://embed.music.apple.com/ru/album/dont-ask-me-why/1441018520?i=1441018529&l=en"
-      style="width: 100%; max-width: 660px; overflow: hidden; background: transparent;"
+      style="width: 100%; max-width: 660px; overflow: hidden; background: none;"
     />
   </div>
 </DocumentFragment>
