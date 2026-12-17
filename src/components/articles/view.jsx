@@ -66,8 +66,12 @@ export default function ArticlePage() {
         </ul>
       )}
       <ArticleHeader article={article} author={author} post={post}>
-        {post && <ArticleLikes post={post} users={loadedArticle.users} />}
-        {post && author && <ArticleComments post={post} author={author} />}
+        {post ? (
+          <div className={styles.commentsAndLikes}>
+            {author && <ArticleComments post={post} author={author} />}
+            <ArticleLikes post={post} users={loadedArticle.users} />
+          </div>
+        ) : null}
       </ArticleHeader>
       <ArticleBody source={article.body} withNavigation />
     </article>
@@ -78,10 +82,10 @@ export default function ArticlePage() {
 function ArticleComments({ post, author }) {
   const count = (post.comments?.length ?? 0) + (post.omittedComments ?? 0);
   return (
-    <p className={styles.comments}>
+    <div className={styles.comments}>
       <Link to={`/${author.username}/${post.shortId}`}>
         {count > 0 ? pluralForm(count, 'comment') : 'Add your comment'}
       </Link>
-    </p>
+    </div>
   );
 }
