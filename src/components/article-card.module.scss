@@ -9,6 +9,10 @@
   border: 1px solid #ddd;
   border-radius: 3px;
 
+  &:hover {
+    text-decoration: none !important;
+  }
+
   :global(.dark-theme) & {
     background-color: dark-vars.$bg-color-lighter;
     border-color: dark-vars.$separator-color;
@@ -19,11 +23,12 @@
   flex: none;
   margin-top: 0.2em;
   opacity: 0.6;
+  font-size: 1.25em;
 }
 
 .emojiIcon {
   flex: none;
-  font-size: 1.05em;
+  font-size: 1.25em;
   line-height: 1.3;
   text-align: center;
   width: 1.25em;
@@ -38,6 +43,13 @@
   display: block;
   font-weight: bold;
   overflow-wrap: anywhere;
+  font-size: 1.5em;
+  line-height: 1.1;
+  color: #666;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-darker;
+  }
 
   .truncate & {
     overflow: hidden;
@@ -49,6 +61,7 @@
 .digest {
   color: #666;
   overflow-wrap: anywhere;
+  margin-top: 0.5em;
 
   .truncate & {
     overflow: hidden;

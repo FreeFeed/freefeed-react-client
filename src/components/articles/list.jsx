@@ -224,9 +224,12 @@ function ArticleSection({ title, articles, users, userName }) {
 
 function ArticleListCard({ article, author, userName }) {
   const isDraft = !article.postId;
-  const href = isDraft
-    ? editArticleURI(article)
-    : articleURI(article, userName || author?.username);
+  const authorUsername = author?.username || userName;
+  const href = isDraft ? editArticleURI(article) : articleURI(article, authorUsername);
+  const postURI =
+    !isDraft && authorUsername
+      ? `/${encodeURIComponent(authorUsername)}/${encodeURIComponent(article.postShortId || article.postId)}`
+      : null;
   const tagBase = userName ? `/${encodeURIComponent(userName)}/articles` : '/articles';
   const { emoji, title } = splitTitleEmoji(article.title);
 
@@ -267,6 +270,7 @@ function ArticleListCard({ article, author, userName }) {
             )}
             <ArticleDates
               label={isDraft ? 'Created' : 'Published'}
+              labelTo={postURI}
               time={mainTime(article)}
               updatedAt={article.updatedAt}
             />{' '}

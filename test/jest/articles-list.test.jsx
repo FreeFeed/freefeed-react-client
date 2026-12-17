@@ -130,9 +130,14 @@ describe('Articles list', () => {
       'href',
       '/alice/articles?tag=guides',
     );
-    // Dates: the publication or creation time, then the update time
+    // Dates: the publication or creation time, then the update time; Published links to the post
     expect(items[0]).toHaveTextContent(/Published .+, updated /);
+    expect(within(items[0]).getByRole('link', { name: 'Published' })).toHaveAttribute(
+      'href',
+      '/alice/post-id',
+    );
     expect(items[1]).toHaveTextContent(/Created .+, updated /);
+    expect(within(items[1]).queryByRole('link', { name: 'Created' })).not.toBeInTheDocument();
     expect(
       actions.filter((action) => action.type === GET_ARTICLES).map((action) => action.payload),
     ).toEqual([
@@ -537,6 +542,10 @@ describe('Articles list', () => {
         '/articles',
       );
       expect(screen.getByRole('link', { name: 'Bob' })).toHaveAttribute('href', '/bob');
+      expect(screen.getByRole('link', { name: 'Published' })).toHaveAttribute(
+        'href',
+        '/bob/bob-post-id',
+      );
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
       expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({
         published: true,

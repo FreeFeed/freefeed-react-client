@@ -71,8 +71,10 @@ export function ArticleCard({
   const { emoji, title } = article ? splitTitleEmoji(article.title) : { emoji: null, title: '' };
 
   return (
-    <div
+    <Link
       className={cn(styles.card, truncate && styles.truncate, className)}
+      to={articleURI(article, username)}
+      {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       role="group"
       aria-label={ariaLabel}
     >
@@ -86,13 +88,7 @@ export function ArticleCard({
       <div className={styles.body}>
         {article ? (
           <>
-            <Link
-              className={styles.title}
-              to={articleURI(article, username)}
-              {...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            >
-              {title}
-            </Link>
+            <div className={styles.title}>{title}</div>
             {article.digest && <div className={styles.digest}>{article.digest}</div>}
           </>
         ) : (
@@ -100,6 +96,6 @@ export function ArticleCard({
         )}
       </div>
       {actions}
-    </div>
+    </Link>
   );
 }
