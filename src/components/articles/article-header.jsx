@@ -15,6 +15,8 @@ import { BOTTOM_LEFT, CLOSE_ON_CLICK_OUTSIDE } from '../hooks/drop-down';
 import { useDropDownKbd } from '../hooks/drop-down-kbd';
 import menuStyles from '../dropdown-menu.module.scss';
 import styles from './view.module.scss';
+import likesStyles from './article-likes.module.scss';
+import { UserPicture } from '../user-picture';
 
 /**
  * Full article header on the reading/preview page (title, draft badge, author, dates,
@@ -95,15 +97,22 @@ export function ArticleHeader({
           </h1>
           <div className={styles.meta}>
             <div className={styles.metaInfo}>
-              {post && <PostPrivacyIcon post={post} />}
               {author && (
                 <>
-                  <Link to={`/${author.username}/articles`}>
+                  <Link to={`/${author.username}/articles`} className={styles.authorLink}>
+                    <UserPicture
+                      user={author}
+                      size={28}
+                      withLink={false}
+                      aria-hidden="true"
+                      className={likesStyles.picture}
+                    />
                     {author.screenName || author.username}
                   </Link>
                   <span aria-hidden="true">·</span>
                 </>
               )}
+              {post && <PostPrivacyIcon post={post} />}
               {dates}
             </div>
             {actions}

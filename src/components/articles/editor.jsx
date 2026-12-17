@@ -8,7 +8,7 @@ import { EditorView, minimalSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { syntaxHighlighting } from '@codemirror/language';
 import { editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { listenerCtx } from '@milkdown/kit/plugin/listener';
@@ -22,7 +22,7 @@ import '@milkdown/kit/prose/view/style/prosemirror.css';
 
 import ArticleBody from './body';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
-import { editorTheme } from './editor-theme';
+import { editorHighlightStyle, editorTheme } from './editor-theme';
 import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
 import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
 import {
@@ -220,7 +220,7 @@ function SourceEditor({ value, onChange, viewRef }) {
       extensions: [
         minimalSetup,
         markdown({ extensions: [articleMarkdownExtension] }),
-        syntaxHighlighting(defaultHighlightStyle),
+        syntaxHighlighting(editorHighlightStyle),
         keymap.of([indentWithTab]),
         editorTheme,
         EditorView.editorAttributes.of({ class: 'cm-source-mode' }),

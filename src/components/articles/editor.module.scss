@@ -32,6 +32,24 @@
 }
 
 .source {
+  --cm-meta: #404740;
+  --cm-url: #219;
+  --cm-string: #a11;
+  --cm-escape: #e40;
+  --cm-comment: #940;
+  --cm-selection: #d9d9d9;
+  --cm-selection-focused: #d7d4f0;
+
+  :global(.dark-theme) & {
+    --cm-meta: #{dark-vars.$text-color-darker};
+    --cm-url: #{dark-vars.$link-color};
+    --cm-string: #e07a7a;
+    --cm-escape: #{dark-vars.$accent-color};
+    --cm-comment: #c49a6c;
+    --cm-selection: #{dark-vars.$bg-color-lightest};
+    --cm-selection-focused: #{dark-vars.$bg-highlight-color};
+  }
+
   :global(.cm-editor) {
     :global(.dark-theme) & {
       border-color: dark-vars.$separator-color;
