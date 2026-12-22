@@ -178,6 +178,29 @@ describe('Post', () => {
     expect(screen.getByText('Mocked 2 attachments')).toBeInTheDocument();
   });
 
+  it('Highlights matching ranges in the post body', () => {
+    renderPost(
+      { body: 'Hello world\nSecond line' },
+      {
+        state: {
+          searchHighlights: {
+            query: 'world',
+            posts: {
+              'post-id': {
+                body: [[6, 11]],
+              },
+            },
+          },
+        },
+      },
+    );
+
+    const postBody = screen.getByLabelText('Post body');
+    const highlights = within(postBody).getAllByRole('mark');
+    expect(highlights.map((h) => h.textContent)).toEqual(['world']);
+    expect(highlights[0]).toHaveClass('search-highlight');
+  });
+
   describe('Post article', () => {
     const article = {
       id: 'article-id',

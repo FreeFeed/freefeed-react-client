@@ -5,7 +5,6 @@ import { combineReducers } from 'redux';
 
 import { LOCATION_CHANGE } from '../services/nouter/redux';
 import { userParser, getSummaryPeriod } from '../utils';
-import { parseQuery } from '../utils/search-highlighter-lib';
 import { formatDateFromShortString } from '../utils/get-date-from-short-string';
 import * as FeedOptions from '../utils/feed-options';
 import {
@@ -1363,15 +1362,6 @@ export function boxHeader(state = '', action) {
     }
     case LOCATION_CHANGE: {
       return '';
-    }
-  }
-  return state;
-}
-
-export function highlightTerms(state = [], action) {
-  switch (action.type) {
-    case request(ActionTypes.GET_SEARCH): {
-      return parseQuery(action.payload.search || '');
     }
   }
   return state;

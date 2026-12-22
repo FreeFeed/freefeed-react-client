@@ -146,7 +146,7 @@ export const bindHandlers = (store) => {
       });
     },
     'post:update': (data) => {
-      const prev = store.getState().posts[data.posts.id];
+      const prev = store.getState?.()?.posts?.[data.posts.id];
       return store.dispatch({
         ...data,
         type: REALTIME_POST_UPDATE,
@@ -236,7 +236,7 @@ export const bindHandlers = (store) => {
       store.dispatch({ type: REALTIME_GLOBAL_USER_UPDATE, user: data.user }),
     'article:new': (data) => store.dispatch({ type: REALTIME_ARTICLE_NEW, article: data.article }),
     'article:update': (data) => {
-      const prev = store.getState().articles[data.article.id];
+      const prev = store.getState?.()?.articles?.[data.article.id];
       return store.dispatch({
         type: REALTIME_ARTICLE_UPDATE,
         article: data.article,

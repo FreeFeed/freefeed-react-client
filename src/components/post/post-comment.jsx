@@ -322,7 +322,7 @@ class PostComment extends Component {
             <PieceOfText
               text={this.props.body}
               readMoreStyle={this.props.readMoreStyle}
-              highlightTerms={this.props.highlightTerms}
+              highlightRanges={this.props.highlightRanges}
               userHover={this.props.authorHighlightHandlers}
               arrowHover={this.arrowHoverHandlers}
               arrowClick={this.arrowClick}
@@ -392,6 +392,7 @@ class PostComment extends Component {
         (this.props.highlightComments && this.props.highlighted) || this.state.moreMenuOpened,
       'omit-bubble': this.props.omitBubble,
       'comment-is-hidden': this.isHidden(),
+      'search-matched': this.props.isSearchMatched,
       'highlight-from-url': this.props.highlightedFromUrl,
       'my-comment':
         this.props.currentUser &&
@@ -441,6 +442,8 @@ function selectState(state, ownProps) {
     ? newCommentURI(state.posts[ownProps.postId].shortId)
     : existingCommentURI(state.posts[ownProps.postId].shortId, ownProps.shortId);
 
+  const commentHighlight = state.searchHighlights?.comments?.[ownProps.id];
+
   return {
     ...editState,
     showTimestamps,
@@ -451,6 +454,8 @@ function selectState(state, ownProps) {
     isReplyToBanned,
     translateStatus,
     draftKey,
+    isSearchMatched: Boolean(commentHighlight),
+    highlightRanges: commentHighlight?.body,
   };
 }
 
