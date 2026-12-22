@@ -154,9 +154,10 @@ export function getLikesOnly({ postId, commentsExpanded }) {
   });
 }
 
-export function getPost({ postId, maxComments = '', maxLikes = '' }) {
+export function getPost({ postId, maxComments = '', maxLikes = '', qs = '' }) {
+  const qsParam = qs ? `&qs=${encodeURIComponent(qs)}` : '';
   return fetch(
-    `${apiPrefix}/posts/${postId}?maxComments=${maxComments}&maxLikes=${maxLikes}`,
+    `${apiPrefix}/posts/${postId}?maxComments=${maxComments}&maxLikes=${maxLikes}${qsParam}`,
     getRequestOptions(),
   );
 }

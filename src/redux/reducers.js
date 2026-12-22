@@ -1377,6 +1377,8 @@ export function highlightTerms(state = [], action) {
   return state;
 }
 
+export { searchHighlights } from './reducers/search-highlights';
+
 export function singlePostId(state = null, action) {
   if (ActionHelpers.isFeedRequest(action)) {
     return null;

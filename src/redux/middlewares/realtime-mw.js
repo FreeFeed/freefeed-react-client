@@ -145,8 +145,15 @@ export const bindHandlers = (store) => {
         insertBefore,
       });
     },
-    'post:update': (data) =>
-      store.dispatch({ ...data, type: REALTIME_POST_UPDATE, post: data.posts }),
+    'post:update': (data) => {
+      const prev = store.getState().posts[data.posts.id];
+      return store.dispatch({
+        ...data,
+        type: REALTIME_POST_UPDATE,
+        post: data.posts,
+        bodyChanged: !prev || prev.body !== data.posts.body,
+      });
+    },
     'post:destroy': (data) =>
       store.dispatch({ type: REALTIME_POST_DESTROY, postId: data.meta.postId }),
     'post:restore': (data) => handlers['post:new'](data),
@@ -228,8 +235,15 @@ export const bindHandlers = (store) => {
     'global:user:update': (data) =>
       store.dispatch({ type: REALTIME_GLOBAL_USER_UPDATE, user: data.user }),
     'article:new': (data) => store.dispatch({ type: REALTIME_ARTICLE_NEW, article: data.article }),
-    'article:update': (data) =>
-      store.dispatch({ type: REALTIME_ARTICLE_UPDATE, article: data.article }),
+    'article:update': (data) => {
+      const prev = store.getState().articles[data.article.id];
+      return store.dispatch({
+        type: REALTIME_ARTICLE_UPDATE,
+        article: data.article,
+        textChanged:
+          !prev || prev.title !== data.article.title || prev.digest !== data.article.digest,
+      });
+    },
     'article:destroy': (data) =>
       store.dispatch({ type: REALTIME_ARTICLE_DESTROY, articleId: data.meta.articleId }),
     'article:restore': (data) =>
