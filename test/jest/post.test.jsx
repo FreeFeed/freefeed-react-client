@@ -32,7 +32,6 @@ vi.mock('../../src/components/lazy-component', () => ({
 import Post from '../../src/components/post/post';
 import { initialAsyncState } from '../../src/redux/async-helpers';
 import { deleteDraft, existingPostURI } from '../../src/services/drafts';
-import { parseQuery } from '../../src/utils/search-highlighter-lib';
 
 const AUTHOR = {
   id: 'author-id',
@@ -199,7 +198,22 @@ describe('Post', () => {
     });
 
     it('Highlights matching terms in the title and digest', () => {
-      renderPost({ articleId: article.id, highlightTerms: parseQuery('article') }, { state });
+      renderPost(
+        { articleId: article.id },
+        {
+          state: {
+            ...state,
+            searchHighlights: {
+              articles: {
+                [article.id]: {
+                  title: [[4, 11]],
+                  digest: [[4, 11]],
+                },
+              },
+            },
+          },
+        },
+      );
 
       const card = screen.getByRole('group', { name: 'Post article' });
       const link = within(card).getByRole('link', { name: article.title });
@@ -207,6 +221,32 @@ describe('Post', () => {
       expect(highlights.map((h) => h.textContent)).toEqual(['article', 'article']);
       highlights.forEach((h) => expect(h).toHaveClass('search-highlight'));
       expect(link).toHaveTextContent(`${article.title}${article.digest}`);
+    });
+
+    it('Shifts title highlight ranges past a leading emoji', () => {
+      const emojiArticle = { ...article, title: '🚀 The article title' };
+      renderPost(
+        { articleId: emojiArticle.id },
+        {
+          state: {
+            articles: { [emojiArticle.id]: emojiArticle },
+            searchHighlights: {
+              articles: {
+                [emojiArticle.id]: {
+                  title: [[7, 14]],
+                },
+              },
+            },
+          },
+        },
+      );
+
+      const card = screen.getByRole('group', { name: 'Post article' });
+      const link = within(card).getByRole('link', { name: article.title });
+      const highlights = within(link).getAllByRole('mark');
+      expect(highlights.map((h) => h.textContent)).toEqual(['article']);
+      expect(highlights[0]).toHaveClass('search-highlight');
+      expect(link).toHaveTextContent(`🚀${article.title}${article.digest}`);
     });
 
     it("Links the article by the username of its author, not the post's one", () => {

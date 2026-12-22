@@ -2,7 +2,6 @@ import cn from 'classnames';
 import { cloneElement, isValidElement, useMemo, useRef } from 'react';
 
 import { parseText } from '../utils/parse-text';
-import { highlightString } from '../utils/search-highlighter';
 
 import { SPOILER_END, SPOILER_START } from '../utils/spoiler-tokens';
 import ErrorBoundary from './error-boundary';
@@ -17,28 +16,31 @@ export default function Linkify({
   userHover,
   arrowHover,
   arrowClick,
-  highlightTerms: hl = [],
+  highlightRanges = [],
+  tail = null,
 }) {
   const attachmentsRef = useRef([]);
 
-  const formatted = useMemo(() => {
-    // attachmentsRef.current.length = 0;
-    let fm = processStrings(children, parseString, ['a', 'button', UserName], {
-      userHover,
-      arrowHover,
-      arrowClick,
-      attachmentsRef,
-    });
-    if (hl.length > 0) {
-      fm = processStrings(fm, (str) => highlightString(str, hl), ['button']);
-    }
-    return fm;
-  }, [arrowClick, arrowHover, children, hl, userHover]);
+  const formatted = useMemo(
+    () =>
+      // attachmentsRef.current.length = 0;
+      processStrings(children, parseString, ['a', 'button', UserName], {
+        userHover,
+        arrowHover,
+        arrowClick,
+        attachmentsRef,
+        highlightRanges,
+      }),
+    [arrowClick, arrowHover, children, highlightRanges, userHover],
+  );
 
   return (
     <span className={cn('Linkify', className)} dir="auto" role="region">
       <ErrorBoundary>
-        <MediaLinksProvider>{formatted}</MediaLinksProvider>
+        <MediaLinksProvider>
+          {formatted}
+          {tail}
+        </MediaLinksProvider>
       </ErrorBoundary>
     </span>
   );
@@ -68,19 +70,43 @@ function processStrings(children, processor, excludeTags = [], params = {}) {
   return children;
 }
 
+const EMPTY_RANGES = [];
+
 function parseString(text, params) {
   if (text === '') {
     return [];
   }
 
   const tokens = parseText(text);
+  const ranges = params.highlightRanges;
+  let rangeIdx = 0;
   const spoilerContent = [];
   const resultContent = [];
   let result = resultContent;
 
   for (const [index, token] of tokens.entries()) {
+    let localRanges = EMPTY_RANGES;
+    if (ranges.length > 0) {
+      const tokenStart = token.offset;
+      const tokenEnd = tokenStart + token.text.length;
+      while (rangeIdx < ranges.length && ranges[rangeIdx][1] <= tokenStart) {
+        rangeIdx++;
+      }
+      for (let i = rangeIdx; i < ranges.length && ranges[i][0] < tokenEnd; i++) {
+        const s = Math.max(0, ranges[i][0] - tokenStart);
+        const e = Math.min(token.text.length, ranges[i][1] - tokenStart);
+        if (s < e) {
+          if (localRanges === EMPTY_RANGES) {
+            localRanges = [];
+          }
+          localRanges.push([s, e]);
+        }
+      }
+    }
+
+    const element = tokenToElement(token, index, text, params, localRanges);
     if (token.type === SPOILER_START) {
-      result.push(tokenToElement(token, index, text, params));
+      result.push(element);
       result = spoilerContent;
     } else if (token.type === SPOILER_END) {
       const content = [...spoilerContent];
@@ -88,9 +114,9 @@ function parseString(text, params) {
       result = resultContent;
 
       result.push(<Spoiler key={index}>{content}</Spoiler>);
-      result.push(tokenToElement(token, index, text, params));
+      result.push(element);
     } else {
-      result.push(tokenToElement(token, index, text, params));
+      result.push(element);
     }
   }
   return resultContent;
