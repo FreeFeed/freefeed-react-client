@@ -59,7 +59,7 @@ describe('Group moderation', () => {
 
     it('should update postedTo field of post on REALTIME_POST_UPDATE', () => {
       const newState = posts(state, action);
-      expect(newState['post1'], 'to equal', action.post);
+      expect(newState['post1'], 'to equal', { ...action.post, articleId: null });
     });
   });
 });

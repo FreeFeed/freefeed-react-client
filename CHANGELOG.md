@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.149.0] - 2026-12-23
+### Added
+- Articles: long-form Markdown posts with visual and source editors, inline
+  image uploads, photo galleries with drag-and-drop reordering, YouTube embeds,
+  captions, local drafts, and conflict resolution on save.
+- Publishing articles by attaching drafts to posts (which control privacy,
+  likes, and comments), plus unpublishing and deleting with undo support.
+- Public article pages with a collapsible table of contents, heading anchor
+  links, lightbox for images, announcement post likes, and topic tags.
+- Author article lists (`/:userName/articles`) with separate draft sections,
+  global and per-topic browsing (`/articles`, `?tag=...`), sidebar links, and
+  article counts in user profile stats.
+
 ## [1.148.9] - 2026-12-04
 ### Changed
 - The supported Node.js versions are now 24 and 26. The primary version is 24,

@@ -944,6 +944,7 @@ export function users(state = {}, action) {
     case response(ActionTypes.SHOW_MORE_COMMENTS):
     case response(ActionTypes.SHOW_MORE_LIKES_ASYNC):
     case response(ActionTypes.GET_SINGLE_POST):
+    case response(ActionTypes.GET_ARTICLE):
     case response(ActionTypes.GET_POST_FOR_PREVIEW):
     case response(ActionTypes.GET_COMMENT_FOR_PREVIEW):
     case response(ActionTypes.COMPLETE_POST_COMMENTS):
@@ -2036,6 +2037,18 @@ export { settingsForms } from './reducers/settings-forms';
 export { appTokens } from './reducers/app-tokens';
 export { serverInfo, serverInfoStatus } from './reducers/server-info';
 export { extAuth } from './reducers/ext-auth.js';
+export {
+  article,
+  articleActionStatus,
+  articleLists,
+  articleListStatuses,
+  articleLoadStatus,
+  articleSaveConflict,
+  articleSaveStatus,
+  articleToPublish,
+  hasArticleDrafts,
+} from './reducers/articles';
+export { articles } from './reducers/article-summaries';
 
 export function postHideCriteria(state = [], action) {
   if (ActionHelpers.isUserChangeResponse(action)) {

@@ -1,0 +1,456 @@
+@use '../../../styles/helvetica/dark-vars.scss';
+
+.label {
+  margin: 0;
+}
+
+.help {
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+.hint {
+  color: #777;
+  font-size: 12px;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-darker;
+  }
+}
+
+.modeButton {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  line-height: 1;
+  padding: 2px 8px;
+
+  svg {
+    height: 13px;
+    width: 13px;
+  }
+}
+
+.source {
+  --cm-meta: #404740;
+  --cm-url: #219;
+  --cm-string: #a11;
+  --cm-escape: #e40;
+  --cm-comment: #940;
+  --cm-selection: #d9d9d9;
+  --cm-selection-focused: #d7d4f0;
+
+  :global(.dark-theme) & {
+    --cm-meta: #{dark-vars.$text-color-darker};
+    --cm-url: #{dark-vars.$link-color};
+    --cm-string: #e07a7a;
+    --cm-escape: #{dark-vars.$accent-color};
+    --cm-comment: #c49a6c;
+    --cm-selection: #{dark-vars.$bg-color-lightest};
+    --cm-selection-focused: #{dark-vars.$bg-highlight-color};
+  }
+
+  :global(.cm-editor) {
+    :global(.dark-theme) & {
+      border-color: dark-vars.$separator-color;
+    }
+  }
+}
+
+.sourceBar {
+  align-items: center;
+  background: #f5f5f5;
+  border: 1px solid #ccc;
+  border-bottom: 1px solid rgb(119 119 119 / 0.35);
+  border-radius: 4px 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 6px;
+
+  :global(.dark-theme) & {
+    background: dark-vars.$bg-color;
+    border-color: dark-vars.$separator-color;
+  }
+}
+
+.sourceBarLabel {
+  color: #555;
+  font-size: 13px;
+  padding: 0 2px;
+  user-select: none;
+
+  :global(.dark-theme) & {
+    color: dark-vars.$text-color-lighter;
+  }
+}
+
+.sourceBarButton {
+  align-items: center;
+  background: #fff;
+  border: 1px solid rgb(119 119 119 / 0.35);
+  border-radius: 4px;
+  color: #333;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  gap: 6px;
+  height: 28px;
+  line-height: 1;
+  padding: 2px 8px;
+
+  svg {
+    color: #555;
+    fill: currentcolor;
+    height: 14px;
+    width: 14px;
+  }
+
+  &:hover:not(:disabled) {
+    background: #eee;
+    border-color: rgb(119 119 119 / 0.65);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #66afe9;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  :global(.dark-theme) & {
+    background: dark-vars.$bg-color-lighter;
+    border-color: color-mix(in srgb, #{dark-vars.$separator-color}, transparent 35%);
+    color: dark-vars.$text-color;
+
+    svg {
+      color: dark-vars.$text-color-lighter;
+    }
+
+    &:hover:not(:disabled) {
+      background: dark-vars.$bg-color-lightest;
+      border-color: dark-vars.$separator-color;
+    }
+  }
+}
+
+.sourceBarRight {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.visual {
+  :global(.milkdown) {
+    --crepe-color-background: #fff;
+    --crepe-color-on-background: #333;
+    --crepe-color-surface: #fff;
+    --crepe-color-surface-low: #f5f5f5;
+    --crepe-color-primary: #337ab7;
+    --crepe-color-hover: #eee;
+    --crepe-color-selected: #d9edf7;
+    --crepe-color-on-surface: #333;
+    --crepe-color-on-surface-variant: #555;
+    --crepe-color-outline: #777;
+    --crepe-font-default: Arial, sans-serif;
+
+    position: relative;
+
+    // An empty article: the paragraph looks like the title (the text typed into it
+    // becomes the title), and the text placeholder is below it
+    :global(.article-empty) {
+      font-size: 2.625em;
+      line-height: 1.1905;
+      margin-bottom: 1.5em;
+      position: relative;
+
+      &::after {
+        color: color-mix(in srgb, var(--crepe-color-on-background), transparent 60%);
+        content: attr(data-text);
+        font-size: calc(1em / 2.625);
+        left: 0;
+        line-height: 1.5;
+        pointer-events: none;
+        position: absolute;
+        top: calc(100% + 12px);
+      }
+    }
+
+    :global(.dark-theme) & {
+      --crepe-color-background: #{dark-vars.$bg-color};
+      --crepe-color-on-background: #{dark-vars.$text-color};
+      --crepe-color-surface: #{dark-vars.$bg-color-lighter};
+      --crepe-color-surface-low: #{dark-vars.$bg-color};
+      --crepe-color-on-surface: #{dark-vars.$text-color};
+      --crepe-color-on-surface-variant: #{dark-vars.$text-color-lighter};
+      --crepe-color-outline: #{dark-vars.$separator-color};
+      --crepe-color-primary: #{dark-vars.$link-color};
+      --crepe-color-hover: #{dark-vars.$bg-color-lightest};
+      --crepe-color-selected: #{dark-vars.$bg-highlight-color};
+    }
+  }
+
+  :global(.milkdown-icon) {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+  }
+
+  :global(.milkdown-list-item-block .label) {
+    color: inherit;
+    font-size: inherit;
+    font-weight: normal;
+    line-height: inherit;
+  }
+
+  // Framed two-row top bar joined directly to the editor area below it
+  :global(.milkdown-top-bar) {
+    background: var(--crepe-color-surface-low);
+    border: 1px solid #ccc;
+    border-bottom: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
+    border-radius: 4px 4px 0 0;
+    min-height: 0;
+    padding: 4px 6px;
+
+    :global(.dark-theme) & {
+      border-color: dark-vars.$separator-color;
+    }
+  }
+
+  :global(.milkdown-top-bar .top-bar-inner) {
+    gap: 4px;
+  }
+
+  :global(.milkdown-top-bar .top-bar-item) {
+    background: var(--crepe-color-surface);
+    border: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
+    border-radius: 4px;
+    color: var(--crepe-color-on-surface);
+    font-size: 13px;
+    height: 28px;
+    margin: 0;
+    min-width: 28px;
+    padding: 2px 6px;
+    width: auto;
+
+    &:hover {
+      background: var(--crepe-color-hover);
+      border-color: color-mix(in srgb, var(--crepe-color-outline), transparent 35%);
+    }
+
+    &:global(.active) {
+      background: var(--crepe-color-selected);
+      border-color: var(--crepe-color-primary);
+    }
+  }
+
+  :global(.milkdown-top-bar .top-bar-item svg) {
+    height: 16px;
+    width: 16px;
+  }
+
+  :global(.milkdown-top-bar .article-media-btn) {
+    align-items: center;
+    display: inline-flex;
+    gap: 6px;
+    line-height: 1;
+    padding: 0 2px;
+
+    svg {
+      color: var(--crepe-color-on-surface-variant);
+      fill: currentcolor;
+      height: 14px;
+      width: 14px;
+    }
+  }
+
+  :global(.milkdown-top-bar .top-bar-divider) {
+    height: 18px;
+    margin: 0 2px;
+  }
+
+  :global(.milkdown-top-bar .top-bar-divider.article-media-break) {
+    background: none;
+    flex-basis: 100%;
+    height: 0;
+    margin: -2px 0;
+    width: 100%;
+  }
+
+  :global(.milkdown-top-bar .article-media-label) {
+    color: var(--crepe-color-on-surface-variant);
+    font-size: 13px;
+    padding: 0 2px;
+    user-select: none;
+  }
+
+  :global(.milkdown-top-bar .article-mode-slot),
+  :global(.milkdown-top-bar .article-help-slot) {
+    align-items: center;
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  :global(.milkdown-top-bar .article-mode-slot .top-bar-item) {
+    gap: 6px;
+    padding: 2px 8px;
+
+    svg {
+      color: var(--crepe-color-on-surface-variant);
+      height: 14px;
+      width: 14px;
+    }
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-selector) {
+    padding: 0;
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-button) {
+    background: var(--crepe-color-surface);
+    border: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
+    border-radius: 4px;
+    height: 28px;
+    padding: 2px 4px 2px 8px;
+
+    &:hover {
+      background: var(--crepe-color-hover);
+      border-color: color-mix(in srgb, var(--crepe-color-outline), transparent 35%);
+    }
+  }
+
+  :global(.milkdown-top-bar .top-bar-heading-option),
+  :global(.milkdown-toolbar button) {
+    background: none;
+    border: 0;
+  }
+
+  :global(.milkdown-top-bar button:focus-visible) {
+    outline: 2px solid #66afe9;
+  }
+
+  :global(.milkdown-table-block) {
+    margin-bottom: 1em;
+  }
+
+  :global(.milkdown-table-block table) {
+    display: table;
+    margin-bottom: 0;
+  }
+
+  :global(.ProseMirror) {
+    border: 1px solid #ccc;
+    border-radius: 0 0 4px 4px;
+    border-top: 0;
+    min-height: 320px;
+    padding: 12px;
+
+    :global(.dark-theme) & {
+      border-color: dark-vars.$separator-color;
+    }
+
+    &:focus {
+      border-color: #66afe9;
+      box-shadow: 0 0 0 2px rgb(102 175 233 / 0.25);
+      outline: none;
+    }
+  }
+
+  :global(.ProseMirror-selectednode) {
+    outline: 2px solid #66afe9;
+  }
+}
+
+.insertMedia {
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 16px;
+  width: min(32rem, calc(100vw - 32px));
+
+  // A dialog does not inherit page colors.
+  background: #fff;
+  color: #333;
+
+  :global(.dark-theme) & {
+    background: #{dark-vars.$bg-color-lighter};
+    border-color: #{dark-vars.$separator-color};
+    color: #{dark-vars.$text-color};
+  }
+
+  &::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  h4 {
+    margin-top: 0;
+  }
+}
+
+.media {
+  margin: 1em 0;
+  text-align: center;
+
+  .mediaPreview {
+    white-space: normal;
+
+    figure,
+    p {
+      margin: 0;
+    }
+  }
+
+  img {
+    max-height: 400px;
+  }
+}
+
+.mediaSource {
+  font-family: monospace;
+  margin-top: 8px;
+  resize: vertical;
+  text-align: left;
+}
+
+.uploadPlaceholder {
+  align-items: center;
+  color: #777;
+  display: inline-flex;
+  gap: 8px;
+  padding: 8px;
+}
+
+.uploadSpinner {
+  animation: upload-spin 0.8s linear infinite;
+  border: 2px solid #bbb;
+  border-radius: 50%;
+  border-top-color: #337ab7;
+  height: 18px;
+  width: 18px;
+}
+
+@keyframes upload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.mediaControls {
+  margin-top: 8px;
+}
+
+.caption {
+  min-height: 1.6em;
+  position: relative;
+}
+
+.emptyCaption::before {
+  color: #777;
+  content: attr(data-placeholder);
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}

@@ -52,6 +52,50 @@ export function getWhoAmI() {
   return fetch(`${apiPrefix}/users/whoami`, getRequestOptions());
 }
 
+export function getArticles({ published, author, tag, limit = 100, offset = 0 } = {}) {
+  const query = new URLSearchParams({ limit: `${limit}`, offset: `${offset}` });
+  if (author) {
+    query.set('author', author);
+  }
+  if (tag) {
+    query.set('tag', tag);
+  }
+  if (typeof published === 'boolean') {
+    query.set('published', `${published}`);
+  }
+  return fetch(`${apiPrefix}/articles?${query}`, getRequestOptions());
+}
+
+export function createArticle(article) {
+  return fetch(`${apiPrefix}/articles`, postRequestOptions('POST', article));
+}
+
+export function getArticle({ articleId }) {
+  return fetch(`${apiPrefix}/articles/${encodeURIComponent(articleId)}`, getRequestOptions());
+}
+
+export function deleteArticle({ articleId }) {
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}`,
+    postRequestOptions('DELETE'),
+  );
+}
+
+export function detachArticle({ articleId }) {
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}/post`,
+    postRequestOptions('DELETE'),
+  );
+}
+
+export function updateArticle({ articleId, expectedVersion, ...article }) {
+  const query = new URLSearchParams({ expectedVersion: `${expectedVersion}` });
+  return fetch(
+    `${apiPrefix}/articles/${encodeURIComponent(articleId)}?${query}`,
+    postRequestOptions('PUT', article),
+  );
+}
+
 export function getHome({ feedId, ...params }) {
   return fetch(
     `${apiPrefix}/timelines/home${feedId ? `/${feedId}/posts` : ''}?${feedQueryString(params)}`,
@@ -135,6 +179,7 @@ export function createPost({ feeds, postText, attachmentIds, more }) {
       post: {
         body: postText,
         attachments: attachmentIds,
+        ...(more.articleId ? { articleId: more.articleId } : {}),
       },
       meta: {
         feeds,

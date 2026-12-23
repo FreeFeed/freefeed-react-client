@@ -10,7 +10,7 @@ import { initialAsyncState } from '../../redux/async-helpers';
 import style from './progress.module.scss';
 import { useSpeed } from './use-speed';
 
-export function UploadProgress({ uploadIds, statuses, unfinishedFiles }) {
+export function UploadProgress({ uploadIds, statuses, unfinishedFiles, allowRetry = true }) {
   return (
     <div className={style.container}>
       {[...uploadIds].map((id) => (
@@ -19,13 +19,14 @@ export function UploadProgress({ uploadIds, statuses, unfinishedFiles }) {
           id={id}
           status={statuses[id] ?? initialAsyncState}
           file={unfinishedFiles.get(id)}
+          allowRetry={allowRetry}
         />
       ))}
     </div>
   );
 }
 
-function ProgressRow({ id, status, file }) {
+function ProgressRow({ id, status, file, allowRetry }) {
   const dispatch = useDispatch();
   const allUploads = useSelector((state) => state.attachmentUploads);
   const upl = allUploads[id];
@@ -52,7 +53,7 @@ function ProgressRow({ id, status, file }) {
           <div className={style.error}>
             <Icon icon={faExclamationTriangle} /> {status.errorText}
           </div>
-          {status.errorText === 'Network error' && (
+          {allowRetry && status.errorText === 'Network error' && (
             <button className="btn btn-xs btn-default" onClick={retry}>
               Retry
             </button>

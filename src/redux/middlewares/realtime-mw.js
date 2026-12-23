@@ -20,6 +20,10 @@ import {
   AUTH_TOKEN_UPDATED,
   GET_SINGLE_POST,
   HOME,
+  REALTIME_ARTICLE_DESTROY,
+  REALTIME_ARTICLE_NEW,
+  REALTIME_ARTICLE_RESTORE,
+  REALTIME_ARTICLE_UPDATE,
   REALTIME_ATTACHMENT_UPDATE,
   REALTIME_COMMENT_DESTROY,
   REALTIME_COMMENT_NEW,
@@ -223,6 +227,13 @@ export const bindHandlers = (store) => {
       }),
     'global:user:update': (data) =>
       store.dispatch({ type: REALTIME_GLOBAL_USER_UPDATE, user: data.user }),
+    'article:new': (data) => store.dispatch({ type: REALTIME_ARTICLE_NEW, article: data.article }),
+    'article:update': (data) =>
+      store.dispatch({ type: REALTIME_ARTICLE_UPDATE, article: data.article }),
+    'article:destroy': (data) =>
+      store.dispatch({ type: REALTIME_ARTICLE_DESTROY, articleId: data.meta.articleId }),
+    'article:restore': (data) =>
+      store.dispatch({ type: REALTIME_ARTICLE_RESTORE, article: data.article }),
     'attachment:update': (data) => store.dispatch({ ...data, type: REALTIME_ATTACHMENT_UPDATE }),
   };
   return handlers;

@@ -8,7 +8,21 @@ import { EventEmitter } from './drafts-events';
 
 /**
  * @typedef {{ id: string }} File
- * @typedef {{ text?: string, feeds?: string[], files?: File[], fileIds?: string[], ts: number }} DraftData
+ * New post drafts keep the id of the attached unpublished article in `articleId`.
+ * Article drafts keep the Markdown body in `text`, the raw comma-separated tags
+ * string in `tags` and (for existing articles) the article version in `version`.
+ *
+ * @typedef {{
+ *   text?: string,
+ *   feeds?: string[],
+ *   files?: File[],
+ *   fileIds?: string[],
+ *   articleId?: string,
+ *   digest?: string,
+ *   tags?: string,
+ *   version?: number,
+ *   ts: number
+ * }} DraftData
  * @typedef {(key?: string) => void} UpdateHandler
  */
 
@@ -43,6 +57,14 @@ export function existingCommentURI(
   return `comment:/post/${postShortId}#${commentShortId}`;
 }
 
+export function newArticleURI() {
+  return 'new-article:/articles/new';
+}
+
+export function existingArticleURI(/** @type {string} */ articleId) {
+  return `article:/articles/${articleId}/edit`;
+}
+
 /**
  * @param {string} key
  * @returns {DraftData|undefined}
@@ -66,9 +88,23 @@ export function hasDraft(key) {
  * @param {Exclude<DraftData[F], undefined>} value
  */
 export function setDraftField(key, field, value) {
+  setDraftFields(key, { [field]: value });
+}
+
+/**
+ * Set several draft fields in a single update
+ *
+ * @param {string} key
+ * @param {Partial<Omit<DraftData, 'fileIds'|'ts'>>} fields
+ */
+export function setDraftFields(key, fields) {
   const oldData = getDraft(key);
-  const newData = { ...oldData, [field]: value, ts: Date.now() };
-  if (field === 'files') {
+  const newData = { ...oldData, ...fields, ts: Date.now() };
+  for (const [field, value] of Object.entries(fields)) {
+    // Fields set to undefined are removed from the draft
+    value === undefined && Reflect.deleteProperty(newData, field);
+  }
+  if ('files' in fields) {
     fillFileIds(newData);
   }
   setActiveDraft(key);
@@ -116,7 +152,13 @@ export function doneEditingIfEmpty(key) {
  */
 export function deleteEmptyDraft(key) {
   const data = getDraft(key);
-  if (data && !data.text?.trim() && !data.files?.length) {
+  if (
+    data &&
+    !data.text?.trim() &&
+    !data.files?.length &&
+    !data.articleId &&
+    !hasArticleFields(data)
+  ) {
     deleteDraft(key);
   }
 }
@@ -375,7 +417,22 @@ function isUnchangedData(data1, data2) {
  * @returns {boolean}
  */
 function isEmptyData(data) {
-  return !data || (!data.text?.trim() && !data.files?.length && !data.feeds?.length);
+  return (
+    !data ||
+    (!data.text?.trim() &&
+      !data.files?.length &&
+      !data.feeds?.length &&
+      !data.articleId &&
+      !hasArticleFields(data))
+  );
+}
+
+/**
+ * @param {DraftData} data
+ * @returns {boolean}
+ */
+function hasArticleFields(data) {
+  return !!(data.digest?.trim() || data.tags?.trim());
 }
 
 /**

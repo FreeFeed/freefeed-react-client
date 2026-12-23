@@ -71,6 +71,19 @@ export const UserProfileHeadStats = ({ user, canFollowStatLinks }) => {
               className={type === 'user' && styles.allPosts}
               maxDigits={maxDigits}
             />
+            {statistics.articles > 0 && (
+              <StatLink
+                value={statistics.articles}
+                title="article"
+                linkTo={
+                  type === 'user'
+                    ? `/${username}/articles`
+                    : `/search?q=${encodeURIComponent(`in:${username} has:article`)}`
+                }
+                canFollow={canFollowStatLinks}
+                maxDigits={maxDigits}
+              />
+            )}
             <StatLink
               value={statistics.comments}
               title="comment"

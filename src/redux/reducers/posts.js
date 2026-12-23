@@ -11,6 +11,7 @@ import {
   DELETE_POST,
   DISABLE_COMMENTS,
   ENABLE_COMMENTS,
+  GET_ARTICLE,
   GET_SINGLE_POST,
   HIDE_POST,
   LIKE_POST,
@@ -138,6 +139,7 @@ export function posts(state = {}, action) {
           updatedAt: action.payload.posts.updatedAt,
           attachments: action.payload.posts.attachments || [],
           postedTo: action.payload.posts.postedTo,
+          articleId: action.payload.posts.articleId ?? null,
         },
       };
     }
@@ -432,6 +434,13 @@ export function posts(state = {}, action) {
         },
       };
     }
+    case response(GET_ARTICLE): {
+      // The announcement post of the article (it can be liked on the article page)
+      return mergeByIds(state, (action.payload.posts || []).map(postParser), {
+        insert: true,
+        update: true,
+      });
+    }
     case response(CREATE_POST):
     case response(GET_SINGLE_POST):
     case response(PIN_POST):
@@ -487,6 +496,8 @@ export function posts(state = {}, action) {
           backlinksCount: action.post.backlinksCount,
           notifyOfAllComments: action.post.notifyOfAllComments,
           pinnedIn: action.post.pinnedIn,
+          // The article can be detached from the post, so it is updated too
+          articleId: action.post.articleId ?? null,
         },
       };
     }
