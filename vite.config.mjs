@@ -1,7 +1,7 @@
 import { execSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { parse } from 'path';
-import { Remarkable } from 'remarkable';
+import { micromark } from 'micromark';
 import legacy from '@vitejs/plugin-legacy';
 import react from '@vitejs/plugin-react-swc';
 import { defineConfig } from 'vite';
@@ -125,7 +125,7 @@ export default defineConfig(({ mode }) => ({
             template: 'src/docs/template.ejs',
             data: {
               ...fileData.data,
-              content: new Remarkable().render(fileData.content),
+              content: micromark(fileData.content),
             },
           };
         }),
@@ -164,6 +164,7 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     setupFiles: './test/vitest-setup.js',
     css: {
+      include: [/prosemirror\.css$/],
       modules: {
         classNameStrategy: 'non-scoped',
       },

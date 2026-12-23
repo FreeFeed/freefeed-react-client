@@ -20,7 +20,9 @@ export const Link = forwardRef(function Link(
   const onClick = useEvent((e) => {
     passedOnClick?.(e);
 
+    // Outside of a Router the browser follows the link
     if (
+      !history ||
       isExternalLink(to) ||
       props.target ||
       props.download ||

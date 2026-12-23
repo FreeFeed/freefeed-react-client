@@ -1,0 +1,47 @@
+@use '../../../styles/helvetica/dark-vars.scss';
+
+.likes {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1em;
+  margin: 0;
+}
+
+.trigger {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  gap: 8px;
+}
+
+// Round pictures overlapping each other, the left ones on top (z-index is set
+// on the slots)
+.pictures {
+  display: inline-flex;
+  isolation: isolate;
+}
+
+.slot {
+  display: block;
+  position: relative;
+
+  & + & {
+    margin-left: -8px;
+  }
+}
+
+.picture {
+  border: 2px solid #fff;
+  border-radius: 50%;
+  display: block;
+  overflow: hidden;
+
+  img {
+    display: block;
+  }
+
+  :global(.dark-theme) & {
+    border-color: dark-vars.$bg-color;
+  }
+}

@@ -23,7 +23,7 @@ exports[`PostAttachments > Displays all post attachment types 1`] = `
             href="https://candy.freefeed.net/v4/attachments/vi1/original?redirect="
             rel="noreferrer"
             role="figure"
-            style="width: 338.2857142857143px; height: 190px;"
+            style="width: 338.286px; height: 190px;"
             target="_blank"
           >
             <img
@@ -74,7 +74,7 @@ exports[`PostAttachments > Displays all post attachment types 1`] = `
             href="https://candy.freefeed.net/v4/attachments/im1/original?redirect="
             rel="noreferrer"
             role="figure"
-            style="width: 253.71428571428572px; height: 190px;"
+            style="width: 253.714px; height: 190px;"
             target="_blank"
             title="CAT.jpg (195.3 KiB, 2000×1500px)"
           >

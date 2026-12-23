@@ -8,11 +8,13 @@ import { LOCATION_CHANGE } from '../../services/nouter/redux';
 import { response } from '../action-helpers';
 import {
   ADD_COMMENT,
+  CREATE_ARTICLE,
   CREATE_POST,
   INITIAL_WHO_AM_I,
   SAVE_EDITING_COMMENT,
   SAVE_EDITING_POST,
   UNAUTHENTICATED,
+  UPDATE_ARTICLE,
 } from '../action-types';
 
 export const draftsMiddleware = (store) => {
@@ -40,6 +42,13 @@ export const draftsMiddleware = (store) => {
       }
       case response(SAVE_EDITING_COMMENT): {
         const { draftKey } = action.request;
+        draftKey && doneEditingAndDeleteDraft(draftKey);
+        break;
+      }
+
+      case response(CREATE_ARTICLE):
+      case response(UPDATE_ARTICLE): {
+        const { draftKey } = action.extra;
         draftKey && doneEditingAndDeleteDraft(draftKey);
         break;
       }

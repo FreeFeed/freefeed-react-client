@@ -46,6 +46,7 @@ import { PostEditForm } from './post-edit-form';
 import { PostProvider } from './post-comment-provider';
 import { DraftIndicator } from './draft-indicator';
 import { Attachments } from './attachments/attachments';
+import { PostArticle } from './post-article';
 
 class Post extends Component {
   selectFeeds;
@@ -512,6 +513,14 @@ class Post extends Component {
             </Expandable>
             {!props.isEditing && (
               <>
+                {props.articleId && (
+                  <PostArticle
+                    articleId={props.articleId}
+                    wrapInPostBody
+                    highlightTerms={props.highlightTerms}
+                  />
+                )}
+
                 {this.props.attachments.length > 0 && (
                   <div className="post-body" role="region" aria-label="Post attachments">
                     <Attachments

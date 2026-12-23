@@ -2,6 +2,7 @@ import * as Api from '../services/api';
 import * as ActionTypes from './action-types';
 import { reset } from './action-helpers';
 import { fail, response } from './async-helpers';
+import { ARTICLE_DRAFTS_LIST_KEY } from './reducers/articles';
 
 export function unauthenticated(payload) {
   return {
@@ -162,6 +163,83 @@ export function getUserStats(username) {
     nonAuthRequest: true,
     payload: { username },
   };
+}
+
+export function getArticles(published, extra = {}) {
+  return {
+    type: ActionTypes.GET_ARTICLES,
+    apiRequest: Api.getArticles,
+    // Published articles are readable by anonymous users
+    nonAuthRequest: true,
+    payload: { published, ...extra },
+  };
+}
+
+// Checks whether the current user has any unpublished articles (see the
+// 'hasArticleDrafts' reducer)
+export function getArticleDraftsFlag() {
+  return getArticles(false, { limit: 1, listKey: ARTICLE_DRAFTS_LIST_KEY });
+}
+
+export function createArticle(article, extra) {
+  return {
+    type: ActionTypes.CREATE_ARTICLE,
+    apiRequest: Api.createArticle,
+    payload: article,
+    extra,
+  };
+}
+
+export function getArticle(articleId) {
+  return {
+    type: ActionTypes.GET_ARTICLE,
+    apiRequest: Api.getArticle,
+    // Published articles are readable by anonymous users
+    nonAuthRequest: true,
+    payload: { articleId },
+  };
+}
+
+export function updateArticle(articleId, expectedVersion, article, extra) {
+  return {
+    type: ActionTypes.UPDATE_ARTICLE,
+    apiRequest: Api.updateArticle,
+    payload: { articleId, expectedVersion, ...article },
+    extra,
+  };
+}
+
+// Unpublishes the article; the response carries an undo entry
+export function detachArticle(articleId) {
+  return {
+    type: ActionTypes.DETACH_ARTICLE,
+    apiRequest: Api.detachArticle,
+    payload: { articleId },
+  };
+}
+
+// Deletes the article; the response carries an undo entry
+export function deleteArticle(articleId, onResponse) {
+  return {
+    type: ActionTypes.DELETE_ARTICLE,
+    apiRequest: Api.deleteArticle,
+    payload: { articleId },
+    extra: { onResponse },
+  };
+}
+
+// Sets (or clears, with null) the article that the post creation form should
+// attach to a new post (see the 'articleToPublish' reducer)
+export function setArticleToPublish(article) {
+  return { type: ActionTypes.SET_ARTICLE_TO_PUBLISH, payload: article };
+}
+
+export function resetArticle() {
+  return { type: reset(ActionTypes.GET_ARTICLE) };
+}
+
+export function resetSaveArticle() {
+  return { type: reset(ActionTypes.CREATE_ARTICLE) };
 }
 
 export function getNotifications(offset = 0, filter = '') {
