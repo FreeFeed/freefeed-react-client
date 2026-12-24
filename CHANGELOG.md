@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.150.0] - Not released
+### Fixed
+- Pressing Delete at the start of a heading or a bulleted or numbered list item
+  in the visual article editor no longer downgrades the heading or removes the
+  list marker; Backspace continues to downgrade headings and exit list items.
 
 ## [1.149.1] - 2026-12-24
 ### Added

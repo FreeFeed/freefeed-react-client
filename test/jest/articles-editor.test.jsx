@@ -1438,4 +1438,46 @@ inline ![external](https://outside.example/inline.png)
       }
     });
   });
+
+  describe('Delete and Backspace at block start', () => {
+    it.each([
+      ['bullet list item', '* abcd\n', 'ul', 'ul p', 'p'],
+      ['ordered list item', '1. abcd\n', 'ol', 'ol p', 'p'],
+      ['H1 heading', '# abcd\n', 'h1', 'h1', 'p'],
+      ['H3 heading', '### abcd\n', 'h3', 'h3', 'h2'],
+    ])(
+      'keeps the %s on plain Delete at the start and exits or downgrades on Backspace',
+      async (_, markdown, blockSelector, textSelector, afterSelector) => {
+        const { unmount } = await openEditor({ value: markdown });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const target = visual.querySelector(textSelector);
+        expect(target).toHaveTextContent('abcd');
+
+        visual.focus();
+        await act(async () => {
+          window.getSelection().collapse(target.firstChild, 0);
+          fireEvent(document, new Event('selectionchange'));
+        });
+
+        // jsdom lacks native contentEditable deletion: plain Delete falls through
+        // unprevented without lifting the list item or downgrading the heading.
+        let deleteNotPrevented;
+        await act(async () => {
+          deleteNotPrevented = fireEvent.keyDown(visual, { key: 'Delete' });
+        });
+        expect(deleteNotPrevented).toBe(true);
+        expect(visual.querySelector(blockSelector)).not.toBeNull();
+        expect(visual.querySelector(textSelector)).toHaveTextContent('abcd');
+
+        let backspaceNotPrevented;
+        await act(async () => {
+          backspaceNotPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+        });
+        expect(backspaceNotPrevented).toBe(false);
+        expect(visual.querySelector(blockSelector)).toBeNull();
+        expect(visual.querySelector(afterSelector)).toHaveTextContent('abcd');
+        await act(async () => unmount());
+      },
+    );
+  });
 });

@@ -7,6 +7,7 @@ import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
 import { editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
+import { headingKeymap, listItemKeymap } from '@milkdown/kit/preset/commonmark';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
@@ -147,6 +148,20 @@ export function addArticleFeatures(crepe, openMediaForm) {
   // BlockProvider ignores shouldShow in Milkdown 7.22.2.
   crepe.editor.config((ctx) => {
     ctx.update(blockConfig.key, (options) => ({ ...options, filterNodes: () => false }));
+    ctx.update(headingKeymap.key, (keymap) => ({
+      ...keymap,
+      DowngradeHeading: {
+        ...keymap.DowngradeHeading,
+        shortcuts: ['Backspace'],
+      },
+    }));
+    ctx.update(listItemKeymap.key, (keymap) => ({
+      ...keymap,
+      LiftFirstListItem: {
+        ...keymap.LiftFirstListItem,
+        shortcuts: ['Backspace'],
+      },
+    }));
   });
   return crepe;
 }
