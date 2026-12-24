@@ -283,6 +283,7 @@ describe('Post', () => {
       id: 'article-id',
       shortId: 'abc1234',
       authorId: AUTHOR.id,
+      postId: 'article-post-id',
       title: 'The article title',
       digest: 'The article digest that is long enough to be wrapped',
       createdAt: '2021-03-14T03:23:59.035Z',
@@ -337,6 +338,28 @@ describe('Post', () => {
       const preview = screen.getByRole('region', { name: 'Link preview' });
       expect(within(preview).getByText("Article isn't available")).toBeInTheDocument();
       expect(within(preview).queryByText(article.title)).not.toBeInTheDocument();
+    });
+
+    it("Shows unavailable message for the author's own cached draft", () => {
+      const draft = { ...article, postId: null };
+      renderPost(
+        { body: `Check out ${articleUrl}`, allowLinksPreview: false },
+        {
+          state: {
+            articles: { [draft.id]: draft },
+            articlePreviewStatuses: {
+              [draft.shortId]: { ...initialAsyncState, initial: false, success: true },
+            },
+            articlePreviewsData: { [draft.shortId]: { id: draft.id } },
+          },
+        },
+      );
+
+      const preview = screen.getByRole('region', { name: 'Link preview' });
+      expect(within(preview).getByText("Article isn't available")).toBeInTheDocument();
+      expect(within(preview).queryByText(draft.title)).not.toBeInTheDocument();
+      expect(within(preview).queryByText(draft.digest)).not.toBeInTheDocument();
+      expect(within(preview).queryByRole('link')).not.toBeInTheDocument();
     });
 
     it('Falls back to cached article summary when articlePreviewsData is empty', () => {
