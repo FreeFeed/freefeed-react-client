@@ -5,6 +5,8 @@ import {
   hasCommentHash,
   isCommentLink,
   parseCommentLink,
+  isArticleLink,
+  parseArticleLink,
 } from '../../src/utils/post-link-utils';
 
 describe('post-link-utils', () => {
@@ -267,6 +269,115 @@ describe('post-link-utils', () => {
       expect(parseCommentLink('https://example.com/username/abc123#def')).toBeNull();
       expect(parseCommentLink('not a url')).toBeNull();
       expect(parseCommentLink('')).toBeNull();
+    });
+  });
+
+  describe('isArticleLink', () => {
+    it('should recognize canonical full URLs with short ID and UUID', () => {
+      expect(isArticleLink('https://freefeed.net/indeyets/articles/2c37')).toBe(true);
+      expect(isArticleLink('https://freefeed.net/alice/articles/abc123')).toBe(true);
+      expect(isArticleLink('http://gamma.freefeed.net/test-user/articles/a1b2c3d4e5')).toBe(true);
+      expect(
+        isArticleLink('https://freefeed.net/alice/articles/12345678-1234-4123-8123-123456789abc'),
+      ).toBe(true);
+    });
+
+    it('should recognize canonical full URLs with hash', () => {
+      expect(isArticleLink('https://freefeed.net/alice/articles/abc123#section-1')).toBe(true);
+      expect(
+        isArticleLink(
+          'https://freefeed.net/alice/articles/12345678-1234-4123-8123-123456789abc#heading',
+        ),
+      ).toBe(true);
+    });
+
+    it('should reject relative and protocol-less paths', () => {
+      expect(isArticleLink('/alice/articles/abc123')).toBe(false);
+      expect(isArticleLink('/articles/abc123')).toBe(false);
+      expect(isArticleLink('freefeed.net/alice/articles/abc123')).toBe(false);
+    });
+
+    it('should reject non-article and edit routes', () => {
+      expect(isArticleLink('https://freefeed.net/articles/abc123')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/alice/ARTICLES/abc123')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/articles/new')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/articles/help')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/articles/abc123/edit')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/alice/articles/abc123/edit')).toBe(false);
+    });
+
+    it('should reject non-local domains', () => {
+      expect(isArticleLink('https://example.com/alice/articles/abc123')).toBe(false);
+      expect(isArticleLink('https://example.com/articles/abc123')).toBe(false);
+    });
+
+    it('should reject invalid IDs, usernames, and URLs', () => {
+      expect(isArticleLink('https://freefeed.net/alice/articles/abc')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/alice/articles/abc12345678901')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/alice/articles/nothex')).toBe(false);
+      expect(
+        isArticleLink('https://freefeed.net/alice/articles/12345678-1234-5123-8123-123456789abc'),
+      ).toBe(false);
+      expect(isArticleLink('https://freefeed.net/Alice/articles/abc123')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/ab/articles/abc123')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/user_name/articles/abc123')).toBe(false);
+      expect(isArticleLink('https://freefeed.net/' + 'a'.repeat(31) + '/articles/abc123')).toBe(
+        false,
+      );
+      expect(isArticleLink('ftp://freefeed.net/alice/articles/abc123')).toBe(false);
+      expect(isArticleLink('not a url')).toBe(false);
+      expect(isArticleLink('')).toBe(false);
+    });
+  });
+
+  describe('parseArticleLink', () => {
+    it('should parse canonical full URL with short ID and without hash', () => {
+      expect(parseArticleLink('https://freefeed.net/indeyets/articles/2c37')).toEqual({
+        username: 'indeyets',
+        articleId: '2c37',
+        hash: '',
+      });
+      expect(parseArticleLink('https://freefeed.net/alice/articles/abc123')).toEqual({
+        username: 'alice',
+        articleId: 'abc123',
+        hash: '',
+      });
+    });
+
+    it('should parse canonical full URL with UUID and hash', () => {
+      expect(
+        parseArticleLink(
+          'http://gamma.freefeed.net/test-user/articles/12345678-1234-4123-8123-123456789abc#section',
+        ),
+      ).toEqual({
+        username: 'test-user',
+        articleId: '12345678-1234-4123-8123-123456789abc',
+        hash: '#section',
+      });
+    });
+
+    it('should handle query parameters', () => {
+      expect(parseArticleLink('https://freefeed.net/alice/articles/abc123?foo=bar#sec')).toEqual({
+        username: 'alice',
+        articleId: 'abc123',
+        hash: '#sec',
+      });
+    });
+
+    it('should return null for rejected links', () => {
+      expect(parseArticleLink('/alice/articles/abc123')).toBeNull();
+      expect(parseArticleLink('freefeed.net/alice/articles/abc123')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/articles/abc123')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/alice/ARTICLES/abc123')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/articles/new')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/articles/help')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/articles/abc123/edit')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/alice/articles/abc123/edit')).toBeNull();
+      expect(parseArticleLink('https://example.com/alice/articles/abc123')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/Alice/articles/abc123')).toBeNull();
+      expect(parseArticleLink('https://freefeed.net/alice/articles/abc')).toBeNull();
+      expect(parseArticleLink('not a url')).toBeNull();
+      expect(parseArticleLink('')).toBeNull();
     });
   });
 });

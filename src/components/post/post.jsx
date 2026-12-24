@@ -16,6 +16,7 @@ import { Link } from '../../services/nouter';
 
 import { pluralForm } from '../../utils';
 import { getFirstLinkToEmbed } from '../../utils/parse-text';
+import { isArticleLink } from '../../utils/post-link-utils';
 import { canonicalURI } from '../../utils/canonical-uri';
 import { READMORE_STYLE_COMPACT } from '../../utils/frontend-preferences-options';
 import { savePost, hidePostsByCriterion, unhidePostsByCriteria } from '../../redux/action-creators';
@@ -538,20 +539,22 @@ class Post extends Component {
                   </div>
                 )}
 
-                {linkToEmbed && this.props.noVisualAttachments && (
-                  <div className="post-body">
-                    {props.isNSFW ? (
-                      <div className="nsfw-bar">
-                        Turn the <Link to="/settings/appearance#nsfw">NSFW filter</Link> off to
-                        enable previews for sensitive content
-                      </div>
-                    ) : (
-                      <div className="link-preview" role="region" aria-label="Link preview">
-                        <LinkPreview url={linkToEmbed} allowEmbedly={props.allowLinksPreview} />
-                      </div>
-                    )}
-                  </div>
-                )}
+                {linkToEmbed &&
+                  this.props.noVisualAttachments &&
+                  !(props.articleId && isArticleLink(linkToEmbed)) && (
+                    <div className="post-body">
+                      {props.isNSFW ? (
+                        <div className="nsfw-bar">
+                          Turn the <Link to="/settings/appearance#nsfw">NSFW filter</Link> off to
+                          enable previews for sensitive content
+                        </div>
+                      ) : (
+                        <div className="link-preview" role="region" aria-label="Link preview">
+                          <LinkPreview url={linkToEmbed} allowEmbedly={props.allowLinksPreview} />
+                        </div>
+                      )}
+                    </div>
+                  )}
               </>
             )}
 

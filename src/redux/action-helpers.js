@@ -34,6 +34,7 @@ import {
   CALENDAR_DATE_POSTS,
   GET_BACKLINKS,
   REFRESH_VISIBLE_POSTS,
+  GET_ARTICLE_FOR_PREVIEW,
 } from './action-types';
 import { request, response, fail, baseType } from './async-helpers';
 
@@ -141,6 +142,9 @@ export function cancelConcurrentRequest(action, state) {
   }
   if (action.type === BLOCKED_BY_ME) {
     return state.blockedByMeStatus.loading;
+  }
+  if (action.type === GET_ARTICLE_FOR_PREVIEW) {
+    return state.articlePreviewStatuses?.[action.payload.articleId]?.loading;
   }
   return false;
 }
