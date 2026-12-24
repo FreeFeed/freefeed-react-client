@@ -745,6 +745,7 @@ export function subscribers(username) {
   return {
     type: ActionTypes.SUBSCRIBERS,
     apiRequest: Api.getSubscribers,
+    nonAuthRequest: true,
     payload: { username },
   };
 }
@@ -753,6 +754,7 @@ export function subscriptions(username) {
   return {
     type: ActionTypes.SUBSCRIPTIONS,
     apiRequest: Api.getSubscriptions,
+    nonAuthRequest: true,
     payload: { username },
   };
 }
@@ -1503,6 +1505,7 @@ export function getBacklinks(postId, offset) {
   return {
     type: ActionTypes.GET_BACKLINKS,
     apiRequest: Api.getBacklinks,
+    nonAuthRequest: true,
     payload: { postId, offset },
   };
 }

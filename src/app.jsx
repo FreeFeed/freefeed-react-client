@@ -102,8 +102,11 @@ const manageSubscribersActions = (next) => {
 };
 
 const inviteActions = () => {
-  const { username } = store.getState().user;
-  store.dispatch(ActionCreators.subscriptions(username));
+  const { authenticated, user } = store.getState();
+  if (!authenticated) {
+    return;
+  }
+  store.dispatch(ActionCreators.subscriptions(user.username));
   store.dispatch(ActionCreators.getInvitationsInfo());
 };
 
