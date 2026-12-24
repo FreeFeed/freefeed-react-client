@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Alt+Shift+Up` and `Alt+Shift+Down` move a list item within its level in the
   visual article editor.
 
+### Changed
+- The "Attach article" button in the post composer is now under "More" next to
+  "Comments disabled".
+
 ### Fixed
 - Pressing Delete at the start of a heading or a bulleted or numbered list item
   in the visual article editor no longer downgrades the heading or removes the

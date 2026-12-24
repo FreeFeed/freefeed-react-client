@@ -322,8 +322,6 @@ export default function CreatePost({ sendTo, isDirects }) {
               <Icon icon={faPaperclip} className="upload-icon" /> Add photos or files
             </ButtonLink>
 
-            {!articleId && hasArticleDrafts && <ArticlePicker onChoose={attachArticle} />}
-
             <ButtonLink className="post-edit-more-trigger" onClick={toggleIsMoreOpen}>
               <MoreWithTriangle />
             </ButtonLink>
@@ -339,6 +337,7 @@ export default function CreatePost({ sendTo, isDirects }) {
                   />
                   <span className="post-edit-more-labeltext">Comments disabled</span>
                 </label>
+                {!articleId && hasArticleDrafts && <ArticlePicker onChoose={attachArticle} />}
               </div>
             ) : (
               false
