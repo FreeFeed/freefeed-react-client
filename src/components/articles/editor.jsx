@@ -14,6 +14,8 @@ import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { listenerCtx } from '@milkdown/kit/plugin/listener';
 import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
+import { setBlockType } from '@milkdown/kit/prose/commands';
+import { Fragment, Slice } from '@milkdown/kit/prose/model';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
 import { Decoration } from '@milkdown/kit/prose/view';
@@ -23,7 +25,7 @@ import '@milkdown/kit/prose/view/style/prosemirror.css';
 import ArticleBody from './body';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
 import { editorHighlightStyle, editorTheme } from './editor-theme';
-import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
+import { mediaNodes, mediaSyntaxPlugin, verseNode } from './milkdown-media';
 import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
 import {
   getMediaInsertPos,
@@ -37,6 +39,47 @@ import { UploadProgress } from '../uploader/progress';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './editor.module.scss';
 import bodyStyles from './view.module.scss';
+
+// Block-level input rules from @milkdown/preset-commonmark and @milkdown/preset-gfm.
+const verseBlockInputRulePatterns = [
+  /^\s*>\s$/, // blockquote
+  /^\s*[-+*]\s$/, // bullet list
+  /^\s*\d+\.\s$/, // ordered list
+  /^```[a-z]*[\s\n]$/, // code block
+  /^#+\s$/, // heading
+  /^(?:---|___\s|\*\*\*\s)$/, // horizontal rule
+  /^\|\d+[xX]\d+\|\s$/, // table
+  /^\[[\sx]]\s$/, // task list item
+];
+
+// Chromium gets stuck moving ArrowUp off a blank line between consecutive <br>s.
+function handleVerseArrowUp(view, event) {
+  if (!view.state.selection.empty && !event.shiftKey) {
+    return false;
+  }
+  const { $head } = view.state.selection;
+  if (
+    $head.parent.type.name !== 'article_verse' ||
+    $head.nodeBefore?.type.name !== 'hardbreak' ||
+    ($head.nodeAfter?.type.name !== 'hardbreak' && $head.parentOffset !== $head.parent.content.size)
+  ) {
+    return false;
+  }
+  const prevLineEnd = $head.parentOffset - $head.nodeBefore.nodeSize;
+  let prevLineStart = 0;
+  $head.parent.forEach((child, offset) => {
+    const end = offset + child.nodeSize;
+    if (child.type.name === 'hardbreak' && end <= prevLineEnd) {
+      prevLineStart = end;
+    }
+  });
+  const targetPos = $head.start() + prevLineStart;
+  const selection = event.shiftKey
+    ? TextSelection.create(view.state.doc, view.state.selection.anchor, targetPos)
+    : TextSelection.create(view.state.doc, targetPos);
+  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+  return true;
+}
 
 function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
   const [editing, setEditing] = useState(false);
@@ -194,7 +237,7 @@ function mediaView(store) {
   };
 }
 
-function insertInSource(view, snippet) {
+function insertInSource(view, snippet, cursorOffset = null) {
   if (!view) {
     return;
   }
@@ -205,7 +248,9 @@ function insertInSource(view, snippet) {
   const text = `${before}${snippet}${after}`;
   view.dispatch({
     changes: { from, to, insert: text },
-    selection: { anchor: from + text.length },
+    selection: {
+      anchor: cursorOffset === null ? from + text.length : from + before.length + cursorOffset,
+    },
     scrollIntoView: true,
   });
   view.focus();
@@ -256,6 +301,8 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useRef(null);
@@ -267,7 +314,33 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     useMilkdownUpload();
 
   const openMediaForm = useCallback((type) => {
-    if (type === 'embed') {
+    if (type === 'verse') {
+      if (modeRef.current === 'source') {
+        insertInSource(sourceViewRef.current, '<Verse>\n\n</Verse>', '<Verse>\n'.length);
+      } else {
+        editorRef.current?.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const { state } = view;
+          const { $from, $to } = state.selection;
+          const { article_verse: verseType, paragraph: paragraphType } = state.schema.nodes;
+          if ($from.sameParent($to) && $from.depth === 1 && $from.parent.type === verseType) {
+            setBlockType(paragraphType)(state, view.dispatch);
+          } else if (
+            $from.sameParent($to) &&
+            $from.depth === 1 &&
+            $from.parent.type === paragraphType
+          ) {
+            setBlockType(verseType)(state, view.dispatch);
+          } else {
+            const pos = $to.depth >= 1 ? $to.after(1) : $to.pos;
+            const tr = state.tr.insert(pos, verseType.create());
+            tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+            view.dispatch(tr.scrollIntoView());
+          }
+          view.focus();
+        });
+      }
+    } else if (type === 'embed') {
       setMediaUrls('');
       setInsertError('');
       dialogRef.current.showModal();
@@ -315,22 +388,96 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
         ctx.update(editorViewOptionsCtx, (options) => ({
           ...options,
           attributes: { 'aria-label': 'Visual Markdown' },
+          handleTextInput: (view, from, to, text) => {
+            if (view.composing) {
+              return false;
+            }
+            const $from = view.state.doc.resolve(from);
+            if ($from.parent.type.name !== 'article_verse') {
+              return false;
+            }
+            // Match prosemirror-inputrules' 500-char window so block rules stay literal in verse
+            // while inline mark shortcuts (*, **, ~~, `) continue to run.
+            const textBefore =
+              $from.parent.textBetween(
+                Math.max(0, $from.parentOffset - 500),
+                $from.parentOffset,
+                null,
+                '\uFFFC',
+              ) + text;
+            if (verseBlockInputRulePatterns.some((pattern) => pattern.test(textBefore))) {
+              view.dispatch(view.state.tr.insertText(text, from, to).scrollIntoView());
+              return true;
+            }
+            return false;
+          },
           // File pastes take precedence over Crepe's HTML clipboard handler.
-          handlePaste: (view, event, slice) =>
-            Array.from(event.clipboardData?.files ?? []).some((file) =>
-              file.type.startsWith('image/'),
-            ) && uploadPlugin.key().get(view.state).props.handlePaste(view, event, slice),
-          handleKeyDown: (view, event) => {
-            const { $from, $to } = view.state.selection;
+          handlePaste: (view, event, slice) => {
             if (
-              event.key !== 'Enter' ||
-              !$from.sameParent($to) ||
-              !mediaNodeNames.has($from.parent.type.name)
+              Array.from(event.clipboardData?.files ?? []).some((file) =>
+                file.type.startsWith('image/'),
+              )
             ) {
+              return uploadPlugin.key().get(view.state).props.handlePaste(view, event, slice);
+            }
+            const { $from, $to } = view.state.selection;
+            const text = event.clipboardData?.getData('text/plain');
+            if ($from.sameParent($to) && $from.parent.type.name === 'article_verse' && text) {
+              const { schema } = view.state;
+              const lines = text.replace(/\r\n?/g, '\n').split('\n');
+              const nodes = [];
+              for (const [index, line] of lines.entries()) {
+                if (index > 0) {
+                  nodes.push(schema.nodes.hardbreak.create());
+                }
+                if (line) {
+                  nodes.push(schema.text(line));
+                }
+              }
+              view.dispatch(
+                view.state.tr
+                  .replaceSelection(new Slice(Fragment.from(nodes), 0, 0))
+                  .scrollIntoView(),
+              );
+              return true;
+            }
+            return false;
+          },
+          handleKeyDown: (view, event) => {
+            if (event.key === 'ArrowUp' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+              return handleVerseArrowUp(view, event);
+            }
+            const { $from, $to } = view.state.selection;
+            if (event.key !== 'Enter' || !$from.sameParent($to)) {
+              return false;
+            }
+            const parentName = $from.parent.type.name;
+            if (parentName === 'article_verse') {
+              const { tr, schema } = view.state;
+              if (event.ctrlKey || event.metaKey) {
+                const position = $from.after();
+                tr.insert(position, schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.create(tr.doc, position + 1));
+              } else if (
+                $from.parentOffset === $from.parent.content.size &&
+                $from.nodeBefore?.type.name === 'hardbreak'
+              ) {
+                // Double Enter at the end of a verse removes the trailing break and exits.
+                tr.delete($from.pos - $from.nodeBefore.nodeSize, $from.pos);
+                const position = tr.mapping.map($from.after());
+                tr.insert(position, schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.create(tr.doc, position + 1));
+              } else {
+                tr.replaceSelectionWith(schema.nodes.hardbreak.create(), false);
+              }
+              view.dispatch(tr.scrollIntoView());
+              return true;
+            }
+            if (!mediaNodeNames.has(parentName)) {
               return false;
             }
             const tr = view.state.tr;
-            if (event.shiftKey && $from.parent.type.name !== 'article_image') {
+            if (event.shiftKey && parentName !== 'article_image') {
               tr.replaceSelectionWith(view.state.schema.nodes.hardbreak.create({ isInline: true }));
             } else {
               const position = $from.after();
@@ -354,11 +501,73 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
               );
               return (node.value ?? '') + (caption ? `\n${caption}` : '');
             },
+            articleVerse: (node, parent, state, info) => {
+              const children = node.children ?? [];
+              if (children.length === 0) {
+                return '<Verse>\n</Verse>';
+              }
+              const lines = [[]];
+              for (const child of children) {
+                if (child.type === 'break') {
+                  lines.push([]);
+                } else {
+                  lines[lines.length - 1].push(child);
+                }
+              }
+              const exitParagraph = state.enter('paragraph');
+              const exitPhrasing = state.enter('phrasing');
+              const serialized = lines.map((line) => {
+                if (line.length === 0) {
+                  return '';
+                }
+                let leading = '';
+                let trailing = '';
+                let rest = line;
+                if (line[0].type === 'text') {
+                  const match = /^[\t ]+/.exec(line[0].value);
+                  if (match) {
+                    leading = match[0];
+                    const remainder = line[0].value.slice(leading.length);
+                    rest = remainder
+                      ? [{ ...line[0], value: remainder }, ...line.slice(1)]
+                      : line.slice(1);
+                  }
+                }
+                const last = rest.at(-1);
+                if (last?.type === 'text') {
+                  const match = /[\t ]+$/.exec(last.value);
+                  if (match) {
+                    trailing = match[0];
+                    const remainder = last.value.slice(0, -trailing.length);
+                    rest = remainder
+                      ? [...rest.slice(0, -1), { ...last, value: remainder }]
+                      : rest.slice(0, -1);
+                  }
+                }
+                if (rest.length === 0) {
+                  return leading + trailing;
+                }
+                // Non-newline `before` prevents block-prefix escaping (-, 1., >, #)
+                // while the phrasing stack keeps inline escapes (*, _, ~, `) intact.
+                return (
+                  leading +
+                  state.containerPhrasing(
+                    { type: 'paragraph', children: rest },
+                    { ...info, before: ' ', after: '\n' },
+                  ) +
+                  trailing
+                );
+              });
+              exitPhrasing();
+              exitParagraph();
+              return `<Verse>\n${serialized.join('\n')}\n</Verse>`;
+            },
           },
         }));
       })
       .use(mediaSyntaxPlugin)
       .use(mediaNodes)
+      .use(verseNode)
       .use(
         htmlSchema.extendSchema((previous) => (ctx) => ({
           ...previous(ctx),

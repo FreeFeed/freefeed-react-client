@@ -264,6 +264,36 @@ describe('Article page', () => {
     }
   });
 
+  it('renders verse with inline formatting, mentions, preserved spaces, and line breaks', () => {
+    const source =
+      '<Verse>\n  First   *line* with @alice\n\t**Second** ~~line~~ `code`\n\nNext stanza [link](https://example.com)\n</Verse>\nAfter';
+    const { container } = render(<ArticleBody source={source} />);
+    const verse = container.querySelector('[class*="verse"]');
+    expect(verse).not.toBeNull();
+    expect(document.body).not.toHaveTextContent('<Verse>');
+    expect(document.body).not.toHaveTextContent('</Verse>');
+    expect(verse.textContent).toBe('  First   line with @alice\tSecond line codeNext stanza link');
+    expect(verse.querySelector('em')).toHaveTextContent('line');
+    expect(verse.querySelector('strong')).toHaveTextContent('Second');
+    expect(verse.querySelector('del')).toHaveTextContent('line');
+    expect(verse.querySelector('code')).toHaveTextContent('code');
+    expect(verse.querySelector('a[href="/alice"]')).toHaveTextContent('@alice');
+    expect(verse.querySelector('a[href="https://example.com"]')).toHaveTextContent('link');
+    expect(verse.querySelectorAll('br')).toHaveLength(3);
+    expect(verse.nextElementSibling.tagName).toBe('P');
+    expect(verse.nextElementSibling).toHaveTextContent('After');
+  });
+
+  it.each(['<Verse>\n</Verse>', '<Verse>\n   \n\t\n</Verse>'])(
+    'ignores empty or whitespace-only verse blocks: %s',
+    (source) => {
+      const { container } = render(<ArticleBody source={`Before\n\n${source}\n\nAfter`} />);
+      expect(container.querySelector('[class*="verse"]')).toBeNull();
+      expect(document.body).not.toHaveTextContent('<Verse>');
+      expect(document.body).not.toHaveTextContent('</Verse>');
+    },
+  );
+
   it('batches unique visual attachment IDs and displays existing previews at the required resolution', async () => {
     vi.stubGlobal('devicePixelRatio', 2);
     const ids = [

@@ -5,11 +5,13 @@ import { listItem } from '@milkdown/crepe/feature/list-item';
 import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
+import { editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import { faImage, faImages, faPlayCircle } from '@fortawesome/free-regular-svg-icons';
+import { faFeather } from '@fortawesome/free-solid-svg-icons';
 
 import '@milkdown/crepe/theme/classic.css';
 import '@milkdown/crepe/theme/common/block-edit.css';
@@ -42,12 +44,14 @@ export const TOP_BAR_TOOLTIPS = {
   image: 'Upload an image',
   gallery: 'Upload a gallery of images',
   embed: 'Embed a YouTube video',
+  verse: 'Insert a verse block',
 };
 
 export const MEDIA_ITEMS = [
   ['image', 'Image', faImage],
   ['gallery', 'Gallery', faImages],
   ['embed', 'Embed', faPlayCircle],
+  ['verse', 'Verse', faFeather],
 ];
 
 const isEmpty = (node, type) => node?.type.name === type && node.content.size === 0;
@@ -117,7 +121,13 @@ export function addArticleFeatures(crepe, openMediaForm) {
         for (const [type, label, icon] of MEDIA_ITEMS) {
           media.addItem(type, {
             icon: `<span class="article-media-btn" data-top-bar-title="${TOP_BAR_TOOLTIPS[type]}">${iconSvg(icon)}<span>${label}</span></span>`,
-            active: () => false,
+            active:
+              type === 'verse'
+                ? (ctx) => {
+                    const { $from, $to } = ctx.get(editorViewCtx).state.selection;
+                    return $from.sameParent($to) && $from.parent.type.name === 'article_verse';
+                  }
+                : () => false,
             onRun: () => openMediaForm(type),
           });
         }

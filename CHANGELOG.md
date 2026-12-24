@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.149.1] - 2026-12-24
 ### Added
 - Native link previews for FreeFeed article URLs in posts.
+- `<Verse>` blocks in articles for poetry and lyrics, preserving indentation,
+  multiple spaces, line breaks, and inline Markdown formatting.
 
 ## [1.149.0] - 2026-12-23
 ### Added
