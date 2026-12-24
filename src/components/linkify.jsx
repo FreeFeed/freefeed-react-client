@@ -51,19 +51,21 @@ export default function Linkify({
  * @param {(text: string, params: object) => string} processor
  * @param {string[]} excludeTags
  * @param {object} params
+ * @param {number} [index] - Array index used as fallback key when cloning elements without a key
  * @returns {import('react').ReactNode[]}
  */
-function processStrings(children, processor, excludeTags = [], params = {}) {
+function processStrings(children, processor, excludeTags = [], params = {}, index) {
   if (typeof children === 'string') {
     return processor(children, params);
   } else if (isValidElement(children) && !excludeTags.includes(children.type)) {
+    const props = children.key == null && index !== undefined ? { key: `linkify-${index}` } : {};
     return cloneElement(
       children,
-      {},
+      props,
       processStrings(children.props.children, processor, excludeTags, params),
     );
   } else if (Array.isArray(children)) {
-    return children.map((ch) => processStrings(ch, processor, excludeTags, params));
+    return children.map((ch, i) => processStrings(ch, processor, excludeTags, params, i));
   }
   return children;
 }

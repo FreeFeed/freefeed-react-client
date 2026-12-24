@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
 import { EditorView } from 'codemirror';
+import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
 
 import ArticleEditorPage from '../../src/components/articles/new';
 import { abortableUploadMiddleware } from '../../src/redux/middlewares/abortable-upload-mw';
@@ -867,6 +868,25 @@ describe('Article editor page', { timeout: 20000 }, () => {
         });
       });
 
+      it('snapshots flushed content before fetching the latest version in saveMine', async () => {
+        const user = await getConflict();
+        let finishFetch;
+        getArticleRequest.mockImplementation(
+          () => new Promise((resolve) => (finishFetch = resolve)),
+        );
+        await user.click(screen.getByRole('button', { name: 'Save my version' }));
+        // Edit digest while latest article fetch is in flight
+        fireEvent.change(screen.getByLabelText('Digest'), { target: { value: 'Later edit' } });
+        await act(async () => finishFetch(okResponse({ article: latest })));
+
+        await waitFor(() => expect(updateArticleRequest).toHaveBeenCalledTimes(2));
+        expect(updateArticleRequest.mock.calls[1][0]).toMatchObject({
+          expectedVersion: 5,
+          digest: 'Existing digest!',
+          body: bodyText('# Existing article'),
+        });
+      });
+
       it('replaces the changes with the latest version after confirmation', async () => {
         const user = await getConflict();
         await user.click(screen.getByRole('button', { name: 'Load the latest version' }));
@@ -1064,6 +1084,227 @@ describe('Article editor page', { timeout: 20000 }, () => {
         );
         expect(unblock).toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('save shortcut', () => {
+    const existingArticle = {
+      id: 'article-id',
+      authorId: 'user-id',
+      version: 3,
+      createdAt: '2026-09-27T09:00:00.000Z',
+      updatedAt: '2026-09-27T10:00:00.000Z',
+      digest: 'Existing digest',
+      body: '# Existing article',
+      tags: ['first', 'second'],
+    };
+    const okResponse = (body) => ({
+      status: 200,
+      headers: { has: () => false },
+      json: () => Promise.resolve(body),
+    });
+
+    const getVisualView = (visual) => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        fireEvent.keyDown(visual, { key: 'Shift' });
+        const view = someProp.mock.contexts.find((context) => context.dom === visual);
+        expect(view).toBeDefined();
+        return view;
+      } finally {
+        someProp.mockRestore();
+      }
+    };
+
+    const pressKey = (target, options) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...options });
+      fireEvent(target, event);
+      return event;
+    };
+
+    it('flushes pending visual typing on Ctrl+S and guards empty or modified keys', async () => {
+      createArticleRequest.mockResolvedValue({
+        status: 201,
+        headers: { has: () => false },
+        json: () => Promise.resolve({ article: { id: 'article-id' } }),
+      });
+      renderPage();
+
+      const visual = await screen.findByRole('textbox', { name: 'Visual Markdown' });
+      await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
+      expect(screen.getByRole('button', { name: 'Save draft' })).toHaveAttribute(
+        'title',
+        'Save draft (Ctrl+S)',
+      );
+
+      // Empty body prevents browser save without submitting
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).not.toHaveBeenCalled();
+
+      // Extra modifiers, AltGraph, and IME composition are ignored
+      for (const extra of [
+        { altKey: true },
+        { shiftKey: true },
+        { isComposing: true },
+        { modifierAltGraph: true },
+      ]) {
+        expect(
+          pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true, ...extra }).defaultPrevented,
+        ).toBe(false);
+      }
+      expect(createArticleRequest).not.toHaveBeenCalled();
+
+      // Save immediately after a visual edit, before the listener debounce fires
+      const view = getVisualView(visual);
+      act(() => view.dispatch(view.state.tr.insertText('Flushed title')));
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).toHaveBeenCalledTimes(1);
+      expect(createArticleRequest).toHaveBeenCalledWith(
+        { digest: '', body: bodyText('Flushed title'), tags: [] },
+        undefined,
+      );
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith('/articles/article-id/edit', { replace: true }),
+      );
+    });
+
+    it('saves from Source mode on Cyrillic layout via event.code and sets edit save titles', async () => {
+      routerParams.articleId = 'article-id';
+      getArticleRequest.mockResolvedValue(okResponse({ article: existingArticle }));
+      updateArticleRequest.mockResolvedValue(
+        okResponse({ article: { ...existingArticle, version: 4, body: '# Updated from source' } }),
+      );
+      renderPage();
+
+      await screen.findByLabelText('Digest');
+      await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
+      expect(screen.getByRole('button', { name: 'Save changes' })).toHaveAttribute(
+        'title',
+        'Save changes (Ctrl+S)',
+      );
+
+      fireEvent.click(screen.getByText('Source'));
+      const source = screen.getByRole('textbox', { name: 'Markdown source' });
+      const view = EditorView.findFromDOM(source);
+      act(() =>
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: '# Updated from source' },
+        }),
+      );
+      expect(screen.getByRole('button', { name: 'save now' })).toHaveAttribute(
+        'title',
+        'Save now (Ctrl+S)',
+      );
+
+      expect(pressKey(source, { key: 'ы', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(updateArticleRequest).toHaveBeenCalledTimes(1);
+      expect(updateArticleRequest).toHaveBeenCalledWith(
+        {
+          articleId: 'article-id',
+          expectedVersion: 3,
+          digest: 'Existing digest',
+          body: '# Updated from source',
+          tags: ['first', 'second'],
+        },
+        undefined,
+      );
+      expect(await screen.findByText('Saved')).toBeVisible();
+    });
+
+    it('does not save an existing article after clearing the visual editor before debounce', async () => {
+      routerParams.articleId = 'article-id';
+      getArticleRequest.mockResolvedValue(okResponse({ article: existingArticle }));
+      renderPage();
+
+      const visual = await screen.findByRole('textbox', { name: 'Visual Markdown' });
+      await waitFor(() => expect(screen.getByText('Source')).toBeEnabled());
+
+      const view = getVisualView(visual);
+      act(() =>
+        view.dispatch(
+          view.state.tr.replaceWith(
+            0,
+            view.state.doc.content.size,
+            view.state.schema.nodes.paragraph.create(),
+          ),
+        ),
+      );
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(updateArticleRequest).not.toHaveBeenCalled();
+    });
+
+    it('blocks repeated, dialog, uploading, and in-flight Ctrl+S saves while preventing default', async () => {
+      let finishUpload;
+      createAttachmentRequest.mockImplementation(
+        () => new Promise((resolve) => (finishUpload = resolve)),
+      );
+      let finishSave;
+      createArticleRequest.mockImplementation(
+        () => new Promise((resolve) => (finishSave = resolve)),
+      );
+      renderPage();
+      await setBody('# Hello');
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+
+      expect(
+        pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true, repeat: true }).defaultPrevented,
+      ).toBe(true);
+      expect(createArticleRequest).not.toHaveBeenCalled();
+
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+      );
+      const urlInput = screen.getByLabelText('YouTube video URL');
+      expect(pressKey(urlInput, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).not.toHaveBeenCalled();
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel', exact: true })),
+      );
+
+      const file = new File(['image'], 'photo.png', { type: 'image/png' });
+      fireEvent.paste(visual, { clipboardData: { files: [file], getData: () => '' } });
+      await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).not.toHaveBeenCalled();
+
+      const id = '11111111-2222-3333-4444-555555555555';
+      await act(async () =>
+        finishUpload({ attachments: { id, fileName: file.name, mediaType: 'image' } }),
+      );
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled());
+
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).toHaveBeenCalledTimes(1);
+      expect(pressKey(visual, { key: 's', code: 'KeyS', ctrlKey: true }).defaultPrevented).toBe(
+        true,
+      );
+      expect(createArticleRequest).toHaveBeenCalledTimes(1);
+
+      await act(async () =>
+        finishSave({
+          status: 201,
+          headers: { has: () => false },
+          json: () => Promise.resolve({ article: { id: 'article-id' } }),
+        }),
+      );
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith('/articles/article-id/edit', { replace: true }),
+      );
     });
   });
 });

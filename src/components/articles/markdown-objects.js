@@ -39,7 +39,82 @@ function parseEmbed(source, from) {
   };
 }
 
-function parseGalleries(source, tree, lineAt) {
+const verseOpenPattern = /^ {0,3}<Verse>[\t ]*$/;
+const verseTagPattern = /^ {0,3}(<\/?Verse>)[\t ]*$/;
+const verseContainers = new Set(['Paragraph', 'SetextHeading1', 'SetextHeading2']);
+
+function isOpeningVerseTag(line, tree) {
+  if (!verseOpenPattern.test(line.text)) {
+    return null;
+  }
+  const tagFrom = line.from + line.text.indexOf('<Verse>');
+  const node = tree.resolveInner(tagFrom, 1);
+  if (
+    node.name !== 'HTMLTag' ||
+    !verseContainers.has(node.parent?.name) ||
+    node.parent.parent?.name !== 'Document'
+  ) {
+    return null;
+  }
+  return {
+    from: tagFrom,
+    to: tagFrom + '<Verse>'.length,
+    paragraph: { from: node.parent.from, to: node.parent.to },
+  };
+}
+
+function parseVerseBlocks(source, tree, lines, galleries) {
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (galleries.some((gallery) => line.from >= gallery.from && line.from < gallery.to)) {
+      continue;
+    }
+    const opening = isOpeningVerseTag(line, tree);
+    if (!opening) {
+      continue;
+    }
+    let depth = 1;
+    let nested = false;
+    let closing = null;
+    for (let j = i + 1; j < lines.length; j++) {
+      const match = verseTagPattern.exec(lines[j].text);
+      if (!match) {
+        continue;
+      }
+      if (match[1] === '<Verse>') {
+        nested = true;
+        depth++;
+        continue;
+      }
+      depth--;
+      if (depth === 0) {
+        const closingFrom = lines[j].from + lines[j].text.indexOf('</Verse>');
+        closing = { from: closingFrom, to: closingFrom + '</Verse>'.length };
+        if (!nested) {
+          blocks.push({
+            type: 'verse',
+            from: line.from,
+            to: lines[j].to,
+            opening,
+            closing,
+            contentFrom: line.to + 1,
+            contentTo: lines[j].from,
+            caption: null,
+          });
+        }
+        i = j;
+        break;
+      }
+    }
+    if (!closing) {
+      break;
+    }
+  }
+  return blocks;
+}
+
+function parseGalleries(source, tree, lineAt, verses = []) {
   const tags = [];
   tree.iterate({
     enter({ node }) {
@@ -47,6 +122,9 @@ function parseGalleries(source, tree, lineAt) {
         return;
       }
       for (const tag of node.getChildren('HTMLTag')) {
+        if (verses.some((verse) => tag.from >= verse.from && tag.from < verse.to)) {
+          continue;
+        }
         const line = lineAt(tag.from);
         if (!/^ {0,3}<\/?Gallery>[\t ]*$/.test(line.text)) {
           continue;
@@ -111,7 +189,11 @@ function getCaption(source, object, paragraphTo, lines, lineAt, objects, images)
   return text.trim() ? { from: line.from, to, text } : null;
 }
 
-export function parseArticleObjects(source, tree = articleParser.parse(source)) {
+export function parseArticleObjects(
+  source,
+  tree = articleParser.parse(source),
+  { allowVerse = true } = {},
+) {
   const lines = [];
   const linesByFrom = new Map();
   let offset = 0;
@@ -122,8 +204,20 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
     offset += text.length + 1;
   }
   const lineAt = (position) => linesByFrom.get(source.lastIndexOf('\n', position - 1) + 1);
-  const galleries = parseGalleries(source, tree, lineAt);
-  const galleryTags = galleries.flatMap(({ opening, closing }) => [opening, closing]);
+  let galleries = parseGalleries(source, tree, lineAt);
+  let verses = allowVerse ? parseVerseBlocks(source, tree, lines, galleries) : [];
+  if (verses.length > 0) {
+    galleries = parseGalleries(source, tree, lineAt, verses);
+    verses = verses.filter(
+      (verse) => !galleries.some((gallery) => verse.from >= gallery.from && verse.to <= gallery.to),
+    );
+  }
+  const containerTags = [...galleries, ...verses].flatMap(({ opening, closing }) => [
+    opening,
+    closing,
+  ]);
+  const isInsideVerse = (object) =>
+    verses.some((verse) => object.from >= verse.from && object.to <= verse.to);
   const objects = [];
   tree.iterate({
     enter({ node }) {
@@ -156,8 +250,11 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
           paragraphObjects.push(embed);
         }
       }
-      const boundaries = [...paragraphObjects, ...galleryTags].sort((a, b) => a.from - b.from);
+      const boundaries = [...paragraphObjects, ...containerTags].sort((a, b) => a.from - b.from);
       for (const object of paragraphObjects) {
+        if (isInsideVerse(object)) {
+          continue;
+        }
         object.paragraph = { from: node.from, to: node.to };
         const caption = getCaption(source, object, node.to, lines, lineAt, boundaries, images);
         objects.push({ ...object, caption });
@@ -165,7 +262,7 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
       return false;
     },
   });
-  const boundaries = [...objects, ...galleryTags].sort((a, b) => a.from - b.from);
+  const boundaries = [...objects, ...containerTags].sort((a, b) => a.from - b.from);
   for (const gallery of galleries) {
     gallery.caption = getCaption(
       source,
@@ -177,5 +274,5 @@ export function parseArticleObjects(source, tree = articleParser.parse(source)) 
       [],
     );
   }
-  return [...objects, ...galleries].sort((a, b) => a.from - b.from);
+  return [...objects, ...galleries, ...verses].sort((a, b) => a.from - b.from);
 }

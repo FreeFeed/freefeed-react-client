@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+
 import {
   getDefinitions,
   getImageUrls,
+  maskMedia,
   parseArticle,
 } from '../../../src/components/articles/article-mdast';
 
@@ -201,6 +206,159 @@ describe('parseArticle', () => {
         ({ type }) => type,
       );
       expect(types).toEqual(['article_image', 'definition']);
+    });
+  });
+
+  describe('verse', () => {
+    const rawProcessor = unified().use(remarkParse).use(remarkGfm);
+    const parseUnexpanded = (source) =>
+      maskMedia(source, (input) => rawProcessor.parse(input), { expand: false });
+
+    it('preserves leading spaces, tabs, multiple internal spaces, and blank stanza lines', () => {
+      const source =
+        'Intro\n\n<Verse>\n  two   spaces\n    four spaces\n\t*tabbed*\n\nnext stanza\n</Verse>\nAfter';
+      const [, verse, after] = parseArticle(source).children;
+      expect(verse.type).toBe('article_verse');
+      expect(verse.position.start.offset).toBe(source.indexOf('<Verse>'));
+      expect(verse.position.end.offset).toBe(source.indexOf('</Verse>') + '</Verse>'.length);
+      expect(verse.children.map((n) => [n.type, n.value])).toEqual([
+        ['text', '  two   spaces'],
+        ['break', undefined],
+        ['text', '    four spaces'],
+        ['break', undefined],
+        ['text', '\t'],
+        ['emphasis', undefined],
+        ['break', undefined],
+        ['break', undefined],
+        ['text', 'next stanza'],
+      ]);
+      expect(verse.children[0].position.start.offset).toBe(source.indexOf('  two'));
+      expect(verse.children[2].position.start.offset).toBe(source.indexOf('    four'));
+      expect(verse.children[4].position.start.offset).toBe(source.indexOf('\t*tabbed*'));
+      expect(verse.children[5].position.start.offset).toBe(source.indexOf('*tabbed*'));
+      expect(after.type).toBe('paragraph');
+      expect(after.position.start.offset).toBe(source.indexOf('After'));
+    });
+
+    it('supports inline formatting and reference links inside verse', () => {
+      const source =
+        '<Verse>\n*em* **strong** ~~del~~ `code` [link](https://example.com) [ref][r]\n</Verse>\n\n[r]: https://freefeed.net';
+      const [verse, def] = parseArticle(source).children;
+      expect(verse.type).toBe('article_verse');
+      expect(def.type).toBe('definition');
+      expect(verse.children.map(({ type }) => type)).toEqual([
+        'emphasis',
+        'text',
+        'strong',
+        'text',
+        'delete',
+        'text',
+        'inlineCode',
+        'text',
+        'link',
+        'text',
+        'linkReference',
+      ]);
+      expect(verse.children[0].position.start.offset).toBe(source.indexOf('*em*'));
+      expect(verse.children[2].position.start.offset).toBe(source.indexOf('**strong**'));
+      expect(verse.children[10]).toMatchObject({ type: 'linkReference', identifier: 'r' });
+      expect(verse.children[10].position.start.offset).toBe(source.indexOf('[ref][r]'));
+    });
+
+    it('disables block syntax inside verse', () => {
+      const source =
+        '<Verse>\n- item\n1. ordered\n> quote\n# heading\n---\n```js\ncode\n```\n    indented\n| a | b |\n| --- | --- |\n\n</Verse>';
+      const [verse] = parseArticle(source).children;
+      expect(verse.type).toBe('article_verse');
+      const lines = verse.children.filter((n) => n.type !== 'break');
+      expect(lines.map(({ type, value }) => [type, value])).toEqual([
+        ['text', '- item'],
+        ['text', '1. ordered'],
+        ['text', '> quote'],
+        ['text', '# heading'],
+        ['text', '---'],
+        ['text', '```js'],
+        ['text', 'code'],
+        ['text', '```'],
+        ['text', '    indented'],
+        ['text', '| a | b |'],
+        ['text', '| --- | --- |'],
+      ]);
+    });
+
+    it('handles empty verse and populates children when expand is false', () => {
+      const [empty] = parseArticle('<Verse>\n</Verse>').children;
+      expect(empty).toMatchObject({ type: 'article_verse', children: [] });
+
+      const source = 'Before\n\n<Verse>\n  *line*\n</Verse>';
+      const [, verse] = parseUnexpanded(source).children;
+      expect(verse.type).toBe('article_verse');
+      expect(verse.position.start.offset).toBe(source.indexOf('<Verse>'));
+      expect(verse.position.end.offset).toBe(source.length);
+      expect(verse.children.map(({ type, value }) => [type, value])).toEqual([
+        ['text', '  '],
+        ['emphasis', undefined],
+      ]);
+      expect(verse.children[0].position.start.offset).toBe(source.indexOf('  *line*'));
+      expect(verse.children[1].position.start.offset).toBe(source.indexOf('*line*'));
+    });
+
+    it('preserves definition-like and footnote-definition-like lines inside verse', () => {
+      const source =
+        '<Verse>\n[chorus]: repeat\n[^1]: refrain\n[ref][r]\n</Verse>\n\n[r]: https://freefeed.net';
+      const [verse, def] = parseArticle(source).children;
+      expect(verse.type).toBe('article_verse');
+      expect(def.type).toBe('definition');
+      expect(verse.children.map((n) => [n.type, n.value])).toEqual([
+        ['text', '[chorus]: repeat'],
+        ['break', undefined],
+        ['text', '[^1]: refrain'],
+        ['break', undefined],
+        ['linkReference', undefined],
+      ]);
+      expect(verse.children[0].position.start.offset).toBe(source.indexOf('[chorus]: repeat'));
+      expect(verse.children[2].position.start.offset).toBe(source.indexOf('[^1]: refrain'));
+      expect(verse.children[4]).toMatchObject({ type: 'linkReference', identifier: 'r' });
+
+      const noRefs = parseArticle('<Verse>\n[chorus]: repeat\n[^1]: refrain\n</Verse>').children[0];
+      expect(noRefs.children.map((n) => [n.type, n.value])).toEqual([
+        ['text', '[chorus]: repeat'],
+        ['break', undefined],
+        ['text', '[^1]: refrain'],
+      ]);
+    });
+
+    it('preserves trailing spaces and tabs on verse lines', () => {
+      const source = '<Verse>\nplain  \t\n*italic*  \n</Verse>';
+      const [verse] = parseArticle(source).children;
+      expect(verse.children.map((n) => [n.type, n.value])).toEqual([
+        ['text', 'plain  \t'],
+        ['break', undefined],
+        ['emphasis', undefined],
+        ['text', '  '],
+      ]);
+      expect(verse.children[0].position).toMatchObject({
+        start: { offset: source.indexOf('plain') },
+        end: { offset: source.indexOf('\n*italic*') },
+      });
+      expect(verse.children[2].position).toMatchObject({
+        start: { offset: source.indexOf('*italic*') },
+        end: { offset: source.indexOf('*italic*') + '*italic*'.length },
+      });
+      expect(verse.children[3].position).toMatchObject({
+        start: { offset: source.indexOf('*italic*') + '*italic*'.length },
+        end: { offset: source.indexOf('\n</Verse>') },
+      });
+    });
+
+    it('does not recognize <Verse> when expanding <Gallery>', () => {
+      const source = `<Gallery>\n<Verse>\n![Img](${url1})\n</Verse>\n</Gallery>`;
+      const tree = parseArticle(source);
+      expect(tree.children).toHaveLength(1);
+      const [gallery] = tree.children;
+      expect(gallery.type).toBe('article_gallery');
+      expect(JSON.stringify(tree)).not.toContain('article_verse');
+      expect(gallery.blocks.filter(({ type }) => type === 'article_image')).toHaveLength(1);
     });
   });
 });

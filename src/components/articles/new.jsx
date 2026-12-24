@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useEvent } from 'react-use-event-hook';
 
 import {
   createArticle,
@@ -26,6 +27,7 @@ import { Link, useNouter } from '../../services/nouter';
 import { PreventPageLeaving } from '../prevent-page-leaving';
 import ArticleEditor from './editor';
 import { ArticleHeader } from './article-header';
+import { matchesShortcut, shortcutTitle } from './editor-shortcuts';
 import styles from './new.module.scss';
 
 const parseTags = (tags) =>
@@ -109,6 +111,8 @@ function ArticleForm({ articleId, article, loadedArticle }) {
     () => getDraft(draftKey)?.tags ?? article?.tags.join(', ') ?? '',
   );
   const [body, setBody] = useState(() => getDraft(draftKey)?.text ?? article?.body ?? '');
+  const bodyRef = useRef(body);
+  const editorRef = useRef(null);
   const [isStale, setIsStale] = useState(() => {
     const draftVersion = getDraft(draftKey)?.version;
     return !!article && draftVersion !== undefined && draftVersion !== article.version;
@@ -142,6 +146,7 @@ function ArticleForm({ articleId, article, loadedArticle }) {
   };
 
   const onBodyChange = (text) => {
+    bodyRef.current = text;
     setBody(text);
     changeField('text', text);
   };
@@ -158,6 +163,7 @@ function ArticleForm({ articleId, article, loadedArticle }) {
 
   const resetTo = (source) => {
     deleteDraft(draftKey);
+    bodyRef.current = source.body;
     setBody(source.body);
     setDigest(source.digest);
     setTags(source.tags.join(', '));
@@ -200,15 +206,26 @@ function ArticleForm({ articleId, article, loadedArticle }) {
 
   const saveDisabled = !body.trim() || saveStatus.loading || isUploading;
 
+  const getContent = () => ({ digest, body: bodyRef.current, tags: parseTags(tags) });
+
+  const flushContent = () => {
+    if (saveStatus.loading || isUploading) {
+      return null;
+    }
+    editorRef.current?.flush();
+    return bodyRef.current.trim() ? getContent() : null;
+  };
+
   const saveArticle = () => {
-    if (saveDisabled) {
+    const content = flushContent();
+    if (!content) {
       return;
     }
 
     dispatch(
       articleId
-        ? updateArticle(articleId, base.version, getContent(), { draftKey })
-        : createArticle(getContent(), { draftKey }),
+        ? updateArticle(articleId, base.version, content, { draftKey })
+        : createArticle(content, { draftKey }),
     );
   };
 
@@ -217,7 +234,20 @@ function ArticleForm({ articleId, article, loadedArticle }) {
     saveArticle();
   };
 
-  const getContent = () => ({ digest, body, tags: parseTags(tags) });
+  const onKeyDown = useEvent((event) => {
+    if (event.defaultPrevented || !matchesShortcut(event, 'save')) {
+      return;
+    }
+    event.preventDefault();
+    if (!event.repeat && !event.target?.closest?.('dialog')) {
+      saveArticle();
+    }
+  });
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onKeyDown]);
 
   // Loads the newer version that caused the conflict and applies the chosen resolution
   const resolveConflict = async (resolve) => {
@@ -234,10 +264,14 @@ function ArticleForm({ articleId, article, loadedArticle }) {
     }
   };
 
-  const saveMine = () =>
-    resolveConflict((latest) =>
-      dispatch(updateArticle(articleId, latest.version, getContent(), { draftKey })),
-    );
+  const saveMine = () => {
+    const content = flushContent();
+    if (content) {
+      void resolveConflict((latest) =>
+        dispatch(updateArticle(articleId, latest.version, content, { draftKey })),
+      );
+    }
+  };
 
   const loadLatest = () =>
     confirm('Discard your changes and load the latest version of the article?') &&
@@ -298,6 +332,7 @@ function ArticleForm({ articleId, article, loadedArticle }) {
       )}
       <div className={styles.field}>
         <ArticleEditor
+          ref={editorRef}
           key={editorKey}
           value={body}
           onChange={onBodyChange}
@@ -344,7 +379,12 @@ function ArticleForm({ articleId, article, loadedArticle }) {
       </div>
       <div className={styles.footer}>
         <div className={styles.actions}>
-          <button type="submit" className="btn btn-primary" disabled={saveDisabled}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saveDisabled}
+            title={shortcutTitle(articleId ? 'Save changes' : 'Save draft', 'save')}
+          >
             {getSubmitLabel(saveStatus.loading, articleId)}
           </button>
           <Link to={listURI} className="btn btn-default" onClick={onCancel}>

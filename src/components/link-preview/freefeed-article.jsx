@@ -76,7 +76,7 @@ export default memo(function FreeFeedArticlePreview({ url }) {
     );
   }
 
-  if (!article) {
+  if (!article?.postId) {
     return (
       <div className="link-preview-content">
         <div className={cn(styles.preview, styles.unavailable)}>Article isn&apos;t available</div>
@@ -86,8 +86,7 @@ export default memo(function FreeFeedArticlePreview({ url }) {
 
   const { emoji, title } = splitTitleEmoji(article.title);
   const targetUrl = `${articleURI(article, author?.username || username)}${hash || ''}`;
-  const publishedAt = article.publishedAt || previewMeta?.publishedAt;
-  const date = (article.postId && publishedAt) || article.createdAt;
+  const date = article.publishedAt || previewMeta?.publishedAt || article.createdAt;
 
   return (
     <div className="link-preview-content">

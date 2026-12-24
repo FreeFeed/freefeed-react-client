@@ -4,6 +4,7 @@ import { EditorView } from 'codemirror';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
+import { TextSelection } from '@milkdown/kit/prose/state';
 import { EditorView as ProseMirrorView } from '@milkdown/kit/prose/view';
 import { applyMiddleware, combineReducers, createStore } from 'redux';
 import { Provider } from 'react-redux';
@@ -905,24 +906,37 @@ inline ![external](https://outside.example/inline.png)
       fireEvent(document, new Event('selectionchange'));
     });
     const boldButton = screen.getByRole('button', { name: 'bold', exact: true });
-    expect(boldButton).toHaveAttribute('title', 'Bold');
+    expect(boldButton).toHaveAttribute('title', 'Bold (Ctrl+B)');
+    expect(screen.getByRole('button', { name: 'bullet list', exact: true })).toHaveAttribute(
+      'title',
+      'Bulleted list (Ctrl+Alt+8; Alt+Shift+↑/↓ to move)',
+    );
+    expect(screen.getByRole('button', { name: 'ordered list', exact: true })).toHaveAttribute(
+      'title',
+      'Numbered list (Ctrl+Alt+7; Alt+Shift+↑/↓ to move)',
+    );
     expect(screen.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
       'title',
-      'Upload an image',
+      'Upload an image (Ctrl+Alt+P)',
     );
     expect(screen.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
       'title',
-      'Upload a gallery of images',
+      'Upload a gallery of images (Ctrl+Alt+G)',
     );
     expect(screen.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
       'title',
-      'Embed a YouTube video',
+      'Embed a YouTube video (Ctrl+Alt+Y)',
+    );
+    expect(screen.getByRole('button', { name: 'Verse', exact: true })).toHaveAttribute(
+      'title',
+      'Insert a verse block (Ctrl+Alt+V)',
     );
     const sourceButton = screen.getByRole('button', { name: 'Source', exact: true });
+    expect(sourceButton).toHaveAttribute('title', 'Switch to Markdown source (Ctrl+Alt+M)');
     expect(sourceButton.closest('.milkdown-top-bar')).not.toBeNull();
-    expect(
-      screen.getByRole('link', { name: 'Syntax help' }).closest('.milkdown-top-bar'),
-    ).not.toBeNull();
+    const helpLink = screen.getByRole('link', { name: 'Syntax help' });
+    expect(helpLink).toHaveAttribute('title', 'Syntax help (F1)');
+    expect(helpLink.closest('.milkdown-top-bar')).not.toBeNull();
     const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
     expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
@@ -1118,6 +1132,80 @@ inline ![external](https://outside.example/inline.png)
     await act(async () => unmount());
   });
 
+  it('keeps the caret at matching text when switching modes with repeated formatted paragraphs', async () => {
+    const repeated = 'Repeated **b\uE000old** and *it\uE000alic* text.';
+    const plain = 'Repeated b\uE000old and it\uE000alic text.';
+    const initial = `${['# Title', repeated, 'Middle.', repeated].join('\n\n')}\n`;
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: initial, onChange });
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const paras = () => [...visual.querySelectorAll('p')].filter((p) => p.textContent === plain);
+    const clickMode = (name) =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name, exact: true }));
+      });
+
+    visual.focus();
+    await act(async () => {
+      window.getSelection().collapse(paras()[1].querySelector('em').firstChild, 3);
+      fireEvent(document, new Event('selectionchange'));
+    });
+
+    await clickMode('Source');
+    const source = sourceView();
+    const text = source.state.doc.toString();
+    expect(source.contentDOM).toHaveFocus();
+    expect(text).toBe(initial);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(source.state.selection.main.head).toBe(
+      text.lastIndexOf(repeated) + 'Repeated **b\uE000old** and *it\uE000'.length,
+    );
+
+    const edited = text.replace('# Title', '# Updated\n\nInserted **lead**.');
+    const anchor = edited.lastIndexOf(repeated) + 'Repeated **b\uE000'.length;
+    setSource(edited);
+    act(() => source.dispatch({ selection: { anchor } }));
+
+    await clickMode('Visual');
+    await waitFor(() => expect(visual).toHaveFocus());
+    const sel = window.getSelection();
+    expect(sel.isCollapsed).toBe(true);
+    expect(sel.anchorNode).toBe(paras()[1].querySelector('strong').firstChild);
+    expect(sel.anchorOffset).toBe(2);
+    expect([...visual.querySelectorAll('h1, p')].map((el) => el.textContent)).toEqual([
+      'Updated',
+      'Inserted lead.',
+      plain,
+      'Middle.',
+      plain,
+    ]);
+    expect(onChange).toHaveBeenLastCalledWith(edited);
+    expect(onChange.mock.calls.every(([md]) => md === edited)).toBe(true);
+    await act(async () => unmount());
+  });
+
+  it('keeps the caret in the widest table cell when switching to Source', async () => {
+    const cell = 'widest cell';
+    const { unmount } = await openEditor({
+      value: `| A | B |\n| --- | --- |\n| ${cell} | x |\n`,
+    });
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    visual.focus();
+    await act(async () => {
+      window.getSelection().collapse(visual.querySelector('td p').firstChild, 6);
+      fireEvent(document, new Event('selectionchange'));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+    });
+    const source = sourceView();
+    const text = source.state.doc.toString();
+    expect(source.contentDOM).toHaveFocus();
+    expect(source.state.selection.main.head).toBe(text.indexOf(cell) + 'widest'.length);
+    await act(async () => unmount());
+  });
+
   it('reports the upload state', async () => {
     let finish;
     createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
@@ -1174,5 +1262,575 @@ inline ![external](https://outside.example/inline.png)
     );
 
     await act(async () => unmount());
+  });
+
+  describe('verse blocks', () => {
+    const placeCursor = async (node, offset) => {
+      await act(async () => {
+        window.getSelection().collapse(node, offset);
+        fireEvent(document, new Event('selectionchange'));
+      });
+    };
+
+    it('round-trips indentation, internal and trailing spaces, tabs, stanza breaks, inline formatting, and block prefixes', async () => {
+      const verseMarkdown = [
+        '<Verse>',
+        'First  line  with *italic* and **bold**',
+        '  Two spaces',
+        '    Four spaces',
+        'Trailing spaces  ',
+        'Trailing tab\t',
+        'Trailing *italic*  ',
+        'Trailing **bold**\t',
+        '',
+        '  - dash prefix',
+        '    1. numbered prefix',
+        '> quote prefix',
+        '# heading prefix',
+        '</Verse>',
+        '',
+        'After',
+        '',
+      ].join('\n');
+      const { unmount } = await openEditor({ value: verseMarkdown });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseEl = visual.querySelector('[data-article-verse]');
+      expect(verseEl).toBeInTheDocument();
+      expect(verseEl.querySelector('em')).toHaveTextContent('italic');
+      expect(verseEl.querySelector('strong')).toHaveTextContent('bold');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      expect(sourceView().state.doc.toString()).toBe(verseMarkdown);
+      await act(async () => unmount());
+    });
+
+    it('inserts line breaks with Enter and exits with double Enter or Ctrl+Enter', async () => {
+      const updates = vi.spyOn(ProseMirrorView.prototype, 'updateState');
+      try {
+        const { unmount } = await openEditor({ value: '<Verse>\nLine one\n</Verse>\n' });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const verseEl = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(verseEl.firstChild, 'Line one'.length);
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        expect(
+          visual.querySelectorAll('[data-article-verse] br[data-type="hardbreak"]'),
+        ).toHaveLength(1);
+        expect(visual.querySelector('[data-article-verse] span[data-is-inline="true"]')).toBeNull();
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        expect(
+          visual.querySelectorAll('[data-article-verse] br[data-type="hardbreak"]'),
+        ).toHaveLength(0);
+        const view = updates.mock.contexts.at(-1);
+        await act(async () => {
+          view.dispatch(view.state.tr.insertText('After'));
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+        expect(sourceView().state.doc.toString()).toBe('<Verse>\nLine one\n</Verse>\n\nAfter\n');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Visual', exact: true }));
+        const nextVerse = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(nextVerse.firstChild, 'Line one'.length);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter', ctrlKey: true });
+        });
+        const paragraphs = visual.querySelectorAll('p');
+        expect(paragraphs).toHaveLength(2);
+        expect(paragraphs[0]).toHaveTextContent('');
+        expect(paragraphs[1]).toHaveTextContent('After');
+        await act(async () => unmount());
+      } finally {
+        updates.mockRestore();
+      }
+    });
+
+    it('preserves multiline indented plain text when pasted into a verse block', async () => {
+      const { unmount } = await openEditor({ value: '<Verse>\nStart\n</Verse>\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseEl = visual.querySelector('[data-article-verse]');
+      visual.focus();
+      await placeCursor(verseEl.firstChild, 'Start'.length);
+
+      await act(async () => {
+        fireEvent.paste(visual, {
+          clipboardData: {
+            files: [],
+            getData: (type) => (type === 'text/plain' ? '\n  Line two\r\n    Line three' : ''),
+          },
+        });
+      });
+
+      expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+      expect(visual.querySelectorAll('[data-article-verse] br')).toHaveLength(2);
+      expect(visual.querySelector('[data-article-verse] span[data-is-inline="true"]')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      expect(sourceView().state.doc.toString()).toBe(
+        '<Verse>\nStart\n  Line two\n    Line three\n</Verse>\n',
+      );
+      await act(async () => unmount());
+    });
+
+    it.each(['# ', '- ', '> '])(
+      'keeps block prefix %j literal inside a verse block',
+      async (prefix) => {
+        const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+        try {
+          const { unmount } = await openEditor({ value: '<Verse>\n\n</Verse>\n' });
+          const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+          const verseEl = visual.querySelector('[data-article-verse]');
+          visual.focus();
+          await placeCursor(verseEl, 0);
+          const view = someProp.mock.contexts.at(-1);
+          const typeChar = async (char) => {
+            await act(async () => {
+              const { from, to } = view.state.selection;
+              if (!view.someProp('handleTextInput', (handle) => handle(view, from, to, char))) {
+                view.dispatch(view.state.tr.insertText(char, from, to));
+              }
+            });
+          };
+          for (const char of prefix) {
+            // eslint-disable-next-line no-await-in-loop
+            await typeChar(char);
+          }
+
+          expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+          expect(visual.querySelector('h1, h2, ul, ol, blockquote, pre, hr')).toBeNull();
+          expect(visual.querySelector('[data-article-verse]').textContent).toBe(prefix);
+          await act(async () => unmount());
+        } finally {
+          someProp.mockRestore();
+        }
+      },
+    );
+
+    it('inserts and toggles verse blocks from the Verse button in visual and source modes', async () => {
+      const { unmount } = await openEditor({ value: '# Title\n\nSome text\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseButton = screen.getByTitle('Insert a verse block (Ctrl+Alt+V)');
+
+      visual.focus();
+      await placeCursor(visual.querySelector('p').firstChild, 4);
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toHaveTextContent('Some text');
+
+      // Toggling again converts the verse back to a paragraph.
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toBeNull();
+      expect(visual.querySelector('p')).toHaveTextContent('Some text');
+
+      // From a heading, inserts a new empty verse block after it.
+      await placeCursor(visual.querySelector('h1').firstChild, 2);
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      setSource('Intro');
+      const view = sourceView();
+      act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+      fireEvent.click(screen.getByRole('button', { name: 'Verse', exact: true }));
+      expect(view.state.doc.toString()).toBe('Intro\n\n<Verse>\n\n</Verse>');
+      expect(view.state.selection.main.anchor).toBe('Intro\n\n<Verse>\n'.length);
+      await act(async () => unmount());
+    });
+
+    it('moves ArrowUp off blank lines between stanzas and extends selection with Shift+ArrowUp', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const verseMarkdown = '<Verse>\nStanza one\n\n\nStanza two\n</Verse>\n';
+        const { unmount } = await openEditor({ value: verseMarkdown });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const verseEl = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(verseEl.firstChild, 0);
+        const view = someProp.mock.contexts.at(-1);
+
+        const verseStart = view.state.selection.$head.start();
+        const lineOneStart = verseStart;
+        const firstBlankPos = verseStart + 'Stanza one'.length + 1;
+        const secondBlankPos = firstBlankPos + 1;
+        const stanzaTwoStart = secondBlankPos + 1;
+
+        const setSelection = async (anchor, head = anchor) => {
+          await act(async () => {
+            view.dispatch(
+              view.state.tr.setSelection(
+                view.state.selection.constructor.create(view.state.doc, anchor, head),
+              ),
+            );
+          });
+        };
+
+        // Stepping ArrowUp across two consecutive blank lines moves one line at a time.
+        await setSelection(secondBlankPos);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(firstBlankPos);
+        expect(view.state.selection.to).toBe(firstBlankPos);
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(lineOneStart);
+        expect(view.state.selection.to).toBe(lineOneStart);
+
+        // Plain ArrowUp with a non-empty range leaves navigation to native behavior.
+        await setSelection(stanzaTwoStart, firstBlankPos);
+        let arrowUpNotPrevented;
+        await act(async () => {
+          arrowUpNotPrevented = fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(arrowUpNotPrevented).toBe(true);
+        expect(view.state.selection.anchor).toBe(stanzaTwoStart);
+        expect(view.state.selection.head).toBe(firstBlankPos);
+
+        // Shift+ArrowUp from a blank line extends the selection to the previous line start.
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp', shiftKey: true });
+        });
+        expect(view.state.selection.anchor).toBe(stanzaTwoStart);
+        expect(view.state.selection.head).toBe(lineOneStart);
+
+        // Also handles ArrowUp from a trailing blank line at the end of a verse block.
+        const endPos = view.state.selection.$head.end();
+        await setSelection(endPos);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        const trailingBlankPos = view.state.selection.$head.pos;
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(stanzaTwoStart);
+        expect(view.state.selection.to).toBe(stanzaTwoStart);
+        expect(trailingBlankPos).toBeGreaterThan(stanzaTwoStart);
+
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+  });
+
+  describe('Delete and Backspace at block start', () => {
+    it.each([
+      ['bullet list item', '* abcd\n', 'ul', 'ul p', 'p'],
+      ['ordered list item', '1. abcd\n', 'ol', 'ol p', 'p'],
+      ['H1 heading', '# abcd\n', 'h1', 'h1', 'p'],
+      ['H3 heading', '### abcd\n', 'h3', 'h3', 'h2'],
+    ])(
+      'keeps the %s on plain Delete at the start and exits or downgrades on Backspace',
+      async (_, markdown, blockSelector, textSelector, afterSelector) => {
+        const { unmount } = await openEditor({ value: markdown });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const target = visual.querySelector(textSelector);
+        expect(target).toHaveTextContent('abcd');
+
+        visual.focus();
+        await act(async () => {
+          window.getSelection().collapse(target.firstChild, 0);
+          fireEvent(document, new Event('selectionchange'));
+        });
+
+        // jsdom lacks native contentEditable deletion: plain Delete falls through
+        // unprevented without lifting the list item or downgrading the heading.
+        let deleteNotPrevented;
+        await act(async () => {
+          deleteNotPrevented = fireEvent.keyDown(visual, { key: 'Delete' });
+        });
+        expect(deleteNotPrevented).toBe(true);
+        expect(visual.querySelector(blockSelector)).not.toBeNull();
+        expect(visual.querySelector(textSelector)).toHaveTextContent('abcd');
+
+        let backspaceNotPrevented;
+        await act(async () => {
+          backspaceNotPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+        });
+        expect(backspaceNotPrevented).toBe(false);
+        expect(visual.querySelector(blockSelector)).toBeNull();
+        expect(visual.querySelector(afterSelector)).toHaveTextContent('abcd');
+        await act(async () => unmount());
+      },
+    );
+
+    const collapseStart = (node) =>
+      act(async () => {
+        window.getSelection().collapse(node, 0);
+        fireEvent(document, new Event('selectionchange'));
+      });
+    const shape = (el) =>
+      [...el.children].map((c) => (c.tagName === 'BLOCKQUOTE' ? shape(c) : c.textContent));
+
+    it('lifts an empty first quote paragraph created by Enter at the start', async () => {
+      const { unmount } = await openEditor({ value: '> Quote text\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const quote = visual.querySelector('blockquote');
+      visual.focus();
+      await collapseStart(quote.querySelector('p').firstChild);
+      await act(async () => {
+        fireEvent.keyDown(visual, { key: 'Enter' });
+      });
+      const splitQuote = visual.querySelector('blockquote');
+      expect(shape(splitQuote)).toEqual(['', 'Quote text']);
+
+      await collapseStart(splitQuote.querySelector('p'));
+      let notPrevented;
+      await act(async () => {
+        notPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+      });
+      expect(notPrevented).toBe(false);
+      const liftedQuote = visual.querySelector('blockquote');
+      expect(liftedQuote.previousElementSibling?.tagName).toBe('P');
+      expect(liftedQuote.previousElementSibling).toHaveTextContent('');
+      expect(shape(liftedQuote)).toEqual(['Quote text']);
+      await act(async () => unmount());
+    });
+
+    it('lifts a populated nested quote paragraph one level while retaining neighbors', async () => {
+      const markdown = [
+        '> Outer before',
+        '>',
+        '> > Inner before',
+        '> >',
+        '> > Target line',
+        '> >',
+        '> > Inner after',
+        '>',
+        '> Outer after',
+        '',
+      ].join('\n');
+      const { unmount } = await openEditor({ value: markdown });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const paragraphs = [...visual.querySelectorAll('p')];
+      const target = paragraphs.find((p) => p.textContent === 'Target line');
+      visual.focus();
+      await collapseStart(target.firstChild);
+
+      let notPrevented;
+      await act(async () => {
+        notPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+      });
+      expect(notPrevented).toBe(false);
+      expect(shape(visual.querySelector('blockquote'))).toEqual([
+        'Outer before',
+        ['Inner before'],
+        'Target line',
+        ['Inner after'],
+        'Outer after',
+      ]);
+      await act(async () => unmount());
+    });
+  });
+
+  describe('keyboard shortcuts', () => {
+    const ctrlAlt = { ctrlKey: true, altKey: true };
+    const findPos = (doc, text, offset = 0) => {
+      let found = -1;
+      doc.descendants((n, p) => {
+        const i = n.isText ? n.text.indexOf(text) : -1;
+        if (found === -1 && i !== -1) found = p + i + offset;
+        return found === -1;
+      });
+      return found;
+    };
+    const setSel = (view, a, b = a) =>
+      act(async () =>
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, a, b))),
+      );
+    const openVisual = async (value, someProp) => {
+      const result = await openEditor({ value });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      visual.focus();
+      await act(async () => {
+        window.getSelection().collapse(visual.querySelector('p').firstChild, 0);
+        fireEvent(document, new Event('selectionchange'));
+      });
+      return {
+        ...result,
+        visual,
+        view: someProp.mock.contexts.findLast((context) => context.dom === visual),
+      };
+    };
+    const texts = (list) => [...list.children].map((li) => li.querySelector('p').textContent);
+    const key = (el, k, code, mods = {}) =>
+      act(async () => fireEvent.keyDown(el, { key: k, code, ...mods }));
+
+    it('handles visual and source shortcuts with Cyrillic fallback and ignores AltGraph', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+      try {
+        const { unmount, visual, view } = await openVisual('# Title\n\nAlpha\n', someProp);
+        const input = screen.getByLabelText('Choose images');
+        const click = vi.spyOn(input, 'click').mockImplementation(() => {});
+        const checkMedia = async (el, n) => {
+          await key(el, 'p', 'KeyP', ctrlAlt);
+          expect([click.mock.calls.length, input.multiple]).toEqual([n, false]);
+          await key(el, 'g', 'KeyG', ctrlAlt);
+          expect([click.mock.calls.length, input.multiple]).toEqual([n + 1, true]);
+          await key(el, 'y', 'KeyY', ctrlAlt);
+          expect(screen.getByRole('dialog', { name: 'Embed a YouTube video' })).toHaveAttribute(
+            'open',
+          );
+          await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+        };
+        const alphaStart = findPos(view.state.doc, 'Alpha');
+        await setSel(view, alphaStart, alphaStart + 5);
+        await key(visual, 'и', 'KeyB', { ctrlKey: true });
+        expect(visual.querySelector('strong')).toHaveTextContent('Alpha');
+        const altGraph = { ...ctrlAlt, modifierAltGraph: true };
+        await key(visual, 'v', 'KeyV', altGraph);
+        await key(visual, 'p', 'KeyP', altGraph);
+        expect(visual.querySelector('[data-article-verse]')).toBeNull();
+        expect(click).not.toHaveBeenCalled();
+        await key(visual, 'м', 'KeyV', ctrlAlt);
+        expect(visual.querySelector('[data-article-verse]')).toHaveTextContent('Alpha');
+        await key(visual, 'v', 'KeyV', ctrlAlt);
+        expect(visual.querySelector('[data-article-verse]')).toBeNull();
+        await key(visual, 'л', 'KeyK', { ctrlKey: true });
+        expect(document.querySelector('.milkdown-link-edit')).toHaveAttribute('data-show', 'true');
+        await setSel(view, alphaStart + 5);
+        await key(visual, 'r', 'KeyR', ctrlAlt);
+        expect(visual.querySelector('hr')).not.toBeNull();
+        await key(visual, 'j', 'KeyJ', ctrlAlt);
+        expect(visual.querySelector('table')).not.toBeNull();
+        await checkMedia(visual, 1);
+        await key(visual, 'F1', 'F1');
+        expect(open).toHaveBeenCalledWith('/articles/help', '_blank', 'noopener');
+        await key(visual, 'ь', 'KeyM', ctrlAlt);
+        const source = sourceView();
+        const visualBtn = screen.getByRole('button', { name: 'Visual', exact: true });
+        expect(visualBtn).toHaveAttribute('title', 'Switch to visual editor (Ctrl+Alt+M)');
+        const before = source.state.doc.toString();
+        source.contentDOM.focus();
+        act(() => source.dispatch({ selection: { anchor: before.length } }));
+        await key(source.contentDOM, 'v', 'KeyV', altGraph);
+        await key(source.contentDOM, 'm', 'KeyM', altGraph);
+        expect(source.state.doc.toString()).toBe(before);
+        await key(source.contentDOM, 'м', 'KeyV', ctrlAlt);
+        expect(source.state.doc.toString()).toContain('<Verse>\n\n</Verse>');
+        await checkMedia(source.contentDOM, 3);
+        await key(visualBtn, 'ь', 'KeyM', ctrlAlt);
+        expect(visual).toBeVisible();
+        await act(async () => unmount());
+      } finally {
+        open.mockRestore();
+        someProp.mockRestore();
+      }
+    });
+
+    it('reorders nested list items with Alt+Shift+ArrowUp/Down, boundaries, and undo', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual(
+          '- First\n  - Sub one\n  - Sub two\n- Second\n- Third\n',
+          someProp,
+        );
+        const move = (dir, extra = {}) =>
+          key(visual, dir, dir, { altKey: true, shiftKey: true, ...extra });
+        // Milkdown's listItemBlockView schedules a rAF restore of the mount-time selection
+        // for the same doc; set selection and dispatch the next edit/key in one act so it
+        // cannot overwrite the caret in between.
+        const select = (a, b = a) =>
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, a, b)));
+        const moveFrom = (dir, a, b = a) =>
+          act(() => {
+            select(a, b);
+            fireEvent.keyDown(visual, { key: dir, code: dir, altKey: true, shiftKey: true });
+          });
+        const undo = () => key(visual, 'z', 'KeyZ', { ctrlKey: true });
+        const caret = (t, off) => {
+          const { $from } = view.state.selection;
+          expect([$from.parent.textContent, $from.parentOffset]).toEqual([t, off]);
+        };
+
+        act(() => {
+          select(findPos(view.state.doc, 'Sub two', 4));
+          view.dispatch(view.state.tr.insertText('!'));
+        });
+        await move('ArrowUp');
+        expect(texts(visual.querySelector('ul ul'))).toEqual(['Sub !two', 'Sub one']);
+        caret('Sub !two', 5);
+        await move('ArrowUp'); // nested boundary
+        expect(texts(visual.querySelector('ul ul'))).toEqual(['Sub !two', 'Sub one']);
+        await undo();
+        expect(texts(visual.querySelector('ul ul'))).toEqual(['Sub one', 'Sub !two']);
+        caret('Sub !two', 5);
+
+        moveFrom('ArrowDown', findPos(view.state.doc, 'First', 3));
+        expect(texts(visual.querySelector('ul'))).toEqual(['Second', 'First', 'Third']);
+        const movedSub = visual.querySelector('ul').children[1].querySelector('ul');
+        expect(texts(movedSub)).toEqual(['Sub one', 'Sub !two']);
+        caret('First', 3);
+        await undo();
+        await move('ArrowUp'); // top boundary
+        await move('ArrowDown', { modifierAltGraph: true });
+        moveFrom('ArrowDown', findPos(view.state.doc, 'Third', 2)); // bottom boundary
+        moveFrom(
+          'ArrowUp',
+          findPos(view.state.doc, 'Second', 1),
+          findPos(view.state.doc, 'Third', 1),
+        ); // cross-item selection
+        expect(texts(visual.querySelector('ul'))).toEqual(['First', 'Second', 'Third']);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('reorders ordered list items with Alt+Shift+ArrowDown and updates labels', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual('1. One\n2. Two\n3. Three\n', someProp);
+        const ordered = () => [
+          texts(visual.querySelector('ol')),
+          [...visual.querySelectorAll('ol .label')].map((el) => el.textContent.trim()),
+        ];
+        act(() => {
+          const pos = findPos(view.state.doc, 'Two', 2);
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+          fireEvent.keyDown(visual, {
+            key: 'ArrowDown',
+            code: 'ArrowDown',
+            altKey: true,
+            shiftKey: true,
+          });
+        });
+        expect(ordered()).toEqual([
+          ['One', 'Three', 'Two'],
+          ['1.', '2.', '3.'],
+        ]);
+        expect([
+          view.state.selection.$from.parent.textContent,
+          view.state.selection.$from.parentOffset,
+        ]).toEqual(['Two', 2]);
+        await key(visual, 'z', 'KeyZ', { ctrlKey: true });
+        expect(ordered()).toEqual([
+          ['One', 'Two', 'Three'],
+          ['1.', '2.', '3.'],
+        ]);
+        expect([
+          view.state.selection.$from.parent.textContent,
+          view.state.selection.$from.parentOffset,
+        ]).toEqual(['Two', 2]);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
   });
 });

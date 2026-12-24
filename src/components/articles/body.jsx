@@ -305,6 +305,17 @@ function renderGallery(node, ctx, key) {
   );
 }
 
+function renderVerse(node, ctx, key) {
+  if (node.children.length === 0 || !node.children.map(nodeText).join('').trim()) {
+    return null;
+  }
+  return (
+    <div key={key} className={styles.verse}>
+      {renderChildren(node, ctx)}
+    </div>
+  );
+}
+
 function renderEmbed(node, ctx, key) {
   return (
     <figure key={key} className={styles.embed}>
@@ -454,6 +465,7 @@ const renderers = {
   article_image: renderMediaImage,
   article_embed: renderEmbed,
   article_gallery: renderGallery,
+  article_verse: renderVerse,
 };
 
 // Unknown nodes are replaced with their children.
