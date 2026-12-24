@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Provider, useStore } from 'react-redux';
@@ -25,6 +25,7 @@ import '@milkdown/kit/prose/view/style/prosemirror.css';
 import ArticleBody from './body';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
 import { editorHighlightStyle, editorTheme } from './editor-theme';
+import { toSourcePosition, toVisualPosition } from './editor-position';
 import { mediaNodes, mediaSyntaxPlugin, verseNode } from './milkdown-media';
 import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
 import {
@@ -256,9 +257,9 @@ function insertInSource(view, snippet, cursorOffset = null) {
   view.focus();
 }
 
-function SourceEditor({ value, onChange, viewRef }) {
+function SourceEditor({ value, onChange, viewRef, initialPos }) {
   const ref = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = new EditorView({
       parent: ref.current,
       doc: value,
@@ -279,6 +280,14 @@ function SourceEditor({ value, onChange, viewRef }) {
       ],
     });
     viewRef.current = view;
+    if (initialPos != null) {
+      const anchor = Math.max(0, Math.min(view.state.doc.length, initialPos));
+      view.dispatch({
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+      });
+      view.focus();
+    }
     return () => {
       viewRef.current = null;
       view.destroy();
@@ -297,6 +306,7 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   const ref = useRef(null);
   const editorRef = useRef(null);
   const sourceViewRef = useRef(null);
+  const [target, setTarget] = useState(null);
   const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
@@ -667,16 +677,49 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     onChangeRef.current?.(text);
   }, []);
 
+  useLayoutEffect(() => {
+    if (mode !== 'visual' || target?.mode !== 'visual') {
+      return;
+    }
+    const { pos } = target;
+    setTarget(null);
+    editorRef.current?.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const { doc } = view.state;
+      const clamped = Math.max(0, Math.min(doc.content.size, pos));
+      const tr = view.state.tr.setSelection(TextSelection.near(doc.resolve(clamped)));
+      view.dispatch(tr.setMeta('addToHistory', false));
+      view.focus();
+      const coords = view.coordsAtPos(view.state.selection.head);
+      const win = view.dom.ownerDocument.defaultView;
+      if (win && coords.bottom > coords.top) {
+        win.scrollBy(0, coords.top - win.innerHeight / 2);
+      }
+    });
+  }, [mode, target]);
+
   const selectMode = (nextMode) => {
     if (nextMode === mode) {
       return;
     }
     try {
       if (nextMode === 'source') {
-        setSource(editorRef.current.action(getMarkdown()));
+        const next = editorRef.current.action((ctx) => {
+          const markdown = getMarkdown()(ctx);
+          const head = ctx.get(editorViewCtx).state.selection.head;
+          return { markdown, pos: toSourcePosition(ctx, markdown, head) };
+        });
+        setSource(next.markdown);
+        setTarget({ mode: 'source', pos: next.pos });
       } else {
-        editorRef.current.action(replaceAll(source));
-        editorRef.current.action((ctx) => ctx.get(editorViewCtx).focus());
+        const sourceView = sourceViewRef.current;
+        const markdown = sourceView ? sourceView.state.doc.toString() : source;
+        const offset = sourceView ? sourceView.state.selection.main.head : 0;
+        const pos = editorRef.current.action((ctx) => {
+          replaceAll(markdown)(ctx);
+          return toVisualPosition(ctx, markdown, offset);
+        });
+        setTarget({ mode: 'visual', pos });
       }
       setMode(nextMode);
       setError('');
@@ -852,7 +895,12 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
               </button>
             </div>
           </div>
-          <SourceEditor value={source} onChange={onSourceChange} viewRef={sourceViewRef} />
+          <SourceEditor
+            value={source}
+            onChange={onSourceChange}
+            viewRef={sourceViewRef}
+            initialPos={target?.mode === 'source' ? target.pos : null}
+          />
         </div>
       )}
       <span className={styles.hint}>

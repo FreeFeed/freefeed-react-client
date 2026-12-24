@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pressing Delete at the start of a heading or a bulleted or numbered list item
   in the visual article editor no longer downgrades the heading or removes the
   list marker; Backspace continues to downgrade headings and exit list items.
+- Switching between the visual and source modes in the article editor now keeps
+  the cursor at the matching text, restores focus, and scrolls it into view.
 
 ## [1.149.1] - 2026-12-24
 ### Added

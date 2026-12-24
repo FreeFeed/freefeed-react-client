@@ -1118,6 +1118,80 @@ inline ![external](https://outside.example/inline.png)
     await act(async () => unmount());
   });
 
+  it('keeps the caret at matching text when switching modes with repeated formatted paragraphs', async () => {
+    const repeated = 'Repeated **b\uE000old** and *it\uE000alic* text.';
+    const plain = 'Repeated b\uE000old and it\uE000alic text.';
+    const initial = `${['# Title', repeated, 'Middle.', repeated].join('\n\n')}\n`;
+    const onChange = vi.fn();
+    const { unmount } = await openEditor({ value: initial, onChange });
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    const paras = () => [...visual.querySelectorAll('p')].filter((p) => p.textContent === plain);
+    const clickMode = (name) =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name, exact: true }));
+      });
+
+    visual.focus();
+    await act(async () => {
+      window.getSelection().collapse(paras()[1].querySelector('em').firstChild, 3);
+      fireEvent(document, new Event('selectionchange'));
+    });
+
+    await clickMode('Source');
+    const source = sourceView();
+    const text = source.state.doc.toString();
+    expect(source.contentDOM).toHaveFocus();
+    expect(text).toBe(initial);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(source.state.selection.main.head).toBe(
+      text.lastIndexOf(repeated) + 'Repeated **b\uE000old** and *it\uE000'.length,
+    );
+
+    const edited = text.replace('# Title', '# Updated\n\nInserted **lead**.');
+    const anchor = edited.lastIndexOf(repeated) + 'Repeated **b\uE000'.length;
+    setSource(edited);
+    act(() => source.dispatch({ selection: { anchor } }));
+
+    await clickMode('Visual');
+    await waitFor(() => expect(visual).toHaveFocus());
+    const sel = window.getSelection();
+    expect(sel.isCollapsed).toBe(true);
+    expect(sel.anchorNode).toBe(paras()[1].querySelector('strong').firstChild);
+    expect(sel.anchorOffset).toBe(2);
+    expect([...visual.querySelectorAll('h1, p')].map((el) => el.textContent)).toEqual([
+      'Updated',
+      'Inserted lead.',
+      plain,
+      'Middle.',
+      plain,
+    ]);
+    expect(onChange).toHaveBeenLastCalledWith(edited);
+    expect(onChange.mock.calls.every(([md]) => md === edited)).toBe(true);
+    await act(async () => unmount());
+  });
+
+  it('keeps the caret in the widest table cell when switching to Source', async () => {
+    const cell = 'widest cell';
+    const { unmount } = await openEditor({
+      value: `| A | B |\n| --- | --- |\n| ${cell} | x |\n`,
+    });
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    visual.focus();
+    await act(async () => {
+      window.getSelection().collapse(visual.querySelector('td p').firstChild, 6);
+      fireEvent(document, new Event('selectionchange'));
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+    });
+    const source = sourceView();
+    const text = source.state.doc.toString();
+    expect(source.contentDOM).toHaveFocus();
+    expect(source.state.selection.main.head).toBe(text.indexOf(cell) + 'widest'.length);
+    await act(async () => unmount());
+  });
+
   it('reports the upload state', async () => {
     let finish;
     createAttachment.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
