@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Provider, useStore } from 'react-redux';
@@ -27,7 +34,14 @@ import { articleBreakPattern, articleMarkdownExtension } from './markdown-object
 import { editorHighlightStyle, editorTheme } from './editor-theme';
 import { toSourcePosition, toVisualPosition } from './editor-position';
 import { mediaNodes, mediaSyntaxPlugin, verseNode } from './milkdown-media';
-import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
+import {
+  addArticleFeatures,
+  HEADING_SHORTCUT_KEYS,
+  MEDIA_ITEMS,
+  TOP_BAR_TOOLTIPS,
+} from './crepe-features';
+import { matchesShortcut, shortcutTitle } from './editor-shortcuts';
+import { moveListItem } from './move-list-item';
 import {
   getMediaInsertPos,
   insertUploaded,
@@ -299,7 +313,13 @@ function SourceEditor({ value, onChange, viewRef, initialPos }) {
 }
 
 // `value` is the initial Markdown only: the editor is uncontrolled.
-export default function ArticleEditor({ label, value, onChange, onUploadingChange }) {
+export default function ArticleEditor({
+  label,
+  value,
+  onChange,
+  onUploadingChange,
+  ref: handleRef,
+}) {
   const store = useStore();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -322,6 +342,18 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   const galleryPicker = useRef(false);
   const { uploader, uploadImages, uploadImagesMarkdown, isUploading, uploadProgressProps } =
     useMilkdownUpload();
+
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      flush: () => {
+        if (modeRef.current === 'visual' && editorRef.current?.status === 'Created') {
+          editorRef.current.action((ctx) => ctx.get(listenerCtx).flush());
+        }
+      },
+    }),
+    [],
+  );
 
   const openMediaForm = useCallback((type) => {
     if (type === 'verse') {
@@ -371,6 +403,19 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
         event.target
           .closest('.milkdown-top-bar button')
           ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      }
+    });
+    mount.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('.top-bar-heading-button')) {
+        queueMicrotask(() => {
+          for (const option of mount.querySelectorAll('.top-bar-heading-option')) {
+            const text = option.textContent.trim();
+            const key = HEADING_SHORTCUT_KEYS[text];
+            if (key) {
+              option.setAttribute('title', shortcutTitle(text, key));
+            }
+          }
+        });
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
@@ -454,6 +499,12 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
             return false;
           },
           handleKeyDown: (view, event) => {
+            if (matchesShortcut(event, 'move-list-up')) {
+              return moveListItem(view, -1);
+            }
+            if (matchesShortcut(event, 'move-list-down')) {
+              return moveListItem(view, 1);
+            }
             if (event.key === 'ArrowUp' && !event.altKey && !event.ctrlKey && !event.metaKey) {
               return handleVerseArrowUp(view, event);
             }
@@ -705,6 +756,7 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     try {
       if (nextMode === 'source') {
         const next = editorRef.current.action((ctx) => {
+          ctx.get(listenerCtx).flush();
           const markdown = getMarkdown()(ctx);
           const head = ctx.get(editorViewCtx).state.selection.head;
           return { markdown, pos: toSourcePosition(ctx, markdown, head) };
@@ -787,6 +839,36 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       ? sourceViewRef.current?.focus()
       : editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());
 
+  const onWrapperKeyDown = (event) => {
+    if (event.defaultPrevented || event.nativeEvent?.isComposing) {
+      return;
+    }
+    if (matchesShortcut(event, 'help')) {
+      event.preventDefault();
+      window.open('/articles/help', '_blank', 'noopener');
+      return;
+    }
+    if (event.target.closest('input, textarea, select')) {
+      return;
+    }
+    if (matchesShortcut(event, 'mode')) {
+      event.preventDefault();
+      if (!isUploading && ready) {
+        selectMode(mode === 'visual' ? 'source' : 'visual');
+      }
+      return;
+    }
+    for (const [type] of MEDIA_ITEMS) {
+      if (matchesShortcut(event, type)) {
+        event.preventDefault();
+        if (!isUploading) {
+          openMediaForm(type);
+        }
+        return;
+      }
+    }
+  };
+
   return (
     <>
       {label && <label className={styles.label}>{label}</label>}
@@ -838,71 +920,89 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       )}
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
-      <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
-      {mode === 'visual' &&
-        topBarSlots.mode &&
-        createPortal(
-          <button
-            type="button"
-            className={`top-bar-item ${styles.modeButton}`}
-            disabled={isUploading}
-            title="Switch to Markdown source"
-            onClick={() => selectMode('source')}
-          >
-            <Icon icon={faCode} /> Source
-          </button>,
-          topBarSlots.mode,
-        )}
-      {mode === 'visual' &&
-        topBarSlots.help &&
-        createPortal(
-          /* A new tab keeps the unsaved article */
-          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-            Syntax help
-          </a>,
-          topBarSlots.help,
-        )}
-      <UploadProgress {...uploadProgressProps} allowRetry={false} />
-      {mode === 'source' && (
-        <div className={styles.source}>
-          <div className={styles.sourceBar}>
-            <span className={styles.sourceBarLabel}>Insert:</span>
-            {MEDIA_ITEMS.map(([type, text, icon]) => (
-              <button
-                type="button"
-                key={type}
-                className={styles.sourceBarButton}
-                disabled={isUploading}
-                title={TOP_BAR_TOOLTIPS[type]}
-                onClick={() => openMediaForm(type)}
-              >
-                <Icon icon={icon} /> {text}
-              </button>
-            ))}
-            <div className={styles.sourceBarRight}>
-              {/* A new tab keeps the unsaved article */}
-              <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-                Syntax help
-              </a>
-              <button
-                type="button"
-                className={`${styles.sourceBarButton} ${styles.modeButton}`}
-                disabled={isUploading || !ready}
-                title="Switch to visual editor"
-                onClick={() => selectMode('visual')}
-              >
-                <Icon icon={faEye} /> Visual
-              </button>
+      <div onKeyDown={onWrapperKeyDown} style={{ display: 'contents' }}>
+        <div
+          ref={ref}
+          hidden={mode !== 'visual'}
+          className={`${styles.visual} ${bodyStyles.body}`}
+        />
+        {mode === 'visual' &&
+          topBarSlots.mode &&
+          createPortal(
+            <button
+              type="button"
+              className={`top-bar-item ${styles.modeButton}`}
+              disabled={isUploading}
+              title={shortcutTitle('Switch to Markdown source', 'mode')}
+              onClick={() => selectMode('source')}
+            >
+              <Icon icon={faCode} /> Source
+            </button>,
+            topBarSlots.mode,
+          )}
+        {mode === 'visual' &&
+          topBarSlots.help &&
+          createPortal(
+            /* A new tab keeps the unsaved article */
+            <a
+              className={styles.help}
+              href="/articles/help"
+              target="_blank"
+              rel="noopener"
+              title={shortcutTitle('Syntax help', 'help')}
+            >
+              Syntax help
+            </a>,
+            topBarSlots.help,
+          )}
+        <UploadProgress {...uploadProgressProps} allowRetry={false} />
+        {mode === 'source' && (
+          <div className={styles.source}>
+            <div className={styles.sourceBar}>
+              <span className={styles.sourceBarLabel}>Insert:</span>
+              {MEDIA_ITEMS.map(([type, text, icon]) => (
+                <button
+                  type="button"
+                  key={type}
+                  className={styles.sourceBarButton}
+                  disabled={isUploading}
+                  title={TOP_BAR_TOOLTIPS[type]}
+                  onClick={() => openMediaForm(type)}
+                >
+                  <Icon icon={icon} /> {text}
+                </button>
+              ))}
+              <div className={styles.sourceBarRight}>
+                {/* A new tab keeps the unsaved article */}
+                <a
+                  className={styles.help}
+                  href="/articles/help"
+                  target="_blank"
+                  rel="noopener"
+                  title={shortcutTitle('Syntax help', 'help')}
+                >
+                  Syntax help
+                </a>
+                <button
+                  type="button"
+                  className={`${styles.sourceBarButton} ${styles.modeButton}`}
+                  disabled={isUploading || !ready}
+                  title={shortcutTitle('Switch to visual editor', 'mode')}
+                  onClick={() => selectMode('visual')}
+                >
+                  <Icon icon={faEye} /> Visual
+                </button>
+              </div>
             </div>
+            <SourceEditor
+              value={source}
+              onChange={onSourceChange}
+              viewRef={sourceViewRef}
+              initialPos={target?.mode === 'source' ? target.pos : null}
+            />
           </div>
-          <SourceEditor
-            value={source}
-            onChange={onSourceChange}
-            viewRef={sourceViewRef}
-            initialPos={target?.mode === 'source' ? target.pos : null}
-          />
-        </div>
-      )}
+        )}
+      </div>
       <span className={styles.hint}>
         {mode === 'visual'
           ? 'The first line becomes the article title. You can paste or drop images directly into the text.'

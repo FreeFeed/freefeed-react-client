@@ -5,7 +5,7 @@ import { listItem } from '@milkdown/crepe/feature/list-item';
 import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
-import { editorViewCtx } from '@milkdown/kit/core';
+import { editorStateOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
 import { headingKeymap, listItemKeymap } from '@milkdown/kit/preset/commonmark';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
@@ -13,6 +13,8 @@ import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import { faImage, faImages, faPlayCircle } from '@fortawesome/free-regular-svg-icons';
 import { faFeather } from '@fortawesome/free-solid-svg-icons';
+
+import { formatShortcut, matchesShortcut, SHORTCUTS, shortcutTitle } from './editor-shortcuts';
 
 import '@milkdown/crepe/theme/classic.css';
 import '@milkdown/crepe/theme/common/block-edit.css';
@@ -30,22 +32,34 @@ const textPlaceholder = 'Write your article…';
 const iconSvg = ({ icon: [width, height, , , path] }) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>`;
 
+export const HEADING_SHORTCUT_KEYS = {
+  Paragraph: 'paragraph',
+  'Heading 1': 'heading-1',
+  'Heading 2': 'heading-2',
+  'Heading 3': 'heading-3',
+  'Heading 4': 'heading-4',
+  'Heading 5': 'heading-5',
+  'Heading 6': 'heading-6',
+};
+
+const listMoveHint = `${formatShortcut('move-list-up')}/↓ to move`;
+
 export const TOP_BAR_TOOLTIPS = {
-  bold: 'Bold',
-  italic: 'Italic',
-  strikethrough: 'Strikethrough',
-  code: 'Inline code',
-  'bullet-list': 'Bulleted list',
-  'ordered-list': 'Numbered list',
-  link: 'Insert link',
-  table: 'Insert table',
-  'code-block': 'Code block',
-  quote: 'Quote',
-  hr: 'Horizontal rule',
-  image: 'Upload an image',
-  gallery: 'Upload a gallery of images',
-  embed: 'Embed a YouTube video',
-  verse: 'Insert a verse block',
+  bold: shortcutTitle('Bold', 'bold'),
+  italic: shortcutTitle('Italic', 'italic'),
+  strikethrough: shortcutTitle('Strikethrough', 'strikethrough'),
+  code: shortcutTitle('Inline code', 'code'),
+  'bullet-list': `Bulleted list (${formatShortcut('bullet-list')}; ${listMoveHint})`,
+  'ordered-list': `Numbered list (${formatShortcut('ordered-list')}; ${listMoveHint})`,
+  link: shortcutTitle('Insert link', 'link'),
+  table: shortcutTitle('Insert table', 'table'),
+  'code-block': shortcutTitle('Code block', 'code-block'),
+  quote: shortcutTitle('Quote', 'quote'),
+  hr: shortcutTitle('Horizontal rule', 'hr'),
+  image: shortcutTitle('Upload an image', 'image'),
+  gallery: shortcutTitle('Upload a gallery of images', 'gallery'),
+  embed: shortcutTitle('Embed a YouTube video', 'embed'),
+  verse: shortcutTitle('Insert a verse block', 'verse'),
 };
 
 export const MEDIA_ITEMS = [
@@ -104,6 +118,7 @@ const articlePlaceholder = $prose(
 );
 
 export function addArticleFeatures(crepe, openMediaForm) {
+  const topBarActions = new Map();
   crepe
     .addFeature(cursor, { virtual: false })
     .addFeature(linkTooltip)
@@ -135,10 +150,20 @@ export function addArticleFeatures(crepe, openMediaForm) {
         // Crepe's top bar does not provide accessible names or tooltips for its buttons.
         for (const group of builder.build()) {
           for (const item of group.items) {
-            if (group.key !== 'media' && !item.selector) {
+            if (item.selector) {
+              for (const option of item.selector.options) {
+                const key = HEADING_SHORTCUT_KEYS[option.label];
+                if (key && option.onSelect) {
+                  topBarActions.set(key, option.onSelect);
+                }
+              }
+            } else if (group.key !== 'media') {
               const label = item.key.replaceAll('-', ' ');
               const title = TOP_BAR_TOOLTIPS[item.key] || label;
               item.icon = `<span class="sr-only" data-top-bar-title="${title}">${label}</span>${item.icon}`;
+              if (item.onRun && SHORTCUTS[item.key]) {
+                topBarActions.set(item.key, item.onRun);
+              }
             }
           }
         }
@@ -162,6 +187,31 @@ export function addArticleFeatures(crepe, openMediaForm) {
         shortcuts: ['Backspace'],
       },
     }));
+    const shortcutPlugin = new Plugin({
+      key: new PluginKey('ARTICLE_SHORTCUTS'),
+      props: {
+        handleKeyDown: (view, event) => {
+          if (!view.editable) {
+            return false;
+          }
+          for (const [key, action] of topBarActions) {
+            if (matchesShortcut(event, key)) {
+              action(ctx);
+              return true;
+            }
+          }
+          return false;
+        },
+      },
+    });
+    // Append after Milkdown's keymap plugin so built-in bindings run first with no duplicate.
+    ctx.update(editorStateOptionsCtx, (override) => (options) => {
+      const next = override(options);
+      return {
+        ...next,
+        plugins: [...(next.plugins ?? []), shortcutPlugin],
+      };
+    });
   });
   return crepe;
 }

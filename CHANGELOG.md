@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.150.0] - Not released
+### Added
+- Keyboard shortcuts in the article editor for formatting, inserting blocks and
+  media, saving, switching between the visual and source modes, and opening the
+  help. Button tooltips and the article help list them.
+- `Alt+Shift+Up` and `Alt+Shift+Down` move a list item within its level in the
+  visual article editor.
+
 ### Fixed
 - Pressing Delete at the start of a heading or a bulleted or numbered list item
   in the visual article editor no longer downgrades the heading or removes the
