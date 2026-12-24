@@ -671,6 +671,15 @@ export function getCommentForPreview(postId, commentId) {
   };
 }
 
+export function getArticleForPreview(articleId) {
+  return {
+    type: ActionTypes.GET_ARTICLE_FOR_PREVIEW,
+    apiRequest: Api.getArticle,
+    nonAuthRequest: true,
+    payload: { articleId },
+  };
+}
+
 export function getPostIdByOldName(oldName) {
   return {
     type: ActionTypes.GET_POST_ID_BY_OLD_NAME,

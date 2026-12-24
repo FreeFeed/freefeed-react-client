@@ -16,7 +16,7 @@ import { makeToken, reTokenizer, wordAdjacentChars } from 'social-text-tokenizer
 import { withCharsAfter, withCharsBefore, withFilters } from 'social-text-tokenizer/filters';
 import { checkboxParser } from './initial-checkbox';
 import { SPOILER_END, SPOILER_START, spoilerTags, validateSpoilerTags } from './spoiler-tokens';
-import { isPostLink, isCommentLink } from './post-link-utils';
+import { isPostLink, isCommentLink, isArticleLink } from './post-link-utils';
 
 const {
   textFormatter: { tldList, foreignMentionServices },
@@ -215,6 +215,11 @@ export function getFirstLinkToEmbed(text) {
 
     // Check if it's a FreeFeed comment link (allow these for preview)
     if (isCommentLink(token.text)) {
+      return /^https?:\/\//i.test(token.text) && text.charAt(token.offset - 1) !== '!';
+    }
+
+    // Check if it's a FreeFeed article link (allow these for preview)
+    if (isArticleLink(token.text)) {
       return /^https?:\/\//i.test(token.text) && text.charAt(token.offset - 1) !== '!';
     }
 
