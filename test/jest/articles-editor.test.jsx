@@ -1660,7 +1660,11 @@ inline ![external](https://outside.example/inline.png)
         window.getSelection().collapse(visual.querySelector('p').firstChild, 0);
         fireEvent(document, new Event('selectionchange'));
       });
-      return { ...result, visual, view: someProp.mock.contexts.at(-1) };
+      return {
+        ...result,
+        visual,
+        view: someProp.mock.contexts.findLast((context) => context.dom === visual),
+      };
     };
     const texts = (list) => [...list.children].map((li) => li.querySelector('p').textContent);
     const key = (el, k, code, mods = {}) =>
@@ -1738,14 +1742,26 @@ inline ![external](https://outside.example/inline.png)
         );
         const move = (dir, extra = {}) =>
           key(visual, dir, dir, { altKey: true, shiftKey: true, ...extra });
+        // Milkdown's listItemBlockView schedules a rAF restore of the mount-time selection
+        // for the same doc; set selection and dispatch the next edit/key in one act so it
+        // cannot overwrite the caret in between.
+        const select = (a, b = a) =>
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, a, b)));
+        const moveFrom = (dir, a, b = a) =>
+          act(() => {
+            select(a, b);
+            fireEvent.keyDown(visual, { key: dir, code: dir, altKey: true, shiftKey: true });
+          });
         const undo = () => key(visual, 'z', 'KeyZ', { ctrlKey: true });
         const caret = (t, off) => {
           const { $from } = view.state.selection;
           expect([$from.parent.textContent, $from.parentOffset]).toEqual([t, off]);
         };
 
-        await setSel(view, findPos(view.state.doc, 'Sub two', 4));
-        await act(async () => view.dispatch(view.state.tr.insertText('!')));
+        act(() => {
+          select(findPos(view.state.doc, 'Sub two', 4));
+          view.dispatch(view.state.tr.insertText('!'));
+        });
         await move('ArrowUp');
         expect(texts(visual.querySelector('ul ul'))).toEqual(['Sub !two', 'Sub one']);
         caret('Sub !two', 5);
@@ -1755,8 +1771,7 @@ inline ![external](https://outside.example/inline.png)
         expect(texts(visual.querySelector('ul ul'))).toEqual(['Sub one', 'Sub !two']);
         caret('Sub !two', 5);
 
-        await setSel(view, findPos(view.state.doc, 'First', 3));
-        await move('ArrowDown');
+        moveFrom('ArrowDown', findPos(view.state.doc, 'First', 3));
         expect(texts(visual.querySelector('ul'))).toEqual(['Second', 'First', 'Third']);
         const movedSub = visual.querySelector('ul').children[1].querySelector('ul');
         expect(texts(movedSub)).toEqual(['Sub one', 'Sub !two']);
@@ -1764,14 +1779,12 @@ inline ![external](https://outside.example/inline.png)
         await undo();
         await move('ArrowUp'); // top boundary
         await move('ArrowDown', { modifierAltGraph: true });
-        await setSel(view, findPos(view.state.doc, 'Third', 2));
-        await move('ArrowDown'); // bottom boundary
-        await setSel(
-          view,
+        moveFrom('ArrowDown', findPos(view.state.doc, 'Third', 2)); // bottom boundary
+        moveFrom(
+          'ArrowUp',
           findPos(view.state.doc, 'Second', 1),
           findPos(view.state.doc, 'Third', 1),
-        );
-        await move('ArrowUp'); // cross-item selection
+        ); // cross-item selection
         expect(texts(visual.querySelector('ul'))).toEqual(['First', 'Second', 'Third']);
         await act(async () => unmount());
       } finally {
@@ -1787,8 +1800,16 @@ inline ![external](https://outside.example/inline.png)
           texts(visual.querySelector('ol')),
           [...visual.querySelectorAll('ol .label')].map((el) => el.textContent.trim()),
         ];
-        await setSel(view, findPos(view.state.doc, 'Two', 2));
-        await key(visual, 'ArrowDown', 'ArrowDown', { altKey: true, shiftKey: true });
+        act(() => {
+          const pos = findPos(view.state.doc, 'Two', 2);
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+          fireEvent.keyDown(visual, {
+            key: 'ArrowDown',
+            code: 'ArrowDown',
+            altKey: true,
+            shiftKey: true,
+          });
+        });
         expect(ordered()).toEqual([
           ['One', 'Three', 'Two'],
           ['1.', '2.', '3.'],
