@@ -21,7 +21,7 @@ import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { listenerCtx } from '@milkdown/kit/plugin/listener';
 import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
-import { setBlockType } from '@milkdown/kit/prose/commands';
+import { lift, setBlockType } from '@milkdown/kit/prose/commands';
 import { Fragment, Slice } from '@milkdown/kit/prose/model';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
@@ -66,6 +66,24 @@ const verseBlockInputRulePatterns = [
   /^\|\d+[xX]\d+\|\s$/, // table
   /^\[[\sx]]\s$/, // task list item
 ];
+
+function handleQuoteBackspace(view, event) {
+  if (view.composing || event.keyCode === 229) {
+    return false;
+  }
+  const { selection } = view.state;
+  const { $from } = selection;
+  if (
+    !selection.empty ||
+    $from.depth < 2 ||
+    $from.parentOffset !== 0 ||
+    $from.parent.type.name !== 'paragraph' ||
+    $from.node(-1).type.name !== 'blockquote'
+  ) {
+    return false;
+  }
+  return lift(view.state, view.dispatch);
+}
 
 // Chromium gets stuck moving ArrowUp off a blank line between consecutive <br>s.
 function handleVerseArrowUp(view, event) {
@@ -499,6 +517,9 @@ export default function ArticleEditor({
             return false;
           },
           handleKeyDown: (view, event) => {
+            if (matchesShortcut(event, 'Backspace')) {
+              return handleQuoteBackspace(view, event);
+            }
             if (matchesShortcut(event, 'move-list-up')) {
               return moveListItem(view, -1);
             }

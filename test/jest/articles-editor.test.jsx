@@ -1567,6 +1567,74 @@ inline ![external](https://outside.example/inline.png)
         await act(async () => unmount());
       },
     );
+
+    const collapseStart = (node) =>
+      act(async () => {
+        window.getSelection().collapse(node, 0);
+        fireEvent(document, new Event('selectionchange'));
+      });
+    const shape = (el) =>
+      [...el.children].map((c) => (c.tagName === 'BLOCKQUOTE' ? shape(c) : c.textContent));
+
+    it('lifts an empty first quote paragraph created by Enter at the start', async () => {
+      const { unmount } = await openEditor({ value: '> Quote text\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const quote = visual.querySelector('blockquote');
+      visual.focus();
+      await collapseStart(quote.querySelector('p').firstChild);
+      await act(async () => {
+        fireEvent.keyDown(visual, { key: 'Enter' });
+      });
+      const splitQuote = visual.querySelector('blockquote');
+      expect(shape(splitQuote)).toEqual(['', 'Quote text']);
+
+      await collapseStart(splitQuote.querySelector('p'));
+      let notPrevented;
+      await act(async () => {
+        notPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+      });
+      expect(notPrevented).toBe(false);
+      const liftedQuote = visual.querySelector('blockquote');
+      expect(liftedQuote.previousElementSibling?.tagName).toBe('P');
+      expect(liftedQuote.previousElementSibling).toHaveTextContent('');
+      expect(shape(liftedQuote)).toEqual(['Quote text']);
+      await act(async () => unmount());
+    });
+
+    it('lifts a populated nested quote paragraph one level while retaining neighbors', async () => {
+      const markdown = [
+        '> Outer before',
+        '>',
+        '> > Inner before',
+        '> >',
+        '> > Target line',
+        '> >',
+        '> > Inner after',
+        '>',
+        '> Outer after',
+        '',
+      ].join('\n');
+      const { unmount } = await openEditor({ value: markdown });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const paragraphs = [...visual.querySelectorAll('p')];
+      const target = paragraphs.find((p) => p.textContent === 'Target line');
+      visual.focus();
+      await collapseStart(target.firstChild);
+
+      let notPrevented;
+      await act(async () => {
+        notPrevented = fireEvent.keyDown(visual, { key: 'Backspace' });
+      });
+      expect(notPrevented).toBe(false);
+      expect(shape(visual.querySelector('blockquote'))).toEqual([
+        'Outer before',
+        ['Inner before'],
+        'Target line',
+        ['Inner after'],
+        'Outer after',
+      ]);
+      await act(async () => unmount());
+    });
   });
 
   describe('keyboard shortcuts', () => {

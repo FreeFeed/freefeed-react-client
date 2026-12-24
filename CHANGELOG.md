@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list marker; Backspace continues to downgrade headings and exit list items.
 - Switching between the visual and source modes in the article editor now keeps
   the cursor at the matching text, restores focus, and scrolls it into view.
+- Pressing Backspace at the start of a paragraph inside a blockquote in the
+  visual article editor now lifts only that paragraph one quote level, whether
+  it is empty or has text, preserving adjacent blocks.
 
 ## [1.149.1] - 2026-12-24
 ### Added
