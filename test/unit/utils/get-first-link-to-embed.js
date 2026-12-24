@@ -108,4 +108,29 @@ describe('getFirstLinkToEmbed()', () => {
 
     expect(result, 'to equal', shortLink);
   });
+
+  it('should return full URL for canonical article link', () => {
+    const articleLink = `https://${siteDomains[0]}/alice/articles/abc123`;
+    const result = getFirstLinkToEmbed(`read this ${articleLink} please`);
+
+    expect(result, 'to equal', articleLink);
+  });
+
+  it('should return full URL for canonical article link with hash', () => {
+    const articleLink = `https://${siteDomains[0]}/alice/articles/12345678-1234-4123-8123-123456789abc#intro`;
+    const result = getFirstLinkToEmbed(`read this ${articleLink} please`);
+
+    expect(result, 'to equal', articleLink);
+  });
+
+  it('should ignore article link preceded by "!"', () => {
+    const articleLink = `https://${siteDomains[0]}/alice/articles/abc123`;
+    expect(getFirstLinkToEmbed(`!${articleLink}`), 'to be undefined');
+    expect(getFirstLinkToEmbed(`!${articleLink} ${testLink}`), 'to equal', testLink);
+  });
+
+  it('should not select relative article path for preview', () => {
+    expect(getFirstLinkToEmbed('read /alice/articles/abc123 please'), 'to be undefined');
+    expect(getFirstLinkToEmbed(`read /alice/articles/abc123 ${testLink}`), 'to equal', testLink);
+  });
 });

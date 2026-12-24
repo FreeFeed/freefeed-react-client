@@ -226,12 +226,16 @@ describe('articleToPublish()', () => {
 describe('article()', () => {
   it('keeps the linked posts', () => {
     const linked = [{ id: 'p1', shortId: 's1' }];
+    const subscriptions = [{ id: 'sub1', name: 'Posts', user: 'g1' }];
+    const subscribers = [{ id: 'g1', username: 'group1', type: 'group' }];
     const state = article(null, {
       type: response(GET_ARTICLE),
       request: { articleId: 'a1' },
-      payload: { article: a1, users: [], posts: linked },
+      payload: { article: a1, users: [], posts: linked, subscriptions, subscribers },
     });
     expect(state.posts, 'to equal', linked);
+    expect(state.subscriptions, 'to equal', subscriptions);
+    expect(state.subscribers, 'to equal', subscribers);
   });
 
   const loaded = article(null, {
@@ -251,6 +255,7 @@ describe('article()', () => {
       users: [],
       posts: [],
       subscriptions: [],
+      subscribers: [],
       requestId: 's1',
     });
   });
