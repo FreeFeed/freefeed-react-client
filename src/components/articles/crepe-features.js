@@ -105,7 +105,7 @@ const articlePlaceholder = $prose(
 
 export function addArticleFeatures(crepe, openMediaForm) {
   crepe
-    .addFeature(cursor)
+    .addFeature(cursor, { virtual: false })
     .addFeature(linkTooltip)
     .addFeature(listItem)
     .addFeature(table)
