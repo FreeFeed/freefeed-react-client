@@ -11,19 +11,36 @@ import {
 import { fail, requiresAuth, response } from '../action-helpers';
 import { REISSUE_AUTH_SESSION, SIGN_IN, SIGN_OUT, SIGN_UP, UNAUTHENTICATED } from '../action-types';
 
-const paths = [
+// Pages that are useless without signing in. The nested paths are also included,
+// the segments with colon match any value (as in the routes in app.jsx).
+const signInPathPatterns = [
   '/friends',
   '/settings',
   '/filter/notifications',
   '/filter/direct',
+  '/filter/discussions',
+  '/filter/saves',
+  '/filter/everything',
+  '/filter/best_of',
   '/groups',
-  '/groups/create',
   '/summary',
   '/memories',
-];
+  '/invite',
+  '/list',
+  '/search',
+  '/:userName/settings',
+  '/:userName/manage-subscribers',
+  '/:userName/media',
+  '/:userName/calendar',
+].map((pattern) => pattern.split('/'));
 
 function shouldGoToSignIn(pathname) {
-  return pathname && paths.some((path) => pathname.startsWith(path));
+  const segments = pathname.split('/');
+  return signInPathPatterns.some((pattern) =>
+    pattern.every((segment, i) =>
+      segment.startsWith(':') ? segments[i] : segment === segments[i],
+    ),
+  );
 }
 
 export const authMiddleware = (store) => {
