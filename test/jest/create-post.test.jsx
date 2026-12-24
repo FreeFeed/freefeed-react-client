@@ -125,7 +125,16 @@ describe('CreatePost article attaching', () => {
   const mockArticle = (status, body) =>
     getArticleRequest.mockResolvedValue(jsonResponse(status, body));
 
+  const moreButton = () => screen.getByRole('button', { name: 'More' });
+
+  const openMore = async (user) => {
+    if (!screen.queryByRole('checkbox', { name: 'Comments disabled' })) {
+      await user.click(moreButton());
+    }
+  };
+
   const openPicker = async (user) => {
+    await openMore(user);
     await user.click(screen.getByRole('button', { name: 'Attach article' }));
   };
 
@@ -156,16 +165,27 @@ describe('CreatePost article attaching', () => {
 
     it('is shown when the user has unpublished articles', async () => {
       mockArticles([ARTICLES[0]]);
-      renderForm({ hasDrafts: null });
+      const user = userEvent.setup();
+      const { store } = renderForm({ hasDrafts: null });
 
-      expect(await screen.findByRole('button', { name: 'Attach article' })).toBeInTheDocument();
+      await waitFor(() => expect(store.getState().hasArticleDrafts).toBe(true));
+      expect(attachButton()).not.toBeInTheDocument();
+
+      await openMore(user);
+      expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
       expect(getArticlesRequest.mock.calls[0][0]).toMatchObject({ published: false, limit: 1 });
+
+      await user.click(moreButton());
+      expect(attachButton()).not.toBeInTheDocument();
     });
 
-    it('is hidden while the flag is unknown', () => {
+    it('is hidden while the flag is unknown', async () => {
       getArticlesRequest.mockReturnValue(new Promise(() => {}));
+      const user = userEvent.setup();
       renderForm({ hasDrafts: null });
+
+      await openMore(user);
 
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
       expect(attachButton()).not.toBeInTheDocument();
@@ -173,14 +193,19 @@ describe('CreatePost article attaching', () => {
 
     it('is hidden when the user has no unpublished articles', async () => {
       mockArticles([]);
+      const user = userEvent.setup();
       const { store } = renderForm({ hasDrafts: null });
 
       await waitFor(() => expect(store.getState().hasArticleDrafts).toBe(false));
+      await openMore(user);
       expect(attachButton()).not.toBeInTheDocument();
     });
 
-    it('does not request the flag if it is already known', () => {
+    it('does not request the flag if it is already known', async () => {
+      const user = userEvent.setup();
       renderForm({ hasDrafts: false });
+
+      await openMore(user);
 
       expect(getArticlesRequest).not.toHaveBeenCalled();
       expect(attachButton()).not.toBeInTheDocument();
@@ -188,11 +213,14 @@ describe('CreatePost article attaching', () => {
 
     it('loads the flag on the first mount only', async () => {
       mockArticles([ARTICLES[0]]);
+      const user = userEvent.setup();
       const { store, unmount } = renderForm({ hasDrafts: null });
-      await screen.findByRole('button', { name: 'Attach article' });
+      await waitFor(() => expect(store.getState().hasArticleDrafts).toBe(true));
       unmount();
 
       renderForm({ store });
+      expect(attachButton()).not.toBeInTheDocument();
+      await openMore(user);
 
       expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
       expect(getArticlesRequest).toHaveBeenCalledTimes(1);
@@ -474,6 +502,7 @@ describe('CreatePost article attaching', () => {
       await waitFor(() =>
         expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument(),
       );
+      await openMore(user);
       expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
       expect(getDraft(draftKey)).toBeUndefined();
     });
@@ -505,6 +534,7 @@ describe('CreatePost article attaching', () => {
 
       expect(window.confirm).toHaveBeenCalled();
       expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument();
+      await openMore(user);
       expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
       expect(getDraft(draftKey)).toBeUndefined();
     });
@@ -579,10 +609,12 @@ describe('CreatePost article attaching', () => {
       mockArticle(200, { article: SAVED });
       setDraftField(draftKey, 'articleId', SAVED.id);
 
+      const user = userEvent.setup();
       renderForm();
 
       // Placeholder while loading
       expect(screen.getByText('Loading article…')).toBeInTheDocument();
+      await openMore(user);
       expect(screen.queryByRole('button', { name: 'Attach article' })).not.toBeInTheDocument();
 
       const link = await screen.findByRole('link', { name: 'Saved article' });
@@ -622,6 +654,7 @@ describe('CreatePost article attaching', () => {
       await user.click(screen.getByRole('button', { name: 'Remove article' }));
 
       expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument();
+      await openMore(user);
       expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
       expect(getDraft(draftKey)).toBeUndefined();
     });
@@ -637,6 +670,7 @@ describe('CreatePost article attaching', () => {
       await act(async () => resolve(jsonResponse(200, { article: SAVED })));
 
       expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument();
+      await openMore(user);
       expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
     });
 
@@ -657,12 +691,14 @@ describe('CreatePost article attaching', () => {
       it('detaches the article and shows a warning', async () => {
         mockArticle(status, { err: 'Not found' });
         setDraftField(draftKey, 'articleId', SAVED.id);
+        const user = userEvent.setup();
         renderForm();
 
         expect(
           await screen.findByText('The attached article is no longer available.'),
         ).toBeInTheDocument();
         expect(screen.queryByRole('group', { name: 'Attached article' })).not.toBeInTheDocument();
+        await openMore(user);
         expect(screen.getByRole('button', { name: 'Attach article' })).toBeInTheDocument();
         expect(getDraft(draftKey)).toBeUndefined();
       });

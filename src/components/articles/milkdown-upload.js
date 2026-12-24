@@ -6,10 +6,13 @@ import { useUploader } from '../uploader/uploader';
 
 export const mediaNodeNames = new Set(['article_image', 'article_embed', 'article_gallery']);
 
-// Media blocks cannot contain other blocks: insert after the block when inside its caption.
+// Media and verse blocks cannot contain other blocks: insert after the block when inside one.
 export function getMediaInsertPos(doc, position) {
   const $position = doc.resolve(position);
-  return mediaNodeNames.has($position.parent.type.name) ? $position.after() : position;
+  const parentName = $position.parent.type.name;
+  return mediaNodeNames.has(parentName) || parentName === 'article_verse'
+    ? $position.after()
+    : position;
 }
 
 // Mirrors plugin-upload's internal handleUpload, which is not exported.

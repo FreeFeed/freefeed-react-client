@@ -5,9 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.150.0] - Not released
+### Added
+- Keyboard shortcuts in the article editor for formatting, inserting blocks and
+  media, saving, switching between the visual and source modes, and opening the
+  help. Button tooltips and the article help list them.
+- `Alt+Shift+Up` and `Alt+Shift+Down` move a list item within its level in the
+  visual article editor.
+
+### Changed
+- The "Attach article" button in the post composer is now under "More" next to
+  "Comments disabled".
+
+### Fixed
+- Pressing Delete at the start of a heading or a bulleted or numbered list item
+  in the visual article editor no longer downgrades the heading or removes the
+  list marker; Backspace continues to downgrade headings and exit list items.
+- Switching between the visual and source modes in the article editor now keeps
+  the cursor at the matching text, restores focus, and scrolls it into view.
+- Pressing Backspace at the start of a paragraph inside a blockquote in the
+  visual article editor now lifts only that paragraph one quote level, whether
+  it is empty or has text, preserving adjacent blocks.
+
 ## [1.149.1] - 2026-12-24
 ### Added
 - Native link previews for FreeFeed article URLs in posts.
+- `<Verse>` blocks in articles for poetry and lyrics, preserving indentation,
+  multiple spaces, line breaks, and inline Markdown formatting.
 
 ## [1.149.0] - 2026-12-23
 ### Added

@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Provider, useStore } from 'react-redux';
@@ -14,6 +21,8 @@ import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { listenerCtx } from '@milkdown/kit/plugin/listener';
 import { uploadConfig, uploadPlugin } from '@milkdown/kit/plugin/upload';
 import { htmlSchema, imageSchema } from '@milkdown/kit/preset/commonmark';
+import { lift, setBlockType } from '@milkdown/kit/prose/commands';
+import { Fragment, Slice } from '@milkdown/kit/prose/model';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
 import { Decoration } from '@milkdown/kit/prose/view';
@@ -23,8 +32,16 @@ import '@milkdown/kit/prose/view/style/prosemirror.css';
 import ArticleBody from './body';
 import { articleBreakPattern, articleMarkdownExtension } from './markdown-objects';
 import { editorHighlightStyle, editorTheme } from './editor-theme';
-import { mediaNodes, mediaSyntaxPlugin } from './milkdown-media';
-import { addArticleFeatures, MEDIA_ITEMS, TOP_BAR_TOOLTIPS } from './crepe-features';
+import { toSourcePosition, toVisualPosition } from './editor-position';
+import { mediaNodes, mediaSyntaxPlugin, verseNode } from './milkdown-media';
+import {
+  addArticleFeatures,
+  HEADING_SHORTCUT_KEYS,
+  MEDIA_ITEMS,
+  TOP_BAR_TOOLTIPS,
+} from './crepe-features';
+import { matchesShortcut, shortcutTitle } from './editor-shortcuts';
+import { moveListItem } from './move-list-item';
 import {
   getMediaInsertPos,
   insertUploaded,
@@ -37,6 +54,65 @@ import { UploadProgress } from '../uploader/progress';
 import { getVideoId, getVideoType, T_YOUTUBE_VIDEO } from '../link-preview/video';
 import styles from './editor.module.scss';
 import bodyStyles from './view.module.scss';
+
+// Block-level input rules from @milkdown/preset-commonmark and @milkdown/preset-gfm.
+const verseBlockInputRulePatterns = [
+  /^\s*>\s$/, // blockquote
+  /^\s*[-+*]\s$/, // bullet list
+  /^\s*\d+\.\s$/, // ordered list
+  /^```[a-z]*[\s\n]$/, // code block
+  /^#+\s$/, // heading
+  /^(?:---|___\s|\*\*\*\s)$/, // horizontal rule
+  /^\|\d+[xX]\d+\|\s$/, // table
+  /^\[[\sx]]\s$/, // task list item
+];
+
+function handleQuoteBackspace(view, event) {
+  if (view.composing || event.keyCode === 229) {
+    return false;
+  }
+  const { selection } = view.state;
+  const { $from } = selection;
+  if (
+    !selection.empty ||
+    $from.depth < 2 ||
+    $from.parentOffset !== 0 ||
+    $from.parent.type.name !== 'paragraph' ||
+    $from.node(-1).type.name !== 'blockquote'
+  ) {
+    return false;
+  }
+  return lift(view.state, view.dispatch);
+}
+
+// Chromium gets stuck moving ArrowUp off a blank line between consecutive <br>s.
+function handleVerseArrowUp(view, event) {
+  if (!view.state.selection.empty && !event.shiftKey) {
+    return false;
+  }
+  const { $head } = view.state.selection;
+  if (
+    $head.parent.type.name !== 'article_verse' ||
+    $head.nodeBefore?.type.name !== 'hardbreak' ||
+    ($head.nodeAfter?.type.name !== 'hardbreak' && $head.parentOffset !== $head.parent.content.size)
+  ) {
+    return false;
+  }
+  const prevLineEnd = $head.parentOffset - $head.nodeBefore.nodeSize;
+  let prevLineStart = 0;
+  $head.parent.forEach((child, offset) => {
+    const end = offset + child.nodeSize;
+    if (child.type.name === 'hardbreak' && end <= prevLineEnd) {
+      prevLineStart = end;
+    }
+  });
+  const targetPos = $head.start() + prevLineStart;
+  const selection = event.shiftKey
+    ? TextSelection.create(view.state.doc, view.state.selection.anchor, targetPos)
+    : TextSelection.create(view.state.doc, targetPos);
+  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+  return true;
+}
 
 function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
   const [editing, setEditing] = useState(false);
@@ -194,7 +270,7 @@ function mediaView(store) {
   };
 }
 
-function insertInSource(view, snippet) {
+function insertInSource(view, snippet, cursorOffset = null) {
   if (!view) {
     return;
   }
@@ -205,15 +281,17 @@ function insertInSource(view, snippet) {
   const text = `${before}${snippet}${after}`;
   view.dispatch({
     changes: { from, to, insert: text },
-    selection: { anchor: from + text.length },
+    selection: {
+      anchor: cursorOffset === null ? from + text.length : from + before.length + cursorOffset,
+    },
     scrollIntoView: true,
   });
   view.focus();
 }
 
-function SourceEditor({ value, onChange, viewRef }) {
+function SourceEditor({ value, onChange, viewRef, initialPos }) {
   const ref = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = new EditorView({
       parent: ref.current,
       doc: value,
@@ -234,6 +312,14 @@ function SourceEditor({ value, onChange, viewRef }) {
       ],
     });
     viewRef.current = view;
+    if (initialPos != null) {
+      const anchor = Math.max(0, Math.min(view.state.doc.length, initialPos));
+      view.dispatch({
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+      });
+      view.focus();
+    }
     return () => {
       viewRef.current = null;
       view.destroy();
@@ -245,17 +331,26 @@ function SourceEditor({ value, onChange, viewRef }) {
 }
 
 // `value` is the initial Markdown only: the editor is uncontrolled.
-export default function ArticleEditor({ label, value, onChange, onUploadingChange }) {
+export default function ArticleEditor({
+  label,
+  value,
+  onChange,
+  onUploadingChange,
+  ref: handleRef,
+}) {
   const store = useStore();
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const ref = useRef(null);
   const editorRef = useRef(null);
   const sourceViewRef = useRef(null);
+  const [target, setTarget] = useState(null);
   const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const dialogRef = useRef(null);
@@ -266,8 +361,46 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
   const { uploader, uploadImages, uploadImagesMarkdown, isUploading, uploadProgressProps } =
     useMilkdownUpload();
 
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      flush: () => {
+        if (modeRef.current === 'visual' && editorRef.current?.status === 'Created') {
+          editorRef.current.action((ctx) => ctx.get(listenerCtx).flush());
+        }
+      },
+    }),
+    [],
+  );
+
   const openMediaForm = useCallback((type) => {
-    if (type === 'embed') {
+    if (type === 'verse') {
+      if (modeRef.current === 'source') {
+        insertInSource(sourceViewRef.current, '<Verse>\n\n</Verse>', '<Verse>\n'.length);
+      } else {
+        editorRef.current?.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          const { state } = view;
+          const { $from, $to } = state.selection;
+          const { article_verse: verseType, paragraph: paragraphType } = state.schema.nodes;
+          if ($from.sameParent($to) && $from.depth === 1 && $from.parent.type === verseType) {
+            setBlockType(paragraphType)(state, view.dispatch);
+          } else if (
+            $from.sameParent($to) &&
+            $from.depth === 1 &&
+            $from.parent.type === paragraphType
+          ) {
+            setBlockType(verseType)(state, view.dispatch);
+          } else {
+            const pos = $to.depth >= 1 ? $to.after(1) : $to.pos;
+            const tr = state.tr.insert(pos, verseType.create());
+            tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+            view.dispatch(tr.scrollIntoView());
+          }
+          view.focus();
+        });
+      }
+    } else if (type === 'embed') {
       setMediaUrls('');
       setInsertError('');
       dialogRef.current.showModal();
@@ -288,6 +421,19 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
         event.target
           .closest('.milkdown-top-bar button')
           ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      }
+    });
+    mount.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('.top-bar-heading-button')) {
+        queueMicrotask(() => {
+          for (const option of mount.querySelectorAll('.top-bar-heading-option')) {
+            const text = option.textContent.trim();
+            const key = HEADING_SHORTCUT_KEYS[text];
+            if (key) {
+              option.setAttribute('title', shortcutTitle(text, key));
+            }
+          }
+        });
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
@@ -315,22 +461,105 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
         ctx.update(editorViewOptionsCtx, (options) => ({
           ...options,
           attributes: { 'aria-label': 'Visual Markdown' },
+          handleTextInput: (view, from, to, text) => {
+            if (view.composing) {
+              return false;
+            }
+            const $from = view.state.doc.resolve(from);
+            if ($from.parent.type.name !== 'article_verse') {
+              return false;
+            }
+            // Match prosemirror-inputrules' 500-char window so block rules stay literal in verse
+            // while inline mark shortcuts (*, **, ~~, `) continue to run.
+            const textBefore =
+              $from.parent.textBetween(
+                Math.max(0, $from.parentOffset - 500),
+                $from.parentOffset,
+                null,
+                '\uFFFC',
+              ) + text;
+            if (verseBlockInputRulePatterns.some((pattern) => pattern.test(textBefore))) {
+              view.dispatch(view.state.tr.insertText(text, from, to).scrollIntoView());
+              return true;
+            }
+            return false;
+          },
           // File pastes take precedence over Crepe's HTML clipboard handler.
-          handlePaste: (view, event, slice) =>
-            Array.from(event.clipboardData?.files ?? []).some((file) =>
-              file.type.startsWith('image/'),
-            ) && uploadPlugin.key().get(view.state).props.handlePaste(view, event, slice),
-          handleKeyDown: (view, event) => {
-            const { $from, $to } = view.state.selection;
+          handlePaste: (view, event, slice) => {
             if (
-              event.key !== 'Enter' ||
-              !$from.sameParent($to) ||
-              !mediaNodeNames.has($from.parent.type.name)
+              Array.from(event.clipboardData?.files ?? []).some((file) =>
+                file.type.startsWith('image/'),
+              )
             ) {
+              return uploadPlugin.key().get(view.state).props.handlePaste(view, event, slice);
+            }
+            const { $from, $to } = view.state.selection;
+            const text = event.clipboardData?.getData('text/plain');
+            if ($from.sameParent($to) && $from.parent.type.name === 'article_verse' && text) {
+              const { schema } = view.state;
+              const lines = text.replace(/\r\n?/g, '\n').split('\n');
+              const nodes = [];
+              for (const [index, line] of lines.entries()) {
+                if (index > 0) {
+                  nodes.push(schema.nodes.hardbreak.create());
+                }
+                if (line) {
+                  nodes.push(schema.text(line));
+                }
+              }
+              view.dispatch(
+                view.state.tr
+                  .replaceSelection(new Slice(Fragment.from(nodes), 0, 0))
+                  .scrollIntoView(),
+              );
+              return true;
+            }
+            return false;
+          },
+          handleKeyDown: (view, event) => {
+            if (matchesShortcut(event, 'Backspace')) {
+              return handleQuoteBackspace(view, event);
+            }
+            if (matchesShortcut(event, 'move-list-up')) {
+              return moveListItem(view, -1);
+            }
+            if (matchesShortcut(event, 'move-list-down')) {
+              return moveListItem(view, 1);
+            }
+            if (event.key === 'ArrowUp' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+              return handleVerseArrowUp(view, event);
+            }
+            const { $from, $to } = view.state.selection;
+            if (event.key !== 'Enter' || !$from.sameParent($to)) {
+              return false;
+            }
+            const parentName = $from.parent.type.name;
+            if (parentName === 'article_verse') {
+              const { tr, schema } = view.state;
+              if (event.ctrlKey || event.metaKey) {
+                const position = $from.after();
+                tr.insert(position, schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.create(tr.doc, position + 1));
+              } else if (
+                $from.parentOffset === $from.parent.content.size &&
+                $from.nodeBefore?.type.name === 'hardbreak'
+              ) {
+                // Double Enter at the end of a verse removes the trailing break and exits.
+                tr.delete($from.pos - $from.nodeBefore.nodeSize, $from.pos);
+                const position = tr.mapping.map($from.after());
+                tr.insert(position, schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.create(tr.doc, position + 1));
+              } else {
+                tr.replaceSelectionWith(schema.nodes.hardbreak.create(), false);
+              }
+              view.dispatch(tr.scrollIntoView());
+              return true;
+            }
+            if (!mediaNodeNames.has(parentName)) {
               return false;
             }
             const tr = view.state.tr;
-            if (event.shiftKey && $from.parent.type.name !== 'article_image') {
+            if (event.shiftKey && parentName !== 'article_image') {
               tr.replaceSelectionWith(view.state.schema.nodes.hardbreak.create({ isInline: true }));
             } else {
               const position = $from.after();
@@ -354,11 +583,73 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
               );
               return (node.value ?? '') + (caption ? `\n${caption}` : '');
             },
+            articleVerse: (node, parent, state, info) => {
+              const children = node.children ?? [];
+              if (children.length === 0) {
+                return '<Verse>\n</Verse>';
+              }
+              const lines = [[]];
+              for (const child of children) {
+                if (child.type === 'break') {
+                  lines.push([]);
+                } else {
+                  lines[lines.length - 1].push(child);
+                }
+              }
+              const exitParagraph = state.enter('paragraph');
+              const exitPhrasing = state.enter('phrasing');
+              const serialized = lines.map((line) => {
+                if (line.length === 0) {
+                  return '';
+                }
+                let leading = '';
+                let trailing = '';
+                let rest = line;
+                if (line[0].type === 'text') {
+                  const match = /^[\t ]+/.exec(line[0].value);
+                  if (match) {
+                    leading = match[0];
+                    const remainder = line[0].value.slice(leading.length);
+                    rest = remainder
+                      ? [{ ...line[0], value: remainder }, ...line.slice(1)]
+                      : line.slice(1);
+                  }
+                }
+                const last = rest.at(-1);
+                if (last?.type === 'text') {
+                  const match = /[\t ]+$/.exec(last.value);
+                  if (match) {
+                    trailing = match[0];
+                    const remainder = last.value.slice(0, -trailing.length);
+                    rest = remainder
+                      ? [...rest.slice(0, -1), { ...last, value: remainder }]
+                      : rest.slice(0, -1);
+                  }
+                }
+                if (rest.length === 0) {
+                  return leading + trailing;
+                }
+                // Non-newline `before` prevents block-prefix escaping (-, 1., >, #)
+                // while the phrasing stack keeps inline escapes (*, _, ~, `) intact.
+                return (
+                  leading +
+                  state.containerPhrasing(
+                    { type: 'paragraph', children: rest },
+                    { ...info, before: ' ', after: '\n' },
+                  ) +
+                  trailing
+                );
+              });
+              exitPhrasing();
+              exitParagraph();
+              return `<Verse>\n${serialized.join('\n')}\n</Verse>`;
+            },
           },
         }));
       })
       .use(mediaSyntaxPlugin)
       .use(mediaNodes)
+      .use(verseNode)
       .use(
         htmlSchema.extendSchema((previous) => (ctx) => ({
           ...previous(ctx),
@@ -458,16 +749,50 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
     onChangeRef.current?.(text);
   }, []);
 
+  useLayoutEffect(() => {
+    if (mode !== 'visual' || target?.mode !== 'visual') {
+      return;
+    }
+    const { pos } = target;
+    setTarget(null);
+    editorRef.current?.action((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      const { doc } = view.state;
+      const clamped = Math.max(0, Math.min(doc.content.size, pos));
+      const tr = view.state.tr.setSelection(TextSelection.near(doc.resolve(clamped)));
+      view.dispatch(tr.setMeta('addToHistory', false));
+      view.focus();
+      const coords = view.coordsAtPos(view.state.selection.head);
+      const win = view.dom.ownerDocument.defaultView;
+      if (win && coords.bottom > coords.top) {
+        win.scrollBy(0, coords.top - win.innerHeight / 2);
+      }
+    });
+  }, [mode, target]);
+
   const selectMode = (nextMode) => {
     if (nextMode === mode) {
       return;
     }
     try {
       if (nextMode === 'source') {
-        setSource(editorRef.current.action(getMarkdown()));
+        const next = editorRef.current.action((ctx) => {
+          ctx.get(listenerCtx).flush();
+          const markdown = getMarkdown()(ctx);
+          const head = ctx.get(editorViewCtx).state.selection.head;
+          return { markdown, pos: toSourcePosition(ctx, markdown, head) };
+        });
+        setSource(next.markdown);
+        setTarget({ mode: 'source', pos: next.pos });
       } else {
-        editorRef.current.action(replaceAll(source));
-        editorRef.current.action((ctx) => ctx.get(editorViewCtx).focus());
+        const sourceView = sourceViewRef.current;
+        const markdown = sourceView ? sourceView.state.doc.toString() : source;
+        const offset = sourceView ? sourceView.state.selection.main.head : 0;
+        const pos = editorRef.current.action((ctx) => {
+          replaceAll(markdown)(ctx);
+          return toVisualPosition(ctx, markdown, offset);
+        });
+        setTarget({ mode: 'visual', pos });
       }
       setMode(nextMode);
       setError('');
@@ -535,6 +860,36 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       ? sourceViewRef.current?.focus()
       : editorRef.current?.action((ctx) => ctx.get(editorViewCtx).focus());
 
+  const onWrapperKeyDown = (event) => {
+    if (event.defaultPrevented || event.nativeEvent?.isComposing) {
+      return;
+    }
+    if (matchesShortcut(event, 'help')) {
+      event.preventDefault();
+      window.open('/articles/help', '_blank', 'noopener');
+      return;
+    }
+    if (event.target.closest('input, textarea, select')) {
+      return;
+    }
+    if (matchesShortcut(event, 'mode')) {
+      event.preventDefault();
+      if (!isUploading && ready) {
+        selectMode(mode === 'visual' ? 'source' : 'visual');
+      }
+      return;
+    }
+    for (const [type] of MEDIA_ITEMS) {
+      if (matchesShortcut(event, type)) {
+        event.preventDefault();
+        if (!isUploading) {
+          openMediaForm(type);
+        }
+        return;
+      }
+    }
+  };
+
   return (
     <>
       {label && <label className={styles.label}>{label}</label>}
@@ -586,66 +941,89 @@ export default function ArticleEditor({ label, value, onChange, onUploadingChang
       )}
       {error && <p className="alert alert-danger">Cannot open editor: {error}. Edit the source.</p>}
       {!ready && !error && <p>Loading editor…</p>}
-      <div ref={ref} hidden={mode !== 'visual'} className={`${styles.visual} ${bodyStyles.body}`} />
-      {mode === 'visual' &&
-        topBarSlots.mode &&
-        createPortal(
-          <button
-            type="button"
-            className={`top-bar-item ${styles.modeButton}`}
-            disabled={isUploading}
-            title="Switch to Markdown source"
-            onClick={() => selectMode('source')}
-          >
-            <Icon icon={faCode} /> Source
-          </button>,
-          topBarSlots.mode,
-        )}
-      {mode === 'visual' &&
-        topBarSlots.help &&
-        createPortal(
-          /* A new tab keeps the unsaved article */
-          <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-            Syntax help
-          </a>,
-          topBarSlots.help,
-        )}
-      <UploadProgress {...uploadProgressProps} allowRetry={false} />
-      {mode === 'source' && (
-        <div className={styles.source}>
-          <div className={styles.sourceBar}>
-            <span className={styles.sourceBarLabel}>Insert:</span>
-            {MEDIA_ITEMS.map(([type, text, icon]) => (
-              <button
-                type="button"
-                key={type}
-                className={styles.sourceBarButton}
-                disabled={isUploading}
-                title={TOP_BAR_TOOLTIPS[type]}
-                onClick={() => openMediaForm(type)}
-              >
-                <Icon icon={icon} /> {text}
-              </button>
-            ))}
-            <div className={styles.sourceBarRight}>
-              {/* A new tab keeps the unsaved article */}
-              <a className={styles.help} href="/articles/help" target="_blank" rel="noopener">
-                Syntax help
-              </a>
-              <button
-                type="button"
-                className={`${styles.sourceBarButton} ${styles.modeButton}`}
-                disabled={isUploading || !ready}
-                title="Switch to visual editor"
-                onClick={() => selectMode('visual')}
-              >
-                <Icon icon={faEye} /> Visual
-              </button>
+      <div onKeyDown={onWrapperKeyDown} style={{ display: 'contents' }}>
+        <div
+          ref={ref}
+          hidden={mode !== 'visual'}
+          className={`${styles.visual} ${bodyStyles.body}`}
+        />
+        {mode === 'visual' &&
+          topBarSlots.mode &&
+          createPortal(
+            <button
+              type="button"
+              className={`top-bar-item ${styles.modeButton}`}
+              disabled={isUploading}
+              title={shortcutTitle('Switch to Markdown source', 'mode')}
+              onClick={() => selectMode('source')}
+            >
+              <Icon icon={faCode} /> Source
+            </button>,
+            topBarSlots.mode,
+          )}
+        {mode === 'visual' &&
+          topBarSlots.help &&
+          createPortal(
+            /* A new tab keeps the unsaved article */
+            <a
+              className={styles.help}
+              href="/articles/help"
+              target="_blank"
+              rel="noopener"
+              title={shortcutTitle('Syntax help', 'help')}
+            >
+              Syntax help
+            </a>,
+            topBarSlots.help,
+          )}
+        <UploadProgress {...uploadProgressProps} allowRetry={false} />
+        {mode === 'source' && (
+          <div className={styles.source}>
+            <div className={styles.sourceBar}>
+              <span className={styles.sourceBarLabel}>Insert:</span>
+              {MEDIA_ITEMS.map(([type, text, icon]) => (
+                <button
+                  type="button"
+                  key={type}
+                  className={styles.sourceBarButton}
+                  disabled={isUploading}
+                  title={TOP_BAR_TOOLTIPS[type]}
+                  onClick={() => openMediaForm(type)}
+                >
+                  <Icon icon={icon} /> {text}
+                </button>
+              ))}
+              <div className={styles.sourceBarRight}>
+                {/* A new tab keeps the unsaved article */}
+                <a
+                  className={styles.help}
+                  href="/articles/help"
+                  target="_blank"
+                  rel="noopener"
+                  title={shortcutTitle('Syntax help', 'help')}
+                >
+                  Syntax help
+                </a>
+                <button
+                  type="button"
+                  className={`${styles.sourceBarButton} ${styles.modeButton}`}
+                  disabled={isUploading || !ready}
+                  title={shortcutTitle('Switch to visual editor', 'mode')}
+                  onClick={() => selectMode('visual')}
+                >
+                  <Icon icon={faEye} /> Visual
+                </button>
+              </div>
             </div>
+            <SourceEditor
+              value={source}
+              onChange={onSourceChange}
+              viewRef={sourceViewRef}
+              initialPos={target?.mode === 'source' ? target.pos : null}
+            />
           </div>
-          <SourceEditor value={source} onChange={onSourceChange} viewRef={sourceViewRef} />
-        </div>
-      )}
+        )}
+      </div>
       <span className={styles.hint}>
         {mode === 'visual'
           ? 'The first line becomes the article title. You can paste or drop images directly into the text.'

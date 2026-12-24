@@ -14,6 +14,7 @@ import { faEllipsis } from '../fontawesome-custom-icons';
 import { BOTTOM_LEFT, CLOSE_ON_CLICK_OUTSIDE } from '../hooks/drop-down';
 import { useDropDownKbd } from '../hooks/drop-down-kbd';
 import menuStyles from '../dropdown-menu.module.scss';
+import { shortcutTitle } from './editor-shortcuts';
 import styles from './view.module.scss';
 import likesStyles from './article-likes.module.scss';
 import { UserPicture } from '../user-picture';
@@ -73,7 +74,11 @@ export function ArticleHeader({
                 {onSave && (
                   <span>
                     (
-                    <ButtonLink onClick={onSave} disabled={saveDisabled}>
+                    <ButtonLink
+                      onClick={onSave}
+                      disabled={saveDisabled}
+                      title={shortcutTitle('Save now', 'save')}
+                    >
                       save now
                     </ButtonLink>
                     )

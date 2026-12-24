@@ -7,7 +7,7 @@ export default function Footer({ short }) {
   return (
     <footer className="footer">
       <p role="navigation">
-        &copy; FreeFeed 1.149.1 (Dec 24, 2026)
+        &copy; FreeFeed 1.150.0 (Not released)
         <br />
         <Link to="/about">About</Link>
         {' | '}
