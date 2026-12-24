@@ -1175,4 +1175,267 @@ inline ![external](https://outside.example/inline.png)
 
     await act(async () => unmount());
   });
+
+  describe('verse blocks', () => {
+    const placeCursor = async (node, offset) => {
+      await act(async () => {
+        window.getSelection().collapse(node, offset);
+        fireEvent(document, new Event('selectionchange'));
+      });
+    };
+
+    it('round-trips indentation, internal and trailing spaces, tabs, stanza breaks, inline formatting, and block prefixes', async () => {
+      const verseMarkdown = [
+        '<Verse>',
+        'First  line  with *italic* and **bold**',
+        '  Two spaces',
+        '    Four spaces',
+        'Trailing spaces  ',
+        'Trailing tab\t',
+        'Trailing *italic*  ',
+        'Trailing **bold**\t',
+        '',
+        '  - dash prefix',
+        '    1. numbered prefix',
+        '> quote prefix',
+        '# heading prefix',
+        '</Verse>',
+        '',
+        'After',
+        '',
+      ].join('\n');
+      const { unmount } = await openEditor({ value: verseMarkdown });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseEl = visual.querySelector('[data-article-verse]');
+      expect(verseEl).toBeInTheDocument();
+      expect(verseEl.querySelector('em')).toHaveTextContent('italic');
+      expect(verseEl.querySelector('strong')).toHaveTextContent('bold');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      expect(sourceView().state.doc.toString()).toBe(verseMarkdown);
+      await act(async () => unmount());
+    });
+
+    it('inserts line breaks with Enter and exits with double Enter or Ctrl+Enter', async () => {
+      const updates = vi.spyOn(ProseMirrorView.prototype, 'updateState');
+      try {
+        const { unmount } = await openEditor({ value: '<Verse>\nLine one\n</Verse>\n' });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const verseEl = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(verseEl.firstChild, 'Line one'.length);
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        expect(
+          visual.querySelectorAll('[data-article-verse] br[data-type="hardbreak"]'),
+        ).toHaveLength(1);
+        expect(visual.querySelector('[data-article-verse] span[data-is-inline="true"]')).toBeNull();
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        expect(
+          visual.querySelectorAll('[data-article-verse] br[data-type="hardbreak"]'),
+        ).toHaveLength(0);
+        const view = updates.mock.contexts.at(-1);
+        await act(async () => {
+          view.dispatch(view.state.tr.insertText('After'));
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+        expect(sourceView().state.doc.toString()).toBe('<Verse>\nLine one\n</Verse>\n\nAfter\n');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Visual', exact: true }));
+        const nextVerse = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(nextVerse.firstChild, 'Line one'.length);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter', ctrlKey: true });
+        });
+        const paragraphs = visual.querySelectorAll('p');
+        expect(paragraphs).toHaveLength(2);
+        expect(paragraphs[0]).toHaveTextContent('');
+        expect(paragraphs[1]).toHaveTextContent('After');
+        await act(async () => unmount());
+      } finally {
+        updates.mockRestore();
+      }
+    });
+
+    it('preserves multiline indented plain text when pasted into a verse block', async () => {
+      const { unmount } = await openEditor({ value: '<Verse>\nStart\n</Verse>\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseEl = visual.querySelector('[data-article-verse]');
+      visual.focus();
+      await placeCursor(verseEl.firstChild, 'Start'.length);
+
+      await act(async () => {
+        fireEvent.paste(visual, {
+          clipboardData: {
+            files: [],
+            getData: (type) => (type === 'text/plain' ? '\n  Line two\r\n    Line three' : ''),
+          },
+        });
+      });
+
+      expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+      expect(visual.querySelectorAll('[data-article-verse] br')).toHaveLength(2);
+      expect(visual.querySelector('[data-article-verse] span[data-is-inline="true"]')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      expect(sourceView().state.doc.toString()).toBe(
+        '<Verse>\nStart\n  Line two\n    Line three\n</Verse>\n',
+      );
+      await act(async () => unmount());
+    });
+
+    it.each(['# ', '- ', '> '])(
+      'keeps block prefix %j literal inside a verse block',
+      async (prefix) => {
+        const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+        try {
+          const { unmount } = await openEditor({ value: '<Verse>\n\n</Verse>\n' });
+          const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+          const verseEl = visual.querySelector('[data-article-verse]');
+          visual.focus();
+          await placeCursor(verseEl, 0);
+          const view = someProp.mock.contexts.at(-1);
+          const typeChar = async (char) => {
+            await act(async () => {
+              const { from, to } = view.state.selection;
+              if (!view.someProp('handleTextInput', (handle) => handle(view, from, to, char))) {
+                view.dispatch(view.state.tr.insertText(char, from, to));
+              }
+            });
+          };
+          for (const char of prefix) {
+            // eslint-disable-next-line no-await-in-loop
+            await typeChar(char);
+          }
+
+          expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+          expect(visual.querySelector('h1, h2, ul, ol, blockquote, pre, hr')).toBeNull();
+          expect(visual.querySelector('[data-article-verse]').textContent).toBe(prefix);
+          await act(async () => unmount());
+        } finally {
+          someProp.mockRestore();
+        }
+      },
+    );
+
+    it('inserts and toggles verse blocks from the Verse button in visual and source modes', async () => {
+      const { unmount } = await openEditor({ value: '# Title\n\nSome text\n' });
+      const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+      const verseButton = screen.getByTitle('Insert a verse block');
+
+      visual.focus();
+      await placeCursor(visual.querySelector('p').firstChild, 4);
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toHaveTextContent('Some text');
+
+      // Toggling again converts the verse back to a paragraph.
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toBeNull();
+      expect(visual.querySelector('p')).toHaveTextContent('Some text');
+
+      // From a heading, inserts a new empty verse block after it.
+      await placeCursor(visual.querySelector('h1').firstChild, 2);
+      await act(async () => {
+        fireEvent.pointerDown(verseButton);
+      });
+      expect(visual.querySelector('[data-article-verse]')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      setSource('Intro');
+      const view = sourceView();
+      act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+      fireEvent.click(screen.getByRole('button', { name: 'Verse', exact: true }));
+      expect(view.state.doc.toString()).toBe('Intro\n\n<Verse>\n\n</Verse>');
+      expect(view.state.selection.main.anchor).toBe('Intro\n\n<Verse>\n'.length);
+      await act(async () => unmount());
+    });
+
+    it('moves ArrowUp off blank lines between stanzas and extends selection with Shift+ArrowUp', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const verseMarkdown = '<Verse>\nStanza one\n\n\nStanza two\n</Verse>\n';
+        const { unmount } = await openEditor({ value: verseMarkdown });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        const verseEl = visual.querySelector('[data-article-verse]');
+        visual.focus();
+        await placeCursor(verseEl.firstChild, 0);
+        const view = someProp.mock.contexts.at(-1);
+
+        const verseStart = view.state.selection.$head.start();
+        const lineOneStart = verseStart;
+        const firstBlankPos = verseStart + 'Stanza one'.length + 1;
+        const secondBlankPos = firstBlankPos + 1;
+        const stanzaTwoStart = secondBlankPos + 1;
+
+        const setSelection = async (anchor, head = anchor) => {
+          await act(async () => {
+            view.dispatch(
+              view.state.tr.setSelection(
+                view.state.selection.constructor.create(view.state.doc, anchor, head),
+              ),
+            );
+          });
+        };
+
+        // Stepping ArrowUp across two consecutive blank lines moves one line at a time.
+        await setSelection(secondBlankPos);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(firstBlankPos);
+        expect(view.state.selection.to).toBe(firstBlankPos);
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(lineOneStart);
+        expect(view.state.selection.to).toBe(lineOneStart);
+
+        // Plain ArrowUp with a non-empty range leaves navigation to native behavior.
+        await setSelection(stanzaTwoStart, firstBlankPos);
+        let arrowUpNotPrevented;
+        await act(async () => {
+          arrowUpNotPrevented = fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(arrowUpNotPrevented).toBe(true);
+        expect(view.state.selection.anchor).toBe(stanzaTwoStart);
+        expect(view.state.selection.head).toBe(firstBlankPos);
+
+        // Shift+ArrowUp from a blank line extends the selection to the previous line start.
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp', shiftKey: true });
+        });
+        expect(view.state.selection.anchor).toBe(stanzaTwoStart);
+        expect(view.state.selection.head).toBe(lineOneStart);
+
+        // Also handles ArrowUp from a trailing blank line at the end of a verse block.
+        const endPos = view.state.selection.$head.end();
+        await setSelection(endPos);
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'Enter' });
+        });
+        const trailingBlankPos = view.state.selection.$head.pos;
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'ArrowUp' });
+        });
+        expect(view.state.selection.from).toBe(stanzaTwoStart);
+        expect(view.state.selection.to).toBe(stanzaTwoStart);
+        expect(trailingBlankPos).toBeGreaterThan(stanzaTwoStart);
+
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+  });
 });

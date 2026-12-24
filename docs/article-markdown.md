@@ -173,11 +173,35 @@ Image captions follow the same rules as standalone images. They are hidden in th
 
 The same attachment restrictions and size-specific previews apply as for standalone images. In Visual mode, the gallery source is available through the "Edit Markdown" button under the preview. Source mode displays the original markup.
 
+### Verse
+
+`<Verse>` formats poetry, lyrics, and other line-structured text where indentation and line breaks are meaningful:
+
+```
+<Verse>
+First line with  multiple spaces
+  Indented *emphasis* and @username
+
+Second stanza with [a link](https://example.com)
+    Further indented line
+</Verse>
+```
+
+The opening `<Verse>` and closing `</Verse>` tags occupy separate top-level lines. They are case-sensitive and have no attributes. Nested `<Verse>` blocks are not supported. Unclosed `<Verse>` blocks and tags inside code, quotes, lists, or `<Gallery>` remain literal text.
+
+All line breaks and leading, internal, and trailing spaces and tabs are preserved. Blank lines separate stanzas.
+
+Inline Markdown—emphasis, strong emphasis, strikethrough, inline code, links, reference links, bare links, mentions, and `<br>`—works within each line. Block-level Markdown (headings, lists, block quotes, code blocks, tables, horizontal rules, and link or footnote definitions) and media tags (`<Embed>`, `<Gallery>`) are disabled inside `<Verse>`.
+
+`<Verse>` does not take a caption: text immediately after `</Verse>` is an ordinary paragraph. Empty or whitespace-only `<Verse>` blocks are omitted in the reading view.
+
+In Visual mode, `<Verse>` is a directly editable block. Arrow keys enter and exit it, `Enter` inserts a line break, and double `Enter` at the end or `Ctrl+Enter`/`Cmd+Enter` exits to a new paragraph.
+
 ## Security and compatibility
 
 Raw HTML is stored but displayed as text, except for attribute-free `<br>` tags as defined above. Tags with attributes, including `<br class="example">`, remain literal text. Renderers must reject dangerous link schemes such as `javascript:`.
 
-`<Embed>` and `<Gallery>` are Markdown extensions, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
+`<Embed>`, `<Gallery>`, and `<Verse>` are Markdown extensions, not permission to render HTML or execute MDX. The only active embedded content defined by this dialect is a client-generated YouTube iframe from a recognized `<Embed>` tag. User-provided iframe or script markup is never executed.
 
 Unknown syntax remains in the stored source, but clients are not required to render it specially. The following extensions are not currently part of the dialect:
 

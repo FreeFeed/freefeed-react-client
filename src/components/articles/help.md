@@ -1,4 +1,4 @@
-Articles are written in Markdown: CommonMark with GitHub extensions (tables, strikethrough, autolinks) and a few FreeFeed additions for images, galleries and videos. The editor has two modes, switched by the **Visual** / **Source** buttons above the text. Both edit the same Markdown, so you can switch at any time.
+Articles are written in Markdown: CommonMark with GitHub extensions (tables, strikethrough, autolinks) and a few FreeFeed additions for images, galleries, videos and verse. The editor has two modes, switched by the **Visual** / **Source** buttons above the text. Both edit the same Markdown, so you can switch at any time.
 
 ## Visual editor
 
@@ -15,13 +15,14 @@ The first line of an empty article becomes its title (a level 1 heading). Every 
 - Type `/` on an empty line to open the block menu.
 - Markdown shortcuts work as you type: `## ` starts a heading, `- ` or `1. ` starts a list, `> ` starts a quote, ` ``` ` starts a code block, `**bold**` and `*italic*` are formatted when you type the closing mark.
 
-### Images, galleries and videos
+### Images, galleries, videos and verse
 
-The **Media** group of the bar has three buttons:
+The **Media** group of the bar has four buttons:
 
 - **Image** uploads one image.
 - **Gallery** uploads several images that are shown together as a gallery.
 - **Embed** inserts a YouTube video by its link.
+- **Verse** toggles the current paragraph between normal text and a verse block (or inserts a new verse block after other blocks). Inside a verse block, press **Enter** for a line break, and press **Enter** twice at the end (or **Ctrl+Enter** / **Cmd+Enter** anywhere) to continue with a new paragraph.
 
 You can also paste images from the clipboard or drop image files into the text. Several images dropped at once become a gallery.
 
@@ -166,3 +167,17 @@ The caption of the video.
 ```
 
 Only YouTube videos can be embedded. The `<Embed>` line must not be inside a list or a quote.
+
+### Verse
+
+Use `<Verse>` and `</Verse>` on lines of their own to preserve leading spaces, multiple spaces and line breaks (for poetry or lyrics):
+
+```
+<Verse>
+First line
+  Indented line *with italic*
+    Still indented
+</Verse>
+```
+
+Inline formatting (`*italic*`, `**bold**`, `~~strikethrough~~`, `` `code` ``, links and `@mentions`) works inside `<Verse>`. Block formatting (lists, headings, quotes, tables and code blocks) is disabled, and verse blocks do not have captions. Empty verse blocks are ignored when reading.

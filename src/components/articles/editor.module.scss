@@ -357,6 +357,15 @@
       box-shadow: 0 0 0 2px rgb(102 175 233 / 0.25);
       outline: none;
     }
+
+    :global([data-article-verse]) {
+      background: rgb(127 127 127 / 0.08);
+      border-radius: 4px;
+      margin: 1em 0;
+      padding: 8px 12px;
+      tab-size: 4;
+      white-space: pre-wrap;
+    }
   }
 
   :global(.ProseMirror-selectednode) {

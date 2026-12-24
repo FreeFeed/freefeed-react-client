@@ -60,3 +60,28 @@ export const mediaNodes = ['embed', 'gallery', 'image', 'reference'].map((name) 
     },
   })),
 );
+
+export const verseNode = $node('article_verse', () => ({
+  group: 'block',
+  content: 'inline*',
+  defining: true,
+  whitespace: 'pre',
+  parseDOM: [{ tag: 'div[data-article-verse]', preserveWhitespace: 'full' }],
+  toDOM: () => ['div', { 'data-article-verse': '' }, 0],
+  parseMarkdown: {
+    match: (node) => node.type === 'article_verse',
+    runner: (state, node, type) => {
+      state.openNode(type);
+      state.next(node.children ?? []);
+      state.closeNode();
+    },
+  },
+  toMarkdown: {
+    match: (node) => node.type.name === 'article_verse',
+    runner: (state, node) => {
+      state.openNode('articleVerse');
+      state.next(node.content);
+      state.closeNode();
+    },
+  },
+}));

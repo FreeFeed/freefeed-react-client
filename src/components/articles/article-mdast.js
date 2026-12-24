@@ -7,6 +7,115 @@ import { articleMarkdownExtension, parseArticleObjects } from './markdown-object
 
 const markdownParser = parser.configure([GFM, articleMarkdownExtension]);
 
+const verseDisabledConstructs = [
+  'blockQuote',
+  'codeFenced',
+  'codeIndented',
+  'gfmFootnoteDefinition',
+  'headingAtx',
+  'htmlFlow',
+  'list',
+  'setextUnderline',
+  'table',
+  'thematicBreak',
+];
+
+function verseInlineSyntax({ disableDefinition = false } = {}) {
+  this.data('micromarkExtensions', [
+    ...(this.data('micromarkExtensions') ?? []),
+    {
+      disable: {
+        null: disableDefinition
+          ? [...verseDisabledConstructs, 'definition']
+          : verseDisabledConstructs,
+      },
+    },
+  ]);
+}
+
+const verseNoDefProcessor = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(verseInlineSyntax, { disableDefinition: true });
+const verseRefProcessor = unified().use(remarkParse).use(remarkGfm).use(verseInlineSyntax);
+
+function parseVerseLine(line, lineStart, references) {
+  const leading = /^[\t ]*/.exec(line)[0];
+  const afterLeading = line.slice(leading.length);
+  const trailing = /[\t ]*$/.exec(afterLeading)[0];
+  const rest = trailing ? afterLeading.slice(0, -trailing.length) : afterLeading;
+  let lineNodes = [];
+  if (rest) {
+    let first =
+      references && rest.includes('[')
+        ? verseRefProcessor.parse(`${rest}\n\n${references}`).children[0]
+        : null;
+    if (first?.type !== 'paragraph') {
+      first = verseNoDefProcessor.parse(rest).children[0];
+    }
+    if (first?.type === 'paragraph') {
+      lineNodes = first.children;
+      const delta = lineStart + leading.length;
+      lineNodes.forEach((child) => shiftOffsets(child, delta));
+    }
+  }
+  if (leading) {
+    const first = lineNodes[0];
+    if (first?.type === 'text') {
+      first.value = leading + first.value;
+      if (first.position?.start) {
+        first.position.start.offset = lineStart;
+      }
+    } else {
+      lineNodes.unshift({
+        type: 'text',
+        value: leading,
+        position: {
+          start: { offset: lineStart },
+          end: { offset: lineStart + leading.length },
+        },
+      });
+    }
+  }
+  if (trailing) {
+    const lineEnd = lineStart + line.length;
+    const last = lineNodes.at(-1);
+    if (last?.type === 'text') {
+      last.value += trailing;
+      if (last.position?.end) {
+        last.position.end.offset = lineEnd;
+      }
+    } else {
+      lineNodes.push({
+        type: 'text',
+        value: trailing,
+        position: {
+          start: { offset: lineEnd - trailing.length },
+          end: { offset: lineEnd },
+        },
+      });
+    }
+  }
+  return lineNodes;
+}
+
+function parseVerseContent(content, contentFrom, references) {
+  if (!content) {
+    return [];
+  }
+  const text = content.endsWith('\n') ? content.slice(0, -1) : content;
+  const children = [];
+  let lineOffset = 0;
+  for (const [i, line] of text.split('\n').entries()) {
+    if (i > 0) {
+      children.push({ type: 'break' });
+    }
+    children.push(...parseVerseLine(line, contentFrom + lineOffset, references));
+    lineOffset += line.length + 1;
+  }
+  return children;
+}
+
 // Positions of the nodes found in a separately parsed fragment are fragment-relative.
 function shiftOffsets(node, delta) {
   for (const point of [node.position?.start, node.position?.end]) {
@@ -36,7 +145,10 @@ function expandMedia(media, object, source, references, parse) {
     media.image = image;
   } else if (object.type === 'gallery') {
     const content = source.slice(object.contentFrom, object.contentTo);
-    const inner = maskMedia(`${content}\n${references}`, parse, { expand: true });
+    const inner = maskMedia(`${content}\n${references}`, parse, {
+      expand: true,
+      allowVerse: false,
+    });
     media.blocks = inner.children.filter(({ position }) => position.start.offset < content.length);
     media.blocks.forEach((block) => shiftOffsets(block, object.contentFrom));
   }
@@ -47,11 +159,16 @@ function expandMedia(media, object, source, references, parse) {
 // offsets point into the original source. The options:
 // - expand: add what the reading view needs (`position` and `image` of an article_image,
 //   `blocks` of an article_gallery);
-// - referenceNodes: emit `article_reference` nodes after the definitions (for Milkdown).
-export function maskMedia(source, parse, { expand = false, referenceNodes = false } = {}) {
+// - referenceNodes: emit `article_reference` nodes after the definitions (for Milkdown);
+// - allowVerse: recognize `<Verse>` blocks (disabled when expanding a `<Gallery>`).
+export function maskMedia(
+  source,
+  parse,
+  { expand = false, referenceNodes = false, allowVerse = true } = {},
+) {
   const tree = markdownParser.parse(source);
   const paragraphs = tree.topNode.getChildren('Paragraph');
-  const objects = parseArticleObjects(source, tree).filter(
+  const objects = parseArticleObjects(source, tree, { allowVerse }).filter(
     (object) =>
       object.type !== 'image' || paragraphs.some((node) => node.from === object.paragraph.from),
   );
@@ -149,8 +266,25 @@ export function maskMedia(source, parse, { expand = false, referenceNodes = fals
     node.children?.forEach(restoreOffsets);
   };
   restoreOffsets(ast);
+  results.forEach((object, media) => {
+    if (object.type === 'verse') {
+      media.position = {
+        start: { offset: object.from },
+        end: { offset: object.to },
+      };
+      media.children = parseVerseContent(
+        source.slice(object.contentFrom, object.contentTo),
+        object.contentFrom,
+        references,
+      );
+    }
+  });
   if (expand) {
-    results.forEach((object, media) => expandMedia(media, object, source, references, parse));
+    results.forEach((object, media) => {
+      if (object.type !== 'verse') {
+        expandMedia(media, object, source, references, parse);
+      }
+    });
   }
   return ast;
 }
@@ -171,9 +305,10 @@ export function mediaSyntax(options) {
 
 const processor = unified().use(remarkParse).use(remarkGfm).use(mediaSyntax, { expand: true });
 
-// Parses an article into an mdast tree. Media objects are `article_image`, `article_embed`
-// and `article_gallery` nodes:
-// - `value` is the raw Markdown of the object, `children` is its caption (inline nodes);
+// Parses an article into an mdast tree. Media objects are `article_image`, `article_embed`,
+// `article_gallery` and `article_verse` nodes:
+// - `value` is the raw Markdown of the object, `children` is its caption (inline nodes),
+//   except for article_verse where `children` is the parsed inline content and line breaks;
 // - article_image has `image`, the parsed image or imageReference node;
 // - article_embed has `url` and `videoId`;
 // - article_gallery has `blocks`, the parsed gallery content (with article_image nodes);
