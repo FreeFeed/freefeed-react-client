@@ -205,3 +205,61 @@ export function parseCommentLink(url, localDomains = siteDomains) {
 
   return null;
 }
+
+// Article link pattern (full URLs only; matched against parsedUrl.pathname)
+const ARTICLE_SHORT_ID_PATTERN = /^[a-f\d]{4,10}$/i;
+const ARTICLE_LINK_PATTERN = /^\/([^/]+)\/articles\/([^/]+)$/;
+
+/**
+ * Check if the given article ID is valid (UUID or short ID)
+ * @param {string} articleId
+ * @returns {boolean}
+ */
+function isValidArticleId(articleId) {
+  return UUID_PATTERN.test(articleId) || ARTICLE_SHORT_ID_PATTERN.test(articleId);
+}
+
+/**
+ * Parse a full FreeFeed article URL and extract username, articleId, and hash
+ * @param {string} url - Full http(s) URL to parse
+ * @param {string[]} localDomains - List of local domains (default: siteDomains from config)
+ * @returns {{ username: string, articleId: string, hash: string } | null}
+ */
+export function parseArticleLink(url, localDomains = siteDomains) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+    return null;
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    return null;
+  }
+
+  if (!localDomains.includes(parsedUrl.host)) {
+    return null;
+  }
+
+  const match = ARTICLE_LINK_PATTERN.exec(parsedUrl.pathname);
+  if (!match) {
+    return null;
+  }
+
+  const [, username, articleId] = match;
+  if (USERNAME_PATTERN.test(username) && isValidArticleId(articleId)) {
+    return { username, articleId, hash: parsedUrl.hash };
+  }
+
+  return null;
+}
+
+/**
+ * Check if the URL is a full link to a FreeFeed article
+ * @param {string} url - URL to check
+ * @param {string[]} localDomains - List of local domains (default: siteDomains from config)
+ * @returns {boolean}
+ */
+export function isArticleLink(url, localDomains = siteDomains) {
+  return parseArticleLink(url, localDomains) !== null;
+}

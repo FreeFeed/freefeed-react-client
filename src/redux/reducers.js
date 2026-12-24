@@ -945,6 +945,7 @@ export function users(state = {}, action) {
     case response(ActionTypes.SHOW_MORE_LIKES_ASYNC):
     case response(ActionTypes.GET_SINGLE_POST):
     case response(ActionTypes.GET_ARTICLE):
+    case response(ActionTypes.GET_ARTICLE_FOR_PREVIEW):
     case response(ActionTypes.GET_POST_FOR_PREVIEW):
     case response(ActionTypes.GET_COMMENT_FOR_PREVIEW):
     case response(ActionTypes.COMPLETE_POST_COMMENTS):
@@ -953,7 +954,7 @@ export function users(state = {}, action) {
     case response(ActionTypes.BLOCK_USER_IN_GROUP):
     case response(ActionTypes.UNBLOCK_USER_IN_GROUP): {
       return mergeAccounts([
-        ...action.payload.users,
+        ...(action.payload.users || []),
         ...(action.payload.subscribers || []),
         ...(action.payload.groups || []),
       ]);
@@ -2297,4 +2298,6 @@ export {
   postPreviewsData,
   commentPreviewStatuses,
   commentPreviewsData,
+  articlePreviewStatuses,
+  articlePreviewsData,
 } from './reducers/post-previews';

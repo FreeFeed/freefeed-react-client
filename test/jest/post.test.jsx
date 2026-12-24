@@ -1,4 +1,4 @@
-/* global describe, it, expect, vi */
+/* global describe, it, expect, vi, CONFIG */
 import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createStore } from 'redux';
@@ -275,6 +275,100 @@ describe('Post', () => {
       const card = screen.getByRole('group', { name: 'Post article' });
       expect(within(card).getByRole('link', { name: article.title })).toBeInTheDocument();
       expect(within(card).queryByRole('button')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Article link preview', () => {
+    const article = {
+      id: 'article-id',
+      shortId: 'abc1234',
+      authorId: AUTHOR.id,
+      title: 'The article title',
+      digest: 'The article digest that is long enough to be wrapped',
+      createdAt: '2021-03-14T03:23:59.035Z',
+    };
+    const articleUrl = `https://${CONFIG.siteDomains[0]}/${AUTHOR.username}/articles/${article.shortId}`;
+
+    it('Renders the article preview for a full article URL in a non-announcement post', () => {
+      renderPost(
+        { body: `Check out ${articleUrl}`, allowLinksPreview: false },
+        {
+          state: {
+            articles: { [article.id]: article },
+            articlePreviewStatuses: {
+              [article.shortId]: { ...initialAsyncState, initial: false, success: true },
+            },
+            articlePreviewsData: { [article.shortId]: { id: article.id } },
+          },
+        },
+      );
+
+      const preview = screen.getByRole('region', { name: 'Link preview' });
+      expect(within(preview).getByText('Article by', { exact: false })).toBeInTheDocument();
+      expect(within(preview).getByRole('link', { name: 'You' })).toHaveAttribute(
+        'href',
+        `/${AUTHOR.username}`,
+      );
+      expect(within(preview).getByRole('link', { name: article.title })).toHaveAttribute(
+        'href',
+        `/${AUTHOR.username}/articles/${article.shortId}`,
+      );
+      expect(within(preview).getByText(article.digest)).toBeInTheDocument();
+      expect(within(preview).getByRole('link', { name: 'Go to the article' })).toHaveAttribute(
+        'href',
+        `/${AUTHOR.username}/articles/${article.shortId}`,
+      );
+    });
+
+    it('Shows unavailable message when previewed article is missing from articles state', () => {
+      renderPost(
+        { body: `Check out ${articleUrl}`, allowLinksPreview: false },
+        {
+          state: {
+            articles: {},
+            articlePreviewStatuses: {
+              [article.shortId]: { ...initialAsyncState, initial: false, success: true },
+            },
+            articlePreviewsData: { [article.shortId]: { id: article.id } },
+          },
+        },
+      );
+
+      const preview = screen.getByRole('region', { name: 'Link preview' });
+      expect(within(preview).getByText("Article isn't available")).toBeInTheDocument();
+      expect(within(preview).queryByText(article.title)).not.toBeInTheDocument();
+    });
+
+    it('Falls back to cached article summary when articlePreviewsData is empty', () => {
+      renderPost(
+        { body: `Check out ${articleUrl}`, allowLinksPreview: false },
+        {
+          state: {
+            articles: { [article.id]: article },
+          },
+        },
+      );
+
+      const preview = screen.getByRole('region', { name: 'Link preview' });
+      expect(within(preview).getByRole('link', { name: article.title })).toHaveAttribute(
+        'href',
+        `/${AUTHOR.username}/articles/${article.shortId}`,
+      );
+      expect(within(preview).getByText(article.digest)).toBeInTheDocument();
+    });
+
+    it('Does not render a duplicate link preview for an announcement post with an article URL', () => {
+      renderPost(
+        { articleId: article.id, body: `Read more: ${articleUrl}`, allowLinksPreview: false },
+        {
+          state: {
+            articles: { [article.id]: article },
+          },
+        },
+      );
+
+      expect(screen.getByRole('group', { name: 'Post article' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Link preview' })).not.toBeInTheDocument();
     });
   });
 

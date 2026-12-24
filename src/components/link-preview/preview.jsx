@@ -16,6 +16,7 @@ import FreeFeedPostPreview, {
   canShowURL as postCanShowURL,
   canShowCommentURL as commentCanShowURL,
 } from './freefeed-post';
+import FreeFeedArticlePreview, { canShowURL as articleCanShowURL } from './freefeed-article';
 
 import EmbedlyPreview from './embedly';
 
@@ -32,8 +33,10 @@ function LinkPreviewContent({ allowEmbedly, url }) {
   if (noPreviewForURL(url)) {
     return false;
   }
-  // Check comment links first (they have hashes), then post links
-  if (commentCanShowURL(url)) {
+  // Check article and comment links first (comments have hashes), then post links
+  if (articleCanShowURL(url)) {
+    return <FreeFeedArticlePreview url={url} />;
+  } else if (commentCanShowURL(url)) {
     return <FreeFeedPostPreview url={url} />;
   } else if (postCanShowURL(url)) {
     return <FreeFeedPostPreview url={url} />;
@@ -71,8 +74,8 @@ function LinkPreviewContent({ allowEmbedly, url }) {
 }
 
 function noPreviewForURL(url) {
-  // Allow FreeFeed post and comment links (they have their own preview)
-  if (postCanShowURL(url) || commentCanShowURL(url)) {
+  // Allow FreeFeed article, post, and comment links (they have their own preview)
+  if (articleCanShowURL(url) || postCanShowURL(url) || commentCanShowURL(url)) {
     return false;
   }
 
