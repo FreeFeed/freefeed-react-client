@@ -697,6 +697,64 @@ Video **caption**
       },
     );
 
+    it('resolves group feed privacy from subscribers', async () => {
+      mockArticle(
+        { postId: 'post-id' },
+        [{ ...post, createdBy: 'author-id', postedTo: ['author-feed', 'group-feed'] }],
+        {
+          users: [
+            {
+              id: 'author-id',
+              username: 'david',
+              screenName: 'David',
+              isProtected: '1',
+              isPrivate: '1',
+            },
+          ],
+          subscribers: [
+            {
+              id: 'group-id',
+              username: 'devs',
+              type: 'group',
+              isProtected: '1',
+              isPrivate: '0',
+            },
+          ],
+          subscriptions: [
+            { id: 'author-feed', name: 'Posts', user: 'author-id' },
+            { id: 'group-feed', name: 'Posts', user: 'group-id' },
+          ],
+        },
+      );
+      renderPage();
+
+      expect(
+        await screen.findByTitle('This article is only visible to FreeFeed users'),
+      ).toBeInTheDocument();
+    });
+
+    it.each([
+      ['0', '0'],
+      ['1', '0'],
+    ])(
+      'treats a direct post from an author (isProtected=%s, isPrivate=%s) as private',
+      async (isProtected, isPrivate) => {
+        mockArticle(
+          { postId: 'post-id' },
+          [{ ...post, createdBy: 'author-id', postedTo: ['directs-feed'] }],
+          {
+            users: [
+              { id: 'author-id', username: 'david', screenName: 'David', isProtected, isPrivate },
+            ],
+            subscriptions: [{ id: 'directs-feed', name: 'Directs', user: 'author-id' }],
+          },
+        );
+        renderPage();
+
+        expect(await screen.findByTitle('This article is private')).toBeInTheDocument();
+      },
+    );
+
     it('shows the post date and the post link for a published article', async () => {
       mockArticle({ postId: 'post-id' }, [post]);
       renderPage();

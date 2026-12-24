@@ -148,10 +148,15 @@ export function ArticleDates({ label, labelTo, time, updatedAt }) {
 // The same rules as in the post footer: the post is as open as the most open of
 // its author's and group feeds it is posted to
 function PostPrivacyIcon({ post }) {
-  const { subscriptions = [], users = [] } = useSelector((state) => state.article) ?? {};
+  const {
+    subscriptions = [],
+    subscribers = [],
+    users = [],
+  } = useSelector((state) => state.article) ?? {};
   const feedOwners = (post.postedTo ?? [])
     .map((id) => subscriptions.find((s) => s.id === id))
-    .map((s) => s && users.find((u) => u.id === s.user))
+    .filter((s) => s && !(s.user === post.createdBy && s.name === 'Directs'))
+    .map((s) => subscribers.find((u) => u.id === s.user) || users.find((u) => u.id === s.user))
     .filter((u) => u && (u.id === post.createdBy || u.type === 'group'));
   const isPrivate = !feedOwners.some((u) => u.isPrivate === '0');
   const isProtected = isPrivate || !feedOwners.some((u) => u.isProtected === '0');

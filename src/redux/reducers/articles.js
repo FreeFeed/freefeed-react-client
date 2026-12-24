@@ -72,6 +72,7 @@ const fullArticle = (payload) => ({
   posts: payload.posts,
   // Feeds of the announcement post (to determine its privacy)
   subscriptions: payload.subscriptions || [],
+  subscribers: payload.subscribers || [],
 });
 
 // Keep submitted content as fallback in case the update response omits full fields
@@ -87,6 +88,7 @@ const mergeUpdatedArticle = (state, { payload, request }) => ({
   users: payload.users || state.users,
   posts: payload.posts ?? state.posts,
   subscriptions: payload.subscriptions || state.subscriptions,
+  subscribers: payload.subscribers || state.subscribers,
 });
 
 export const article = fromResponse(
