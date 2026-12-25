@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is configured.
 - Signed-out visitors are now asked to sign in on pages that require it, instead
   of seeing an error or an empty feed.
+- Signed-out visitors can now see subscribers and subscriptions of public accounts,
+  and references to public posts.
 
 ## [1.149.2] - 2026-12-24
 ### Added

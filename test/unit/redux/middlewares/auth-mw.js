@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authMiddleware } from '../../../../src/redux/middlewares/auth-mw';
-import { unauthenticated } from '../../../../src/redux/action-creators';
+import {
+  getBacklinks,
+  subscribers,
+  subscriptions,
+  unauthenticated,
+} from '../../../../src/redux/action-creators';
 import { locationPush } from '../../../../src/services/nouter/redux';
 
 describe('authMiddleware', () => {
@@ -56,4 +61,15 @@ describe('authMiddleware', () => {
   ])('should not redirect signed-out visitor from %s', (path) => {
     expect(visit(path)).not.toHaveBeenCalled();
   });
+
+  it.each([getBacklinks, subscribers, subscriptions])(
+    'should allow signed-out visitor to load %o',
+    (actionCreator) => {
+      const next = vi.fn();
+      const action = actionCreator('alice');
+      const store = { dispatch: vi.fn(), getState: () => ({ authenticated: false }) };
+      authMiddleware(store)(next)(action);
+      expect(next).toHaveBeenCalledWith(action);
+    },
+  );
 });
