@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of seeing an error or an empty feed.
 - Signed-out visitors can now see subscribers and subscriptions of public accounts,
   and references to public posts.
+- The "All groups" page now links to its last page.
 
 ## [1.149.2] - 2026-12-24
 ### Added

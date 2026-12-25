@@ -187,7 +187,7 @@ function GroupsList({ pageSize }) {
       )}
       {totalPages > 1 && (
         <ul className="pagination">
-          {range(1, totalPages).map((n) => (
+          {range(1, totalPages + 1).map((n) => (
             <li key={n} className={page === n - 1 ? 'active' : undefined}>
               <Link to={linkToPage(n, location)}>{n}</Link>
             </li>
