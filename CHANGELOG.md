@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The app no longer fails to start in development mode when an ad blocker blocks
   the 'autotrack' module. This module is now loaded only when Google Analytics
   is configured.
+- Signed-out visitors are now asked to sign in on pages that require it, instead
+  of seeing an error or an empty feed.
 
 ## [1.149.2] - 2026-12-24
 ### Added

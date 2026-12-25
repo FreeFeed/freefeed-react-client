@@ -6,9 +6,16 @@ import Feed from './feed';
 import PaginatedView from './paginated-view';
 import FeedOptionsSwitch from './feed-options-switch';
 import ErrorBoundary from './error-boundary';
+import { SignInRequired } from './sign-in-required';
 
 function FeedHandler(props) {
   const { name: routeName } = useNouter();
+
+  // User memories are the only public feed here
+  if (!props.authenticated && routeName !== 'userMemories') {
+    return <SignInRequired />;
+  }
+
   return (
     <div className="box">
       <ErrorBoundary>
