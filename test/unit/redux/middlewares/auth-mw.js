@@ -50,7 +50,9 @@ describe('authMiddleware', () => {
     '/articles',
     '/invited/123',
     '/friendsofcats',
+    '/list',
     '/media',
+    '/memories',
   ])('should not redirect signed-out visitor from %s', (path) => {
     expect(visit(path)).not.toHaveBeenCalled();
   });
