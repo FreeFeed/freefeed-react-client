@@ -6,11 +6,11 @@ export const editorTheme = EditorView.theme({
   '&': {
     backgroundColor: 'transparent',
     border: '1px solid #ccc',
-    borderRadius: '0 0 4px 4px',
+    borderRadius: '0 0 0.25rem 0.25rem',
     borderTop: 0,
     color: 'inherit',
     fontFamily: 'inherit',
-    minHeight: '320px',
+    minHeight: '20rem',
   },
   '&.cm-focused': {
     borderColor: '#66afe9',
@@ -22,8 +22,8 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-content': {
     caretColor: 'currentColor',
-    minHeight: '296px',
-    padding: '12px',
+    minHeight: '18.5rem',
+    padding: '0.75rem',
   },
   '.cm-cursor, .cm-dropCursor': {
     borderLeftColor: 'currentColor',
@@ -42,7 +42,7 @@ export const editorTheme = EditorView.theme({
   },
   '.cm-scroller': {
     fontFamily: 'inherit',
-    minHeight: '320px',
+    minHeight: '20rem',
     overflow: 'auto',
   },
 });

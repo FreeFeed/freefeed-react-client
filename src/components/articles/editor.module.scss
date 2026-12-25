@@ -1,17 +1,18 @@
 @use '../../../styles/helvetica/dark-vars.scss';
+@use '../../../styles/shared/mixins';
 
 .label {
   margin: 0;
 }
 
 .help {
-  font-size: 12px;
-  padding: 0 4px;
+  font-size: mixins.rem(12px);
+  padding: 0 mixins.rem(4px);
 }
 
 .hint {
   color: #777;
-  font-size: 12px;
+  font-size: mixins.rem(12px);
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;
@@ -21,13 +22,13 @@
 .modeButton {
   align-items: center;
   display: inline-flex;
-  gap: 6px;
+  gap: mixins.rem(6px);
   line-height: 1;
-  padding: 2px 8px;
+  padding: mixins.rem(2px) mixins.rem(8px);
 
   svg {
-    height: 13px;
-    width: 13px;
+    height: mixins.rem(13px);
+    width: mixins.rem(13px);
   }
 }
 
@@ -62,11 +63,11 @@
   background: #f5f5f5;
   border: 1px solid #ccc;
   border-bottom: 1px solid rgb(119 119 119 / 0.35);
-  border-radius: 4px 4px 0 0;
+  border-radius: mixins.rem(4px) mixins.rem(4px) 0 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: mixins.rem(4px);
+  padding: mixins.rem(4px) mixins.rem(6px);
 
   :global(.dark-theme) & {
     background: dark-vars.$bg-color;
@@ -76,8 +77,8 @@
 
 .sourceBarLabel {
   color: #555;
-  font-size: 13px;
-  padding: 0 2px;
+  font-size: mixins.rem(13px);
+  padding: 0 mixins.rem(2px);
   user-select: none;
 
   :global(.dark-theme) & {
@@ -89,21 +90,21 @@
   align-items: center;
   background: #fff;
   border: 1px solid rgb(119 119 119 / 0.35);
-  border-radius: 4px;
+  border-radius: mixins.rem(4px);
   color: #333;
   cursor: pointer;
   display: inline-flex;
-  font-size: 13px;
-  gap: 6px;
-  height: 28px;
+  font-size: mixins.rem(13px);
+  gap: mixins.rem(6px);
+  height: mixins.rem(28px);
   line-height: 1;
-  padding: 2px 8px;
+  padding: mixins.rem(2px) mixins.rem(8px);
 
   svg {
     color: #555;
     fill: currentcolor;
-    height: 14px;
-    width: 14px;
+    height: mixins.rem(14px);
+    width: mixins.rem(14px);
   }
 
   &:hover:not(:disabled) {
@@ -139,7 +140,7 @@
 .sourceBarRight {
   align-items: center;
   display: flex;
-  gap: 8px;
+  gap: mixins.rem(8px);
   margin-left: auto;
 }
 
@@ -175,7 +176,7 @@
         line-height: 1.5;
         pointer-events: none;
         position: absolute;
-        top: calc(100% + 12px);
+        top: calc(100% + mixins.rem(12px));
       }
     }
 
@@ -211,9 +212,9 @@
     background: var(--crepe-color-surface-low);
     border: 1px solid #ccc;
     border-bottom: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
-    border-radius: 4px 4px 0 0;
+    border-radius: mixins.rem(4px) mixins.rem(4px) 0 0;
     min-height: 0;
-    padding: 4px 6px;
+    padding: mixins.rem(4px) mixins.rem(6px);
 
     :global(.dark-theme) & {
       border-color: dark-vars.$separator-color;
@@ -221,19 +222,19 @@
   }
 
   :global(.milkdown-top-bar .top-bar-inner) {
-    gap: 4px;
+    gap: mixins.rem(4px);
   }
 
   :global(.milkdown-top-bar .top-bar-item) {
     background: var(--crepe-color-surface);
     border: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
-    border-radius: 4px;
+    border-radius: mixins.rem(4px);
     color: var(--crepe-color-on-surface);
-    font-size: 13px;
-    height: 28px;
+    font-size: mixins.rem(13px);
+    height: mixins.rem(28px);
     margin: 0;
-    min-width: 28px;
-    padding: 2px 6px;
+    min-width: mixins.rem(28px);
+    padding: mixins.rem(2px) mixins.rem(6px);
     width: auto;
 
     &:hover {
@@ -248,42 +249,42 @@
   }
 
   :global(.milkdown-top-bar .top-bar-item svg) {
-    height: 16px;
-    width: 16px;
+    height: mixins.rem(16px);
+    width: mixins.rem(16px);
   }
 
   :global(.milkdown-top-bar .article-media-btn) {
     align-items: center;
     display: inline-flex;
-    gap: 6px;
+    gap: mixins.rem(6px);
     line-height: 1;
-    padding: 0 2px;
+    padding: 0 mixins.rem(2px);
 
     svg {
       color: var(--crepe-color-on-surface-variant);
       fill: currentcolor;
-      height: 14px;
-      width: 14px;
+      height: mixins.rem(14px);
+      width: mixins.rem(14px);
     }
   }
 
   :global(.milkdown-top-bar .top-bar-divider) {
-    height: 18px;
-    margin: 0 2px;
+    height: mixins.rem(18px);
+    margin: 0 mixins.rem(2px);
   }
 
   :global(.milkdown-top-bar .top-bar-divider.article-media-break) {
     background: none;
     flex-basis: 100%;
     height: 0;
-    margin: -2px 0;
+    margin: mixins.rem(-2px) 0;
     width: 100%;
   }
 
   :global(.milkdown-top-bar .article-media-label) {
     color: var(--crepe-color-on-surface-variant);
-    font-size: 13px;
-    padding: 0 2px;
+    font-size: mixins.rem(13px);
+    padding: 0 mixins.rem(2px);
     user-select: none;
   }
 
@@ -295,13 +296,13 @@
   }
 
   :global(.milkdown-top-bar .article-mode-slot .top-bar-item) {
-    gap: 6px;
-    padding: 2px 8px;
+    gap: mixins.rem(6px);
+    padding: mixins.rem(2px) mixins.rem(8px);
 
     svg {
       color: var(--crepe-color-on-surface-variant);
-      height: 14px;
-      width: 14px;
+      height: mixins.rem(14px);
+      width: mixins.rem(14px);
     }
   }
 
@@ -312,9 +313,9 @@
   :global(.milkdown-top-bar .top-bar-heading-button) {
     background: var(--crepe-color-surface);
     border: 1px solid color-mix(in srgb, var(--crepe-color-outline), transparent 65%);
-    border-radius: 4px;
-    height: 28px;
-    padding: 2px 4px 2px 8px;
+    border-radius: mixins.rem(4px);
+    height: mixins.rem(28px);
+    padding: mixins.rem(2px) mixins.rem(4px) mixins.rem(2px) mixins.rem(8px);
 
     &:hover {
       background: var(--crepe-color-hover);
@@ -343,10 +344,10 @@
 
   :global(.ProseMirror) {
     border: 1px solid #ccc;
-    border-radius: 0 0 4px 4px;
+    border-radius: 0 0 mixins.rem(4px) mixins.rem(4px);
     border-top: 0;
-    min-height: 320px;
-    padding: 12px;
+    min-height: mixins.rem(320px);
+    padding: mixins.rem(12px);
 
     :global(.dark-theme) & {
       border-color: dark-vars.$separator-color;
@@ -360,9 +361,9 @@
 
     :global([data-article-verse]) {
       background: rgb(127 127 127 / 0.08);
-      border-radius: 4px;
+      border-radius: mixins.rem(4px);
       margin: 1em 0;
-      padding: 8px 12px;
+      padding: mixins.rem(8px) mixins.rem(12px);
       tab-size: 4;
       white-space: pre-wrap;
     }
@@ -375,9 +376,9 @@
 
 .insertMedia {
   border: 1px solid #ccc;
-  border-radius: 4px;
-  padding: 16px;
-  width: min(32rem, calc(100vw - 32px));
+  border-radius: mixins.rem(4px);
+  padding: mixins.rem(16px);
+  width: min(32rem, calc(100vw - mixins.rem(32px)));
 
   // A dialog does not inherit page colors.
   background: #fff;
@@ -418,7 +419,7 @@
 
 .mediaSource {
   font-family: monospace;
-  margin-top: 8px;
+  margin-top: mixins.rem(8px);
   resize: vertical;
   text-align: left;
 }
@@ -427,8 +428,8 @@
   align-items: center;
   color: #777;
   display: inline-flex;
-  gap: 8px;
-  padding: 8px;
+  gap: mixins.rem(8px);
+  padding: mixins.rem(8px);
 }
 
 .uploadSpinner {
@@ -436,8 +437,8 @@
   border: 2px solid #bbb;
   border-radius: 50%;
   border-top-color: #337ab7;
-  height: 18px;
-  width: 18px;
+  height: mixins.rem(18px);
+  width: mixins.rem(18px);
 }
 
 @keyframes upload-spin {
@@ -447,7 +448,7 @@
 }
 
 .mediaControls {
-  margin-top: 8px;
+  margin-top: mixins.rem(8px);
 }
 
 .caption {
