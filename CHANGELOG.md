@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "All groups" page now links to its last page.
 - Author names on article pages and in article lists now follow the display name
   settings and show the user card on hover.
+- Calendar pages showed the previous day, month or year in the header, in its
+  navigation links and in the page title for users in time zones west of UTC.
 
 ## [1.149.2] - 2026-12-24
 ### Added
