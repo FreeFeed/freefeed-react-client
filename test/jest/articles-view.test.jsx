@@ -1267,10 +1267,10 @@ Video **caption**
   });
 
   it.each([
-    ['[x](/path)', '/path'],
-    ['[x](path?q=1)', 'path?q=1'],
-    ['[x][ref]\n\n[ref]: /path "Title"', '/path'],
-  ])('navigates relative links through the router: %s', (source, to) => {
+    ['[x](/path)', '/path', '/path'],
+    ['[x](path?q=1)', 'path?q=1', '/articles/path?q=1'],
+    ['[x][ref]\n\n[ref]: /path "Title"', '/path', '/path'],
+  ])('navigates relative links through the router: %s', (source, href, pushed) => {
     const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
     const push = vi.spyOn(history, 'push');
     let prevented;
@@ -1287,12 +1287,12 @@ Video **caption**
       </div>,
     );
     const link = screen.getByRole('link', { name: 'x' });
-    expect(link).toHaveAttribute('href', to);
+    expect(link).toHaveAttribute('href', href);
     if (source.includes('Title')) {
       expect(link).toHaveAttribute('title', 'Title');
     }
     fireEvent.click(link);
-    expect(push).toHaveBeenCalledExactlyOnceWith(to);
+    expect(push).toHaveBeenCalledExactlyOnceWith(pushed);
     expect(prevented).toBe(true);
   });
 
