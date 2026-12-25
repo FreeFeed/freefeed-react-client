@@ -9,8 +9,13 @@ import Feed from './feed';
 import PaginatedView from './paginated-view';
 import FeedOptionsSwitch from './feed-options-switch';
 import ErrorBoundary from './error-boundary';
+import { SignInRequired } from './sign-in-required';
 
 const FeedHandler = (props) => {
+  if (!props.authenticated) {
+    return <SignInRequired />;
+  }
+
   const createPostComponent = (
     <CreatePost
       key={props.isDirects ? 'directs' : 'discussions'}

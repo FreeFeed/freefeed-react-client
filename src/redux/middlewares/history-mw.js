@@ -1,5 +1,5 @@
 import { LOCATION_PUSH, locationChange } from '../../services/nouter/redux';
-import { createLocationSource, withoutQuery, withQuery } from '../../services/nouter/utils';
+import { createLocationSource, navigate, withQuery } from '../../services/nouter/utils';
 
 export function historyMiddlewareFactory({ history }) {
   return (store) => {
@@ -25,7 +25,7 @@ export function historyMiddlewareFactory({ history }) {
       // middlewares that want to manage history.
       if (action.type === LOCATION_PUSH) {
         const { to, replace } = action.payload;
-        history[replace ? 'replace' : 'push'](withoutQuery(to));
+        navigate(history, to, replace);
       }
       return next(action);
     };

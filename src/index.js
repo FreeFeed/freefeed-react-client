@@ -22,6 +22,13 @@ import { loadConfig } from '../config/lib/loader-async';
       gaScript.async = 1;
       gaScript.src = 'https://www.google-analytics.com/analytics.js';
       firstScript.parentNode.insertBefore(gaScript, firstScript);
+
+      // Provides the plugins required above. Ad blockers often block this module,
+      // so don't wait for it and don't let its failure break the app.
+      import('autotrack').catch((err) => {
+        // eslint-disable-next-line no-console
+        console.warn('Cannot load autotrack:', err);
+      });
     }
 
     // Starting app

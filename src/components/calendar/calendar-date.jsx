@@ -3,6 +3,7 @@ import { connect } from 'react-redux';
 import { Link, useNouter } from '../../services/nouter';
 import { joinPostData, postActions } from '../select-utils';
 import { Throbber } from '../throbber';
+import { SignInRequired } from '../sign-in-required';
 import Feed from '../feed';
 import PaginatedView from '../paginated-view';
 import CalendarHeaderNav from './calendar-header-nav';
@@ -14,7 +15,11 @@ function CalendarYear(props) {
     params: { userName, year, month, day },
   } = useNouter();
 
-  if (!authenticated || !user || user.username !== userName) {
+  if (!authenticated) {
+    return <SignInRequired />;
+  }
+
+  if (!user || user.username !== userName) {
     return (
       <div className="box">
         <div className="box-header-timeline" role="heading">

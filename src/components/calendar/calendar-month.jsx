@@ -2,6 +2,7 @@ import { connect } from 'react-redux';
 import { Link, useNouter } from '../../services/nouter';
 
 import { Throbber } from '../throbber';
+import { SignInRequired } from '../sign-in-required';
 import CalendarHeaderNav from './calendar-header-nav';
 import MonthDaysGrid from './month-days-grid';
 
@@ -14,7 +15,11 @@ function CalendarMonth(props) {
     params: { userName, year, month },
   } = useNouter();
 
-  if (!authenticated || !user || user.username !== userName) {
+  if (!authenticated) {
+    return <SignInRequired />;
+  }
+
+  if (!user || user.username !== userName) {
     return (
       <div className="box">
         <div className="box-header-timeline" role="heading">
