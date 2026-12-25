@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Signed-out visitors can now see subscribers and subscriptions of public accounts,
   and references to public posts.
 - The "All groups" page now links to its last page.
+- Author names on article pages and in article lists now follow the display name
+  settings and show the user card on hover.
 
 ## [1.149.2] - 2026-12-24
 ### Added
