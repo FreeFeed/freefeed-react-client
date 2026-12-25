@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.150.0] - Not released
 ### Fixed
+- After signing in, the user can only be redirected to pages of the same site.
 - The app no longer fails to start in development mode when an ad blocker blocks
   the 'autotrack' module. This module is now loaded only when Google Analytics
   is configured.

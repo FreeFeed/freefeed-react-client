@@ -1,6 +1,7 @@
 import { getToken, setToken } from '../../services/auth';
 import { locationPush } from '../../services/nouter/redux';
 import { authDebug } from '../../utils/debug';
+import { localPath } from '../../utils/local-path';
 import {
   authTokenUpdated,
   initialWhoAmI,
@@ -70,8 +71,8 @@ export const authMiddleware = (store) => {
         return;
       }
 
-      const backTo = store.getState().routing.locationBeforeTransitions.query.back || '/';
-      store.dispatch(locationPush(`${backTo}`));
+      const { back } = store.getState().routing.locationBeforeTransitions.query;
+      store.dispatch(locationPush(localPath(back)));
       return;
     }
 
