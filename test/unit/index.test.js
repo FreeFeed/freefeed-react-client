@@ -3,8 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 describe('App startup', () => {
   const appLoaded = vi.fn();
   const autotrackRequested = vi.fn();
+  let warn;
 
   beforeEach(() => {
+    appLoaded.mockClear();
+    autotrackRequested.mockClear();
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.resetModules();
     document.body.innerHTML = `
       <script></script>
@@ -24,6 +28,7 @@ describe('App startup', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.doUnmock('../../src/app');
     vi.doUnmock('autotrack');
     vi.unstubAllGlobals();
@@ -41,6 +46,7 @@ describe('App startup', () => {
     await import('../../src/index');
     await vi.waitFor(() => {
       expect(autotrackRequested).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith('Cannot load autotrack:', expect.any(Error));
       expect(appLoaded).toHaveBeenCalled();
     });
     expect(document.querySelector('.startup--has-error')).toBeNull();
