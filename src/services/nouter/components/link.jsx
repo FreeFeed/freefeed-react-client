@@ -2,7 +2,7 @@ import { useEvent } from 'react-use-event-hook';
 import { forwardRef } from 'react';
 import { createPath } from 'history';
 import { useNouter } from '../hooks';
-import { withoutQuery } from '../utils';
+import { navigate, withoutQuery } from '../utils';
 
 export const Link = forwardRef(function Link(
   { to: originalTo, as: As = 'a', onClick: passedOnClick, ...props },
@@ -11,8 +11,11 @@ export const Link = forwardRef(function Link(
   const { history } = useNouter();
 
   let to = originalTo;
-  if (typeof originalTo === 'object' && originalTo !== null) {
+  if (typeof originalTo === 'object' && originalTo !== null && !Array.isArray(originalTo)) {
     to = withoutQuery(originalTo);
+    if (!to.pathname && history) {
+      to = { ...to, pathname: history.location.pathname };
+    }
   }
 
   const href = createHref(to);
@@ -23,7 +26,7 @@ export const Link = forwardRef(function Link(
     // Outside of a Router the browser follows the link
     if (
       !history ||
-      isExternalLink(to) ||
+      isExternalLink(href) ||
       props.target ||
       props.download ||
       e.shiftKey ||
@@ -37,8 +40,7 @@ export const Link = forwardRef(function Link(
     }
 
     e.preventDefault();
-    const method = createHref(history.location) === href ? 'replace' : 'push';
-    history[method](to);
+    navigate(history, to, 'auto');
   });
   return <As ref={ref} {...props} href={href} onClick={onClick} />;
 });
@@ -48,8 +50,8 @@ function isExternalLink(to) {
     return false;
   }
   try {
-    const url = new URL(to);
-    return url.origin !== window.location.origin;
+    const url = new URL(to, window.location.href);
+    return url.origin !== window.location.origin || url.protocol !== window.location.protocol;
   } catch {
     return false;
   }
