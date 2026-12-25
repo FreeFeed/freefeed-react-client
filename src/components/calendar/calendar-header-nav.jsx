@@ -2,7 +2,7 @@
 import { Helmet } from 'react-helmet';
 import { Link } from '../../services/nouter';
 
-import { MIN_DATE, MAX_DATE } from '../../utils/calendar-utils';
+import { MIN_DATE, MAX_DATE, parseDateString } from '../../utils/calendar-utils';
 
 import { format } from '../../utils/date-format';
 import styles from './calendar.module.scss';
@@ -24,9 +24,9 @@ function CalendarHeaderNav(props) {
     previousDate: previousDateString,
   } = props;
 
-  const currentDate = new Date(currentDateString);
-  const nextDate = nextDateString ? new Date(nextDateString) : null;
-  const previousDate = previousDateString ? new Date(previousDateString) : null;
+  const currentDate = parseDateString(currentDateString);
+  const nextDate = nextDateString ? parseDateString(nextDateString) : null;
+  const previousDate = previousDateString ? parseDateString(previousDateString) : null;
 
   const canShowPrevLink = previousDate && previousDate >= MIN_DATE;
   const canShowNextLink = nextDate && nextDate <= MAX_DATE;
