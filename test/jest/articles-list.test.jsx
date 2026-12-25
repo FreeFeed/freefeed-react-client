@@ -11,6 +11,7 @@ import { GET_ARTICLES } from '../../src/redux/action-types';
 import { getArticles as getArticlesRequest } from '../../src/services/api';
 import { Route, Router } from '../../src/services/nouter';
 import { articlesRoute } from '../../src/components/articles/routes';
+import { DISPLAYNAMES_USERNAME } from '../../src/utils/frontend-preferences-options';
 import {
   deleteAllDrafts,
   existingArticleURI,
@@ -554,7 +555,7 @@ describe('Articles list', () => {
       );
       const authorLink = screen.getByRole('link', { name: 'Bob' });
       expect(authorLink).toHaveAttribute('href', '/bob');
-      expect(within(authorLink).getByRole('img', { hidden: true })).toHaveAttribute(
+      expect(screen.getByRole('img', { name: 'Profile picture of bob' })).toHaveAttribute(
         'src',
         'https://example.com/bob.jpg',
       );
@@ -568,6 +569,41 @@ describe('Articles list', () => {
         author: undefined,
         tag: 'cats',
       });
+    });
+
+    it('shows the author name according to the user preferences', async () => {
+      getArticlesRequest.mockResolvedValue({
+        status: 200,
+        headers: { has: () => false },
+        json: () =>
+          Promise.resolve({
+            articles: [
+              {
+                id: 'bob-article-id',
+                shortId: 'bob-short',
+                postId: 'bob-post-id',
+                authorId: 'bob-id',
+                title: 'Cats by Bob',
+                createdAt: '2026-09-26T10:00:00.000Z',
+                updatedAt: '2026-09-26T10:00:00.000Z',
+              },
+            ],
+            users: [{ id: 'bob-id', username: 'bob', screenName: 'Robert' }],
+            isLastPage: true,
+          }),
+      });
+      renderRoutes('/articles', {
+        ...ownState,
+        user: {
+          ...ownState.user,
+          frontendPreferences: {
+            ...ownState.user.frontendPreferences,
+            displayNames: { displayOption: DISPLAYNAMES_USERNAME },
+          },
+        },
+      });
+
+      expect(await screen.findByRole('link', { name: 'bob' })).toHaveAttribute('href', '/bob');
     });
   });
 
