@@ -29,6 +29,11 @@ import {
 import ArticleBodyComponent from '../../src/components/articles/body';
 import { Route, Router } from '../../src/services/nouter';
 import { openLightbox } from '../../src/services/lightbox';
+import {
+  DISPLAYNAMES_BOTH,
+  DISPLAYNAMES_DISPLAYNAME,
+  DISPLAYNAMES_USERNAME,
+} from '../../src/utils/frontend-preferences-options';
 import { StateProvider } from './state-provider';
 import { articleObjectCases } from '../fixtures/article-objects';
 import { parseArticleObjects } from '../../src/components/articles/markdown-objects';
@@ -43,6 +48,9 @@ function ArticleBody({ showHDRImages = false, ...props }) {
 }
 
 vi.mock('../../src/services/lightbox');
+vi.mock('../../src/components/user-card', () => ({
+  default: ({ username, forwardedRef }) => <div ref={forwardedRef}>Card of {username}</div>,
+}));
 vi.mock('../../src/components/articles/list', () => ({ default: () => null }));
 
 vi.mock('../../src/services/api', async (importOriginal) => ({
@@ -79,14 +87,17 @@ describe('Article page', () => {
 
   let lastStore;
 
-  const renderPage = (path = '/articles/article-id', { userId = 'author-id' } = {}) => {
+  const renderPage = (
+    path = '/articles/article-id',
+    { userId = 'author-id', displayNames } = {},
+  ) => {
     const store = (lastStore = createStore(
       rootReducer,
       {
         user: {
           id: userId,
           username: userId === 'author-id' ? 'david' : 'someone',
-          frontendPreferences: { timeDisplay: { amPm: false, absolute: false } },
+          frontendPreferences: { displayNames, timeDisplay: { amPm: false, absolute: false } },
         },
       },
       applyMiddleware(optimisticLikesMiddleware, apiMiddleware, onResponseMiddleware),
@@ -614,8 +625,12 @@ Video **caption**
     expect(title).toBeVisible();
     // The digest is for announcements, the author is shown right under the title
     expect(screen.queryByText('Article digest')).not.toBeInTheDocument();
-    expect(title.nextElementSibling).toContainElement(screen.getByRole('link', { name: 'David' }));
-    expect(screen.getByRole('link', { name: 'David' })).toHaveAttribute('href', '/david/articles');
+    expect(title.nextElementSibling).toContainElement(screen.getByRole('link', { name: 'You' }));
+    expect(screen.getByRole('link', { name: 'You' })).toHaveAttribute('href', '/david/articles');
+    expect(screen.getByRole('link', { name: 'Profile picture of david' })).toHaveAttribute(
+      'href',
+      '/david/articles',
+    );
     expect(screen.getByRole('link', { name: '@alice' })).toHaveAttribute('href', '/alice');
     expect(screen.queryByRole('link', { name: 'Unsafe' })).not.toBeInTheDocument();
     expect(screen.getByText('world').tagName).toBe('STRONG');
@@ -675,6 +690,25 @@ Video **caption**
       });
 
     const post = { id: 'post-id', shortId: 'abc', createdAt: '1761658642562' };
+
+    it.each([
+      [DISPLAYNAMES_DISPLAYNAME, 'David'],
+      [DISPLAYNAMES_BOTH, 'David (david)'],
+      [DISPLAYNAMES_USERNAME, 'david'],
+    ])('shows the author name with the display option %d as "%s"', async (displayOption, name) => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      renderPage('/articles/article-id', { userId: 'other-id', displayNames: { displayOption } });
+
+      expect(await screen.findByRole('link', { name })).toHaveAttribute('href', '/david/articles');
+    });
+
+    it('shows the user card when hovering over the author name', async () => {
+      mockArticle({ postId: 'post-id' }, [post]);
+      renderPage('/articles/article-id', { userId: 'other-id' });
+
+      fireEvent.mouseEnter(await screen.findByRole('link', { name: 'David' }));
+      expect(await screen.findByText('Card of david')).toBeInTheDocument();
+    });
 
     it.each([
       // The post is published at 2025-10-28T13:37:22Z
@@ -1233,10 +1267,10 @@ Video **caption**
   });
 
   it.each([
-    ['[x](/path)', '/path'],
-    ['[x](path?q=1)', 'path?q=1'],
-    ['[x][ref]\n\n[ref]: /path "Title"', '/path'],
-  ])('navigates relative links through the router: %s', (source, to) => {
+    ['[x](/path)', '/path', '/path'],
+    ['[x](path?q=1)', 'path?q=1', '/articles/path?q=1'],
+    ['[x][ref]\n\n[ref]: /path "Title"', '/path', '/path'],
+  ])('navigates relative links through the router: %s', (source, href, pushed) => {
     const history = createMemoryHistory({ initialEntries: ['/articles/article-id'] });
     const push = vi.spyOn(history, 'push');
     let prevented;
@@ -1253,12 +1287,12 @@ Video **caption**
       </div>,
     );
     const link = screen.getByRole('link', { name: 'x' });
-    expect(link).toHaveAttribute('href', to);
+    expect(link).toHaveAttribute('href', href);
     if (source.includes('Title')) {
       expect(link).toHaveAttribute('title', 'Title');
     }
     fireEvent.click(link);
-    expect(push).toHaveBeenCalledExactlyOnceWith(to);
+    expect(push).toHaveBeenCalledExactlyOnceWith(pushed);
     expect(prevented).toBe(true);
   });
 

@@ -1,31 +1,32 @@
+@use '../../../styles/shared/mixins';
 @use '../../../styles/helvetica/dark-vars.scss';
 
 .topic {
-  margin-bottom: 20px;
+  margin-bottom: mixins.rem(20px);
 }
 
 .createAction {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: mixins.rem(10px);
+  margin-bottom: mixins.rem(16px);
 }
 
 .section {
   & + .section {
-    margin-top: 24px;
+    margin-top: mixins.rem(24px);
   }
 }
 
 .sectionHeading {
   border-bottom: 1px solid #ddd;
   color: #555;
-  font-size: 16px;
+  font-size: mixins.rem(16px);
   font-weight: normal;
   line-height: 1.3;
-  margin: 0 0 12px;
-  padding-bottom: 6px;
+  margin: 0 0 mixins.rem(12px);
+  padding-bottom: mixins.rem(6px);
 
   :global(.dark-theme) & {
     border-bottom-color: dark-vars.$separator-color;
@@ -36,7 +37,7 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: mixins.rem(12px);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -45,7 +46,7 @@
 .card {
   background-color: #fff;
   border: 1px solid #ddd;
-  border-radius: 6px;
+  border-radius: mixins.rem(6px);
   display: flex;
   flex-direction: column;
   transition:
@@ -69,36 +70,36 @@
 
 .cardIcon {
   flex: none;
-  font-size: 16px;
-  margin-top: 4px;
+  font-size: mixins.rem(16px);
+  margin-top: mixins.rem(4px);
   opacity: 0.55;
   text-align: center;
-  width: 20px;
+  width: mixins.rem(20px);
 }
 
 .cardEmoji {
   flex: none;
-  font-size: 17px;
+  font-size: mixins.rem(17px);
   line-height: 1.3;
   text-align: center;
-  width: 20px;
+  width: mixins.rem(20px);
 }
 
 .cardBody {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 6px;
+  gap: mixins.rem(6px);
   min-width: 0;
 }
 
 .cardLink {
   align-items: flex-start;
-  border-radius: 5px 5px 0 0;
+  border-radius: mixins.rem(5px) mixins.rem(5px) 0 0;
   color: inherit;
   display: flex;
-  gap: 12px;
-  padding: 14px 16px 12px;
+  gap: mixins.rem(12px);
+  padding: mixins.rem(14px) mixins.rem(16px) mixins.rem(12px);
   text-decoration: none;
   transition: background-color 0.15s ease;
 
@@ -127,7 +128,7 @@
 
 .cardTitle {
   color: #444;
-  font-size: 17px;
+  font-size: mixins.rem(17px);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -139,7 +140,7 @@
 
 .cardDigest {
   color: #555;
-  font-size: 14px;
+  font-size: mixins.rem(14px);
   line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
@@ -152,12 +153,12 @@
 .cardFooter {
   align-items: center;
   background-color: rgb(127 127 127 / 0.05);
-  border-radius: 0 0 5px 5px;
+  border-radius: 0 0 mixins.rem(5px) mixins.rem(5px);
   border-top: 1px solid rgb(127 127 127 / 0.2);
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 6px 16px;
+  gap: mixins.rem(6px) mixins.rem(12px);
+  padding: mixins.rem(6px) mixins.rem(16px);
 
   :global(.dark-theme) & {
     background-color: rgb(127 127 127 / 0.08);
@@ -168,15 +169,15 @@
 .cardTags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: mixins.rem(6px);
 }
 
 .cardTag {
   background: rgb(127 127 127 / 0.12);
   border-radius: 999px;
-  font-size: 12px;
+  font-size: mixins.rem(14px);
   line-height: 1.4;
-  padding: 2px 9px;
+  padding: mixins.rem(2px) mixins.rem(9px);
   text-decoration: none;
 
   &:hover,
@@ -191,8 +192,8 @@
   color: #666;
   display: flex;
   flex-wrap: wrap;
-  font-size: 12px;
-  gap: 0 5px;
+  font-size: mixins.rem(14px);
+  gap: 0 mixins.rem(5px);
 
   .cardTags + & {
     margin-left: auto;
@@ -206,7 +207,7 @@
 .cardAuthor {
   align-items: center;
   display: inline-flex;
-  gap: 5px;
+  gap: mixins.rem(5px);
 }
 
 .cardAuthorAvatar {
@@ -218,34 +219,34 @@
 }
 
 .topicTitle {
-  font-size: 26px;
+  font-size: mixins.rem(26px);
   line-height: 1.2;
-  margin: 0 0 6px;
+  margin: 0 0 mixins.rem(6px);
 }
 
 .topicLinks {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: mixins.rem(4px) mixins.rem(8px);
   margin: 0;
   opacity: 0.8;
 }
 
 .emptyState {
-  max-width: 560px;
-  padding: 8px 0 16px;
+  max-width: mixins.rem(560px);
+  padding: mixins.rem(8px) 0 mixins.rem(16px);
 }
 
 .emptyTitle {
-  font-size: 20px;
+  font-size: mixins.rem(20px);
   line-height: 1.3;
-  margin: 0 0 12px;
+  margin: 0 0 mixins.rem(12px);
 }
 
 .emptyActions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 16px;
+  gap: mixins.rem(12px);
+  margin-top: mixins.rem(16px);
 }

@@ -1,17 +1,18 @@
 @use '../../../styles/helvetica/dark-vars.scss';
+@use '../../../styles/shared/mixins';
 
 .article {
   margin: 0 auto;
-  max-width: 760px;
-  padding: 8px 0 24px;
+  max-width: mixins.rem(760px);
+  padding: mixins.rem(8px) 0 mixins.rem(24px);
 }
 
 .title {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  font-size: 32px;
-  gap: 10px;
+  font-size: mixins.rem(32px);
+  gap: mixins.rem(10px);
   line-height: 1.2;
   margin: 0;
 }
@@ -21,10 +22,10 @@
   border: 1px solid rgb(127 127 127 / 0.3);
   border-radius: 999px;
   color: #666;
-  font-size: 12px;
+  font-size: mixins.rem(12px);
   font-weight: 600;
   line-height: 1.4;
-  padding: 2px 9px;
+  padding: mixins.rem(2px) mixins.rem(9px);
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-lighter;
@@ -34,8 +35,8 @@
 .header {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 24px;
+  gap: mixins.rem(10px);
+  margin-bottom: mixins.rem(24px);
 }
 
 .commentsAndLikes {
@@ -56,8 +57,8 @@
   border-bottom: 1px solid rgb(127 127 127 / 0.2);
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding-bottom: 12px;
+  gap: mixins.rem(8px) mixins.rem(12px);
+  padding-bottom: mixins.rem(12px);
 }
 
 .comments {
@@ -68,7 +69,7 @@
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: mixins.rem(8px) mixins.rem(12px);
 }
 
 .metaInfo {
@@ -76,7 +77,7 @@
   color: #666;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: mixins.rem(6px);
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;
@@ -95,7 +96,7 @@
 .actions {
   align-items: center;
   display: flex;
-  gap: 6px;
+  gap: mixins.rem(6px);
   margin-left: auto;
 }
 
@@ -103,25 +104,25 @@
   align-items: center;
   display: inline-flex;
   justify-content: center;
-  min-height: 30px;
-  min-width: 30px;
-  padding-left: 7px;
-  padding-right: 7px;
+  min-height: mixins.rem(30px);
+  min-width: mixins.rem(30px);
+  padding-left: mixins.rem(7px);
+  padding-right: mixins.rem(7px);
 
   svg {
-    height: 14px;
-    width: 14px;
+    height: mixins.rem(14px);
+    width: mixins.rem(14px);
   }
 }
 
-.authorLink {
+.author {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: mixins.rem(8px);
 }
 
 .body {
-  font-size: 16px;
+  font-size: mixins.rem(16px);
   line-height: 1.6;
   overflow-wrap: anywhere;
 
@@ -163,7 +164,7 @@
   }
 
   figcaption {
-    margin-top: 4px;
+    margin-top: mixins.rem(4px);
   }
 
   table {
@@ -206,9 +207,9 @@
 
 .toc {
   border: 1px solid rgb(127 127 127 / 0.4);
-  border-radius: 4px;
-  margin-bottom: 24px;
-  padding: 8px 12px;
+  border-radius: mixins.rem(4px);
+  margin-bottom: mixins.rem(24px);
+  padding: mixins.rem(8px) mixins.rem(12px);
 
   summary {
     cursor: pointer;
@@ -217,7 +218,7 @@
 
   ul {
     list-style: none;
-    margin: 8px 0 0;
+    margin: mixins.rem(8px) 0 0;
     padding: 0;
   }
 
@@ -279,7 +280,7 @@
   }
 
   > figcaption {
-    margin-top: 4px;
+    margin-top: mixins.rem(4px);
   }
 }
 
@@ -320,18 +321,18 @@
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: mixins.rem(6px);
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 mixins.rem(12px);
   padding: 0;
 
   a {
     background: rgb(127 127 127 / 0.12);
     border-radius: 999px;
     display: inline-block;
-    font-size: 13px;
+    font-size: mixins.rem(13px);
     line-height: 1.4;
-    padding: 2px 10px;
+    padding: mixins.rem(2px) mixins.rem(10px);
     text-decoration: none;
 
     &:hover,
@@ -343,6 +344,6 @@
 
 @media (max-width: 480px) {
   .title {
-    font-size: 28px;
+    font-size: mixins.rem(28px);
   }
 }
