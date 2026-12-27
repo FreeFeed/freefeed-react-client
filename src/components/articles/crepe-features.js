@@ -8,8 +8,14 @@ import { topBar } from '@milkdown/crepe/feature/top-bar';
 import { linkTooltipAPI } from '@milkdown/kit/component/link-tooltip';
 import { editorStateOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
-import { headingKeymap, linkSchema, listItemKeymap } from '@milkdown/kit/preset/commonmark';
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
+import {
+  codeBlockSchema,
+  headingKeymap,
+  linkSchema,
+  listItemKeymap,
+  paragraphSchema,
+} from '@milkdown/kit/preset/commonmark';
+import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import { faImage, faImages, faPlayCircle } from '@fortawesome/free-regular-svg-icons';
@@ -197,6 +203,42 @@ export function addArticleFeatures(crepe, openMediaForm) {
               }
             }
             defaultRun(ctx);
+          };
+        }
+        const codeBlockItem = builder
+          .getGroup('block')
+          .group.items.find(({ key }) => key === 'code-block');
+        if (codeBlockItem) {
+          const defaultRun = codeBlockItem.onRun;
+          codeBlockItem.onRun = (ctx) => {
+            const view = ctx.get(editorViewCtx);
+            const { state } = view;
+            const { $from, $to } = state.selection;
+            if (!$from.sameParent($to) || $from.parent.type !== codeBlockSchema.type(ctx)) {
+              defaultRun(ctx);
+              return;
+            }
+            const paragraphType = paragraphSchema.type(ctx);
+            const lines = $from.parent.textContent.split('\n');
+            const nodes = lines.map((line) =>
+              paragraphType.create(null, line ? state.schema.text(line) : null),
+            );
+            const blockStart = $from.before();
+            const mapPos = (pos) => {
+              let offset = pos - $from.start();
+              let mapped = blockStart;
+              for (let i = 0; i < lines.length - 1 && offset > lines[i].length; i++) {
+                offset -= lines[i].length + 1;
+                mapped += nodes[i].nodeSize;
+              }
+              return mapped + 1 + offset;
+            };
+            const anchor = mapPos(state.selection.anchor);
+            const head = mapPos(state.selection.head);
+            const tr = state.tr.replaceWith(blockStart, $from.after(), nodes);
+            tr.setSelection(TextSelection.create(tr.doc, anchor, head));
+            view.dispatch(tr.scrollIntoView());
+            view.focus();
           };
         }
         // Crepe's top bar does not provide accessible names or tooltips for its buttons.

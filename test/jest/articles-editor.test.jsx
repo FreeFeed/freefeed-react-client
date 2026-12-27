@@ -2018,5 +2018,57 @@ inline ![external](https://outside.example/inline.png)
         someProp.mockRestore();
       }
     });
+
+    it('toggles a paragraph to a code block and back with Ctrl+Alt+C', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n\nAfter\n', someProp);
+        await setSel(view, findPos(view.state.doc, 'Alpha', 2));
+        await key(visual, 'c', 'KeyC', ctrlAlt);
+        expect(visual.querySelector('pre').textContent).toBe('Alpha');
+        await key(visual, 'c', 'KeyC', ctrlAlt);
+        expect(visual.querySelector('pre')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Alpha',
+          'After',
+        ]);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('toggles a code block back to paragraphs from the top bar and undoes', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual(
+          'Intro\n\n```\nabcdef\nx\n```\n\nOutro\n',
+          someProp,
+        );
+        await setSel(view, findPos(view.state.doc, 'x', 1), findPos(view.state.doc, 'abcdef', 5));
+        await act(async () =>
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'code block', exact: true })),
+        );
+        expect(visual.querySelector('pre')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Intro',
+          'abcdef',
+          'x',
+          'Outro',
+        ]);
+        const { $anchor, $head } = view.state.selection;
+        expect([$anchor.parent.textContent, $anchor.parentOffset]).toEqual(['x', 1]);
+        expect([$head.parent.textContent, $head.parentOffset]).toEqual(['abcdef', 5]);
+        await key(visual, 'z', 'KeyZ', { ctrlKey: true });
+        expect(visual.querySelector('pre').textContent.trim()).toBe('abcdef\nx');
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Intro',
+          'Outro',
+        ]);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
   });
 });

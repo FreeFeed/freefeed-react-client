@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ctrl+K` and the Link toolbar button in the visual article editor now open the
   link editor when the cursor is inside a link, instead of clearing the link
   format at the cursor.
+- Pressing `Ctrl+Alt+C` or the Code Block toolbar button in the visual article
+  editor while the cursor is inside a code block now converts it back to
+  paragraphs instead of leaving it as a code block.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed
