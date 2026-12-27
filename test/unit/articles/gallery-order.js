@@ -43,10 +43,24 @@ describe('Gallery image order', () => {
     expect(removeGalleryImage(source, order[2])).toBe(source.replace(`${third}\n`, ''));
   });
 
-  it('preserves an empty gallery and its common caption after removing the last image', () => {
+  it('removes the gallery and its common caption after removing the last image', () => {
     const oneImage = `<Gallery>\n${first}\n</Gallery>\nCommon **caption**`;
-    expect(removeGalleryImage(oneImage, oneImage.indexOf(first))).toBe(
-      '<Gallery>\n</Gallery>\nCommon **caption**',
+    expect(removeGalleryImage(oneImage, oneImage.indexOf(first))).toBe('');
+  });
+
+  it('keeps the gallery and its common caption when non-image content remains', () => {
+    const gallery = `<Gallery>\n${first}\n\nKeep me\n</Gallery>\nCommon **caption**`;
+    expect(removeGalleryImage(gallery, gallery.indexOf(first))).toBe(
+      '<Gallery>\n\nKeep me\n</Gallery>\nCommon **caption**',
+    );
+  });
+
+  it('removes only the gallery whose last image was removed', () => {
+    const oneImage = `<Gallery>\n${first}\n</Gallery>\nCommon **caption**`;
+    const other = `<Gallery>\n${second}\n\n${third}\n</Gallery>\nOther **caption**`;
+    const doc = `Before\n\n${oneImage}\n\nBetween\n\n${other}\n\nAfter`;
+    expect(removeGalleryImage(doc, doc.indexOf(first))).toBe(
+      `Before\n\n\nBetween\n\n${other}\n\nAfter`,
     );
   });
 

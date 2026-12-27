@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.150.0] - Not released
+### Fixed
+- The source mode toolbar in the article editor now stays pinned to the top of
+  the viewport while scrolling, like the visual mode toolbar.
+- Applying the Verse toolbar button or `Ctrl+Alt+V` in the visual article editor
+  to a selection of multiple paragraphs now converts them into a single verse
+  block instead of inserting an empty verse block after the selection; in
+  source mode it now wraps the selected text in a verse block instead of
+  replacing it with an empty one.
+- `Ctrl+Alt+7` and `Ctrl+Alt+8` in the visual article editor now toggle ordered
+  and bulleted lists for the selection instead of wrapping all selected
+  paragraphs into a single list item.
+- `Ctrl+K` and the Link toolbar button in the visual article editor now open the
+  link editor when the cursor is inside a link, instead of clearing the link
+  format at the cursor.
+- Pressing `Ctrl+Alt+C` or the Code Block toolbar button in the visual article
+  editor while the cursor is inside a code block now converts it back to
+  paragraphs instead of leaving it as a code block.
+- Removing the last image from a gallery, or clearing a media block's Markdown,
+  in the visual article editor now removes the empty gallery or media block
+  instead of leaving it behind.
+- In the visual article editor, keyboard navigation no longer scrolls the caret
+  behind the sticky top bar, hiding the first lines of the article.
+- `Ctrl+Shift+B` in the visual article editor now toggles a blockquote on and off
+  like the Quote toolbar button instead of wrapping the paragraph in nested
+  blockquotes.
+
 ## [1.149.3] - 2026-12-25
 ### Fixed
 - After signing in, the user can only be redirected to pages of the same site.

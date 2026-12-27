@@ -7,17 +7,27 @@ import attachmentStyles from '../post/attachments/visual/visual.module.scss';
 export function removeGalleryImage(source, imageFrom) {
   const objects = parseArticleObjects(source);
   const image = objects.find(({ type, from }) => type === 'image' && from === imageFrom);
-  if (
-    !image ||
-    !objects.some(
+  const gallery =
+    image &&
+    objects.find(
       ({ type, contentFrom, contentTo }) =>
         type === 'gallery' && image.from >= contentFrom && image.to <= contentTo,
-    )
-  ) {
+    );
+  if (!image || !gallery) {
     return source;
   }
   const end = image.caption?.to ?? image.to;
-  return source.slice(0, image.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));
+  const cutEnd = end + (source[end] === '\n' ? 1 : 0);
+  const removed = source.slice(0, image.from) + source.slice(cutEnd);
+  const remaining = removed.slice(gallery.contentFrom, gallery.contentTo - (cutEnd - image.from));
+  if (!remaining.trim()) {
+    const galleryEnd = gallery.caption?.to ?? gallery.to;
+    return (
+      source.slice(0, gallery.from) +
+      source.slice(galleryEnd + (source[galleryEnd] === '\n' ? 1 : 0))
+    );
+  }
+  return removed;
 }
 
 export function reorderGallery(source, galleryFrom, order) {

@@ -5,10 +5,19 @@ import { listItem } from '@milkdown/crepe/feature/list-item';
 import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
-import { editorStateOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
+import { linkTooltipAPI } from '@milkdown/kit/component/link-tooltip';
+import { editorStateOptionsCtx, editorViewCtx, rootCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
-import { headingKeymap, listItemKeymap } from '@milkdown/kit/preset/commonmark';
-import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
+import {
+  blockquoteKeymap,
+  codeBlockSchema,
+  headingKeymap,
+  linkSchema,
+  listItemKeymap,
+  paragraphSchema,
+} from '@milkdown/kit/preset/commonmark';
+import { getMarkRange } from '@milkdown/kit/prose';
+import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import { faImage, faImages, faPlayCircle } from '@fortawesome/free-regular-svg-icons';
@@ -71,6 +80,99 @@ export const MEDIA_ITEMS = [
 
 const isEmpty = (node, type) => node?.type.name === type && node.content.size === 0;
 const isEmptyDoc = (doc) => doc.childCount === 1 && isEmpty(doc.firstChild, 'paragraph');
+
+// Converts the code blocks touched by the selection into paragraphs (one per line).
+// Returns false when the selection is not entirely inside code blocks.
+function replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType) {
+  const { state } = view;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  let blocks;
+  let nodeSelection = false;
+  if (selection.node?.type === codeBlockType) {
+    nodeSelection = true;
+    blocks = [{ pos: selection.from, node: selection.node }];
+  } else if (selection.empty) {
+    if ($from.parent.type !== codeBlockType) {
+      return false;
+    }
+    blocks = [{ pos: $from.before(), node: $from.parent }];
+  } else {
+    const end =
+      $to.parentOffset === 0 && $to.parent.type !== codeBlockType
+        ? Math.max(selection.from, selection.to - 1)
+        : selection.to;
+    blocks = [];
+    let valid = true;
+    state.doc.nodesBetween(selection.from, end, (node, pos) => {
+      if (!node.isTextblock) {
+        return;
+      }
+      if (node.type !== codeBlockType) {
+        valid = false;
+        return;
+      }
+      blocks.push({ pos, node });
+    });
+    if (!valid || blocks.length === 0) {
+      return false;
+    }
+  }
+
+  const ranges = [];
+  let delta = 0;
+  for (const block of blocks) {
+    const lines = block.node.textContent.split('\n');
+    const nodes = lines.map((line) =>
+      paragraphType.create(null, line ? state.schema.text(line) : null),
+    );
+    const newSize = nodes.reduce((size, node) => size + node.nodeSize, 0);
+    ranges.push({
+      oldStart: block.pos,
+      oldEnd: block.pos + block.node.nodeSize,
+      newStart: block.pos + delta,
+      newSize,
+      lines,
+      nodes,
+      contentSize: block.node.content.size,
+    });
+    delta += newSize - block.node.nodeSize;
+  }
+
+  const mapPos = (pos) => {
+    let shift = 0;
+    for (const range of ranges) {
+      if (pos <= range.oldStart) {
+        return pos + shift;
+      }
+      if (pos >= range.oldEnd) {
+        shift += range.newSize - (range.oldEnd - range.oldStart);
+        continue;
+      }
+      let offset = Math.min(Math.max(0, pos - range.oldStart - 1), range.contentSize);
+      let mapped = range.newStart;
+      for (let i = 0; i < range.lines.length - 1 && offset > range.lines[i].length; i++) {
+        offset -= range.lines[i].length + 1;
+        mapped += range.nodes[i].nodeSize;
+      }
+      return mapped + 1 + offset;
+    }
+    return pos + shift;
+  };
+
+  const anchor = nodeSelection ? selection.from + 1 : mapPos(selection.anchor);
+  const head = nodeSelection ? anchor : mapPos(selection.head);
+
+  const tr = state.tr;
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    tr.replaceWith(ranges[i].oldStart, ranges[i].oldEnd, ranges[i].nodes);
+  }
+  tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
 
 // Placeholders of the article title and text. An empty document shows both (the
 // 'article-empty' class), and the text typed into it becomes the title.
@@ -147,6 +249,35 @@ export function addArticleFeatures(crepe, openMediaForm) {
             onRun: () => openMediaForm(type),
           });
         }
+        const linkItem = builder.getGroup('insert').group.items.find(({ key }) => key === 'link');
+        if (linkItem) {
+          const defaultRun = linkItem.onRun;
+          linkItem.onRun = (ctx) => {
+            const { state } = ctx.get(editorViewCtx);
+            if (state.selection.empty) {
+              const range = getMarkRange(state.selection.$from, linkSchema.type(ctx));
+              if (range) {
+                ctx.get(linkTooltipAPI.key).editLink(range.mark, range.from, range.to);
+                return;
+              }
+            }
+            defaultRun(ctx);
+          };
+        }
+        const codeBlockItem = builder
+          .getGroup('block')
+          .group.items.find(({ key }) => key === 'code-block');
+        if (codeBlockItem) {
+          const defaultRun = codeBlockItem.onRun;
+          codeBlockItem.onRun = (ctx) => {
+            const view = ctx.get(editorViewCtx);
+            const codeBlockType = codeBlockSchema.type(ctx);
+            const paragraphType = paragraphSchema.type(ctx);
+            if (!replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType)) {
+              defaultRun(ctx);
+            }
+          };
+        }
         // Crepe's top bar does not provide accessible names or tooltips for its buttons.
         for (const group of builder.build()) {
           for (const item of group.items) {
@@ -187,6 +318,14 @@ export function addArticleFeatures(crepe, openMediaForm) {
         shortcuts: ['Backspace'],
       },
     }));
+    // Built-in Mod-Shift-b wraps instead of toggling; article shortcuts own the binding.
+    ctx.update(blockquoteKeymap.key, (keymap) => ({
+      ...keymap,
+      WrapInBlockquote: {
+        ...keymap.WrapInBlockquote,
+        shortcuts: [],
+      },
+    }));
     const shortcutPlugin = new Plugin({
       key: new PluginKey('ARTICLE_SHORTCUTS'),
       props: {
@@ -204,12 +343,38 @@ export function addArticleFeatures(crepe, openMediaForm) {
         },
       },
     });
-    // Append after Milkdown's keymap plugin so built-in bindings run first with no duplicate.
+    // Keeps the caret from hiding behind the sticky top bar when keyboard navigation scrolls it into view.
+    const stickyToolbarScrollPlugin = new Plugin({
+      key: new PluginKey('ARTICLE_STICKY_TOOLBAR_SCROLL'),
+      view: () => ({
+        update: (nextView, prevState) => {
+          if (nextView.state.selection.eq(prevState.selection) || !nextView.hasFocus()) {
+            return;
+          }
+          const topBar = ctx.get(rootCtx)?.querySelector('.milkdown-top-bar');
+          const barRect = topBar?.getBoundingClientRect();
+          if (!barRect || barRect.height <= 0 || barRect.top > 1) {
+            return;
+          }
+          let caretRect;
+          try {
+            caretRect = nextView.coordsAtPos(nextView.state.selection.head);
+          } catch {
+            return;
+          }
+          const minTop = barRect.bottom + 8;
+          if (caretRect.top < minTop) {
+            window.scrollBy(0, caretRect.top - minTop);
+          }
+        },
+      }),
+    });
+    // ProseMirror checks handleKeyDown in plugin order; prepend so article shortcuts win over Milkdown's keymap.
     ctx.update(editorStateOptionsCtx, (override) => (options) => {
       const next = override(options);
       return {
         ...next,
-        plugins: [...(next.plugins ?? []), shortcutPlugin],
+        plugins: [shortcutPlugin, stickyToolbarScrollPlugin, ...(next.plugins ?? [])],
       };
     });
   });
