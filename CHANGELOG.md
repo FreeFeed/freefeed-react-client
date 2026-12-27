@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The source mode toolbar in the article editor now stays pinned to the top of
   the viewport while scrolling, like the visual mode toolbar.
+- `Ctrl+Alt+7` and `Ctrl+Alt+8` in the visual article editor now toggle ordered
+  and bulleted lists for the selection instead of wrapping all selected
+  paragraphs into a single list item.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed

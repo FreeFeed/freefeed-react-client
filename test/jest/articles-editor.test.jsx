@@ -1792,6 +1792,33 @@ inline ![external](https://outside.example/inline.png)
       }
     });
 
+    it('toggles lists across multiple selected paragraphs with Ctrl+Alt+7 and Ctrl+Alt+8', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n\nBeta\n\nGamma\n', someProp);
+        const paragraphs = () =>
+          [...visual.querySelectorAll('p')].map((p) => p.textContent).filter(Boolean);
+        const selectAll = () =>
+          setSel(view, findPos(view.state.doc, 'Alpha'), findPos(view.state.doc, 'Gamma', 5));
+
+        await selectAll();
+        await key(visual, '7', 'Digit7', ctrlAlt);
+        expect(texts(visual.querySelector('ol'))).toEqual(['Alpha', 'Beta', 'Gamma']);
+        expect(visual.querySelector('ul')).toBeNull();
+        await key(visual, '7', 'Digit7', ctrlAlt);
+        expect(visual.querySelector('ol')).toBeNull();
+        expect(paragraphs()).toEqual(['Alpha', 'Beta', 'Gamma']);
+
+        await selectAll();
+        await key(visual, '8', 'Digit8', ctrlAlt);
+        expect(texts(visual.querySelector('ul'))).toEqual(['Alpha', 'Beta', 'Gamma']);
+        expect(visual.querySelector('ol')).toBeNull();
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
     it('reorders ordered list items with Alt+Shift+ArrowDown and updates labels', async () => {
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       try {

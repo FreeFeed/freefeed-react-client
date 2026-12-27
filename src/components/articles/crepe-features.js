@@ -204,12 +204,12 @@ export function addArticleFeatures(crepe, openMediaForm) {
         },
       },
     });
-    // Append after Milkdown's keymap plugin so built-in bindings run first with no duplicate.
+    // Prepend before Milkdown's keymap plugin so article shortcuts run first, matching toolbar commands.
     ctx.update(editorStateOptionsCtx, (override) => (options) => {
       const next = override(options);
       return {
         ...next,
-        plugins: [...(next.plugins ?? []), shortcutPlugin],
+        plugins: [shortcutPlugin, ...(next.plugins ?? [])],
       };
     });
   });
