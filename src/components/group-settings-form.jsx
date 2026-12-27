@@ -6,10 +6,12 @@ import { find } from 'lodash-es';
 
 import { disableBansInGroup, enableBansInGroup, updateGroup } from '../redux/action-creators';
 import { doSequence, initialAsyncState } from '../redux/async-helpers';
+import { screenNameProblem } from '../utils/name-length';
 import { PreventPageLeaving } from './prevent-page-leaving';
 import { Throbber } from './throbber';
 import { privacyFlagsToString, privacyStringToFlags } from './settings/forms/privacy';
-import { shouldBe, errorMessage, groupErrClass, RadioInput, CheckboxInput } from './form-utils';
+import { groupErrClass, RadioInput, CheckboxInput } from './form-utils';
+import { NameInput, ScreenNameHint, nameGroupClass } from './name-fields';
 import styles from './settings/forms/forms.module.scss';
 import settingsStyles from './settings/settings.module.scss';
 
@@ -51,16 +53,16 @@ export default function GroupSettingsForm({ username }) {
       <PreventPageLeaving prevent={form.dirty} />
 
       <section className={settingsStyles.formSection}>
-        <div className={groupErrClass(screenName)}>
+        <div className={nameGroupClass(screenName)}>
           <label htmlFor="screenname-input">Display name</label>
-          <input
+          <NameInput
+            field={screenName}
             id="screenname-input"
             className="form-control wider-input"
-            type="text"
             autoComplete="name"
-            {...screenName.input}
+            aria-describedby="screenname-hint"
           />
-          {errorMessage(screenName)}
+          <ScreenNameHint field={screenName} id="screenname-hint" />
         </div>
 
         <div className={groupErrClass(description)}>
@@ -178,13 +180,7 @@ function initialValues(group) {
 
 function validate(values) {
   const errors = {};
-  errors.screenName = shouldBe(
-    /^.{3,25}$/i.test(values.screenName.trim()),
-    <>
-      {values.screenName.trim()} is not a valid display name.
-      <br /> The length should be from 3 to 25 characters.
-    </>,
-  );
+  errors.screenName = screenNameProblem(values.screenName);
   return errors;
 }
 

@@ -7,13 +7,17 @@ import isEmail from 'validator/lib/isEmail';
 import { useField, useForm } from 'react-final-form-hooks';
 
 import { signUp } from '../redux/action-creators';
+import { screenNameProblem, usernameProblem } from '../utils/name-length';
 import { FieldsetWrapper } from './fieldset-wrapper';
 import { providerTitle, useExtAuthProviders } from './ext-auth-helpers';
 import { Throbber } from './throbber';
 import { useServerInfo } from './hooks/server-info';
 import { EmailVerificationSubform } from './email-verification-subform';
+import { NameInput, ScreenNameHint, UsernameHint, nameGroupClass } from './name-fields';
 
 const captchaKey = CONFIG.captcha.siteKey;
+
+const RESERVED_USERNAME = 'reserved';
 
 const initialValues = (extProfile) => ({
   username: extProfile.username || '',
@@ -39,11 +43,11 @@ const validate =
     const shouldBe = (test, message = '') => (test ? undefined : message);
 
     const errors = {};
-    errors.username = shouldBe(/^[a-z\d]{3,25}$/i.test(values.username.trim()));
+    errors.username = usernameProblem(values.username);
     if (USERNAME_STOP_LIST.has(values.username.trim())) {
-      errors.username = 'Reserved username. Please select another one.';
+      errors.username = RESERVED_USERNAME;
     }
-    errors.screenname = shouldBe(/^.{3,25}$/i.test(values.screenname.trim()));
+    errors.screenname = screenNameProblem(values.screenname);
     errors.email = shouldBe(isEmail(values.email.trim()), 'Invalid email');
 
     if (emailVerificationEnabled && values.email.trim() !== initialEmail.trim()) {
@@ -187,36 +191,36 @@ export default memo(function SignupForm({ invitationId = null, lang = 'en' }) {
           </div>
         )}
 
-        <div className={groupErrClass(username)}>
+        <div className={nameGroupClass(username)}>
           <label htmlFor="username-input">{enRu('Username', 'Логин')}</label>
-          <input
+          <NameInput
+            field={username}
             id="username-input"
             className="form-control narrow-input"
-            type="text"
             autoFocus
-            maxLength="25"
             autoComplete="username"
-            {...username.input}
+            aria-describedby="username-hint"
           />
-          <p className="help-block">
-            {enRu(
-              'From 3 to 25 characters: latin letters a..z, digits 0..9',
-              'От 3 до 25 символов: латинские буквы a..z, цифры 0..9',
-            )}
-          </p>
-          {username.meta.error && <p className="help-block">{username.meta.error}</p>}
+          <UsernameHint field={username} id="username-hint" lang={lang} />
+          {username.meta.error === RESERVED_USERNAME && (
+            <p className="help-block">
+              {enRu(
+                'Reserved username. Please select another one.',
+                'Это имя зарезервировано. Пожалуйста, выберите другое.',
+              )}
+            </p>
+          )}
         </div>
-        <div className={groupErrClass(screenname)}>
+        <div className={nameGroupClass(screenname)}>
           <label htmlFor="screenname-input">{enRu('Display name', 'Имя')}</label>
-          <input
+          <NameInput
+            field={screenname}
             id="screenname-input"
             className="form-control narrow-input"
-            type="text"
-            maxLength="25"
             autoComplete="name"
-            {...screenname.input}
+            aria-describedby="screenname-hint"
           />
-          <p className="help-block">{enRu('From 3 to 25 characters', 'От 3 до 25 символов')}</p>
+          <ScreenNameHint field={screenname} id="screenname-hint" lang={lang} />
         </div>
         <div className={groupErrClass(email)}>
           <label htmlFor="email-input">Email</label>

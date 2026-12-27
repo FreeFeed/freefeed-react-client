@@ -1,12 +1,13 @@
-import { connect } from 'react-redux';
+import { useSelector } from 'react-redux';
 
-import { createGroup, resetGroupCreateForm } from '../redux/action-creators';
 import GroupCreateForm from './group-create-form';
 import ErrorBoundary from './error-boundary';
 import { SignInRequired } from './sign-in-required';
 
-const GroupCreate = (props) => {
-  if (!props.authenticated) {
+export default function GroupCreate() {
+  const authenticated = useSelector((state) => state.authenticated);
+
+  if (!authenticated) {
     return <SignInRequired />;
   }
 
@@ -17,26 +18,9 @@ const GroupCreate = (props) => {
           Create a group
         </div>
         <div className="box-body">
-          <GroupCreateForm
-            createGroup={props.createGroup}
-            resetGroupCreateForm={props.resetGroupCreateForm}
-            {...props.groupCreateForm}
-          />
+          <GroupCreateForm />
         </div>
       </ErrorBoundary>
     </div>
   );
-};
-
-function mapStateToProps(state) {
-  return { authenticated: state.authenticated, groupCreateForm: state.groupCreateForm };
 }
-
-function mapDispatchToProps(dispatch) {
-  return {
-    createGroup: (...args) => dispatch(createGroup(...args)),
-    resetGroupCreateForm: (...args) => dispatch(resetGroupCreateForm(...args)),
-  };
-}
-
-export default connect(mapStateToProps, mapDispatchToProps)(GroupCreate);
