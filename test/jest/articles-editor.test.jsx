@@ -1859,5 +1859,49 @@ inline ![external](https://outside.example/inline.png)
         someProp.mockRestore();
       }
     });
+
+    it('opens the link editor for a collapsed caret in a formatted link', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual(
+          '[one **two** three](https://example.com)\n',
+          someProp,
+        );
+        const linkEdit = () => document.querySelector('.milkdown-link-edit');
+        const linkInput = () => linkEdit().querySelector('input');
+        const linkHrefs = () => {
+          const hrefs = [];
+          view.state.doc.descendants((node) => {
+            const link = node.isText && node.marks.find((mark) => mark.type.name === 'link');
+            if (link) hrefs.push(link.attrs.href);
+          });
+          return hrefs;
+        };
+        const caretInLink = () => setSel(view, findPos(view.state.doc, 'two', 1));
+
+        await caretInLink();
+        await key(visual, 'k', 'KeyK', { ctrlKey: true });
+        expect(linkEdit()).toHaveAttribute('data-show', 'true');
+        await waitFor(() => expect(linkInput()).toHaveValue('https://example.com'));
+
+        const updated = 'https://updated.example';
+        await act(async () => {
+          fireEvent.input(linkInput(), { target: { value: updated } });
+          fireEvent.keyDown(linkInput(), { key: 'Enter' });
+        });
+        expect(linkHrefs()).toEqual([updated, updated, updated]);
+        expect(linkEdit()).toHaveAttribute('data-show', 'false');
+
+        await caretInLink();
+        await act(async () => {
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'link', exact: true }));
+        });
+        expect(linkEdit()).toHaveAttribute('data-show', 'true');
+        await waitFor(() => expect(linkInput()).toHaveValue(updated));
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
   });
 });

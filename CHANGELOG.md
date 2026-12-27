@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ctrl+Alt+7` and `Ctrl+Alt+8` in the visual article editor now toggle ordered
   and bulleted lists for the selection instead of wrapping all selected
   paragraphs into a single list item.
+- `Ctrl+K` and the Link toolbar button in the visual article editor now open the
+  link editor when the cursor is inside a link, instead of clearing the link
+  format at the cursor.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed

@@ -5,9 +5,10 @@ import { listItem } from '@milkdown/crepe/feature/list-item';
 import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
+import { linkTooltipAPI } from '@milkdown/kit/component/link-tooltip';
 import { editorStateOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
-import { headingKeymap, listItemKeymap } from '@milkdown/kit/preset/commonmark';
+import { headingKeymap, linkSchema, listItemKeymap } from '@milkdown/kit/preset/commonmark';
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
@@ -71,6 +72,42 @@ export const MEDIA_ITEMS = [
 
 const isEmpty = (node, type) => node?.type.name === type && node.content.size === 0;
 const isEmptyDoc = (doc) => doc.childCount === 1 && isEmpty(doc.firstChild, 'paragraph');
+
+// Finds the whole contiguous link span around a collapsed caret, including links
+// split across several inline nodes by formatting marks.
+function findLinkAtPos($pos, markType) {
+  const { parent, parentOffset: caret } = $pos;
+  if (!parent.inlineContent) {
+    return null;
+  }
+  const children = [];
+  let offset = 0;
+  parent.forEach((node) => children.push({ node, start: offset, end: (offset += node.nodeSize) }));
+  const linkAt = (node) => node?.marks.find((mark) => mark.type === markType);
+  // Prefer the node starting at the caret, then the one ending there.
+  let index = children.findIndex(({ start, end }) => start <= caret && caret < end);
+  let mark = linkAt(children[index]?.node);
+  if (!mark) {
+    index = children.findIndex(({ end }) => end === caret);
+    mark = linkAt(children[index]?.node);
+    if (!mark) {
+      return null;
+    }
+  }
+  let first = index;
+  let last = index;
+  while (first > 0 && linkAt(children[first - 1].node)?.eq(mark)) {
+    first -= 1;
+  }
+  while (last < children.length - 1 && linkAt(children[last + 1].node)?.eq(mark)) {
+    last += 1;
+  }
+  return {
+    mark,
+    from: $pos.start() + children[first].start,
+    to: $pos.start() + children[last].end,
+  };
+}
 
 // Placeholders of the article title and text. An empty document shows both (the
 // 'article-empty' class), and the text typed into it becomes the title.
@@ -146,6 +183,21 @@ export function addArticleFeatures(crepe, openMediaForm) {
                 : () => false,
             onRun: () => openMediaForm(type),
           });
+        }
+        const linkItem = builder.getGroup('insert').group.items.find(({ key }) => key === 'link');
+        if (linkItem) {
+          const defaultRun = linkItem.onRun;
+          linkItem.onRun = (ctx) => {
+            const { state } = ctx.get(editorViewCtx);
+            if (state.selection.empty) {
+              const link = findLinkAtPos(state.selection.$from, linkSchema.type(ctx));
+              if (link) {
+                ctx.get(linkTooltipAPI.key).editLink(link.mark, link.from, link.to);
+                return;
+              }
+            }
+            defaultRun(ctx);
+          };
         }
         // Crepe's top bar does not provide accessible names or tooltips for its buttons.
         for (const group of builder.build()) {
