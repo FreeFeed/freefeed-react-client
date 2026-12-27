@@ -9,6 +9,7 @@ import { linkTooltipAPI } from '@milkdown/kit/component/link-tooltip';
 import { editorStateOptionsCtx, editorViewCtx, rootCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
 import {
+  blockquoteKeymap,
   codeBlockSchema,
   headingKeymap,
   linkSchema,
@@ -349,6 +350,14 @@ export function addArticleFeatures(crepe, openMediaForm) {
         shortcuts: ['Backspace'],
       },
     }));
+    // Built-in Mod-Shift-b wraps instead of toggling; article shortcuts own the binding.
+    ctx.update(blockquoteKeymap.key, (keymap) => ({
+      ...keymap,
+      WrapInBlockquote: {
+        ...keymap.WrapInBlockquote,
+        shortcuts: [],
+      },
+    }));
     const shortcutPlugin = new Plugin({
       key: new PluginKey('ARTICLE_SHORTCUTS'),
       props: {
@@ -392,7 +401,7 @@ export function addArticleFeatures(crepe, openMediaForm) {
         },
       }),
     });
-    // Prepend before Milkdown's keymap plugin so article shortcuts run first, matching toolbar commands.
+    // ProseMirror checks handleKeyDown in plugin order; prepend so article shortcuts win over Milkdown's keymap.
     ctx.update(editorStateOptionsCtx, (override) => (options) => {
       const next = override(options);
       return {

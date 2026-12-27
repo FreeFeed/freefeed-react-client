@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of leaving it behind.
 - In the visual article editor, keyboard navigation no longer scrolls the caret
   behind the sticky top bar, hiding the first lines of the article.
+- `Ctrl+Shift+B` in the visual article editor now toggles a blockquote on and off
+  like the Quote toolbar button instead of wrapping the paragraph in nested
+  blockquotes.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed

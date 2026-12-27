@@ -2046,6 +2046,51 @@ inline ![external](https://outside.example/inline.png)
       }
     });
 
+    it('toggles a blockquote with Ctrl+Shift+B without nesting', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const quoteKey = (el, k) =>
+        act(async () => {
+          const event = new KeyboardEvent('keydown', {
+            key: k,
+            code: 'KeyB',
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          });
+          Object.defineProperty(event, 'keyCode', { value: 66 });
+          el.dispatchEvent(event);
+        });
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n', someProp);
+        await setSel(view, findPos(view.state.doc, 'Alpha', 2));
+        await quoteKey(visual, 'B');
+        expect(visual.querySelectorAll('blockquote')).toHaveLength(1);
+        expect(visual.querySelector('blockquote')).toHaveTextContent('Alpha');
+        expect(visual.querySelector('blockquote blockquote')).toBeNull();
+
+        await quoteKey(visual, 'B');
+        expect(visual.querySelector('blockquote')).toBeNull();
+        expect(visual.querySelector('p')).toHaveTextContent('Alpha');
+
+        await quoteKey(visual, 'И');
+        expect(visual.querySelectorAll('blockquote')).toHaveLength(1);
+        await quoteKey(visual, 'И');
+        expect(visual.querySelector('blockquote')).toBeNull();
+        await act(async () => unmount());
+
+        const quoted = await openVisual('> Quoted\n', someProp);
+        await setSel(quoted.view, findPos(quoted.view.state.doc, 'Quoted', 2));
+        await quoteKey(quoted.visual, 'B');
+        expect(quoted.visual.querySelector('blockquote blockquote')).toBeNull();
+        expect(quoted.visual.querySelector('blockquote')).toBeNull();
+        expect(quoted.visual.querySelector('p')).toHaveTextContent('Quoted');
+        await act(async () => quoted.unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
     it('toggles a paragraph to a code block and back with Ctrl+Alt+C', async () => {
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       try {
