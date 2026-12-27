@@ -85,6 +85,15 @@ function handleQuoteBackspace(view, event) {
   return lift(view.state, view.dispatch);
 }
 
+function isParagraphRange(doc, startIndex, endIndex, paragraphType) {
+  for (let i = startIndex; i <= endIndex; i++) {
+    if (doc.child(i).type !== paragraphType) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Chromium gets stuck moving ArrowUp off a blank line between consecutive <br>s.
 function handleVerseArrowUp(view, event) {
   if (!view.state.selection.empty && !event.shiftKey) {
@@ -378,7 +387,14 @@ export default function ArticleEditor({
   const openMediaForm = useCallback((type) => {
     if (type === 'verse') {
       if (modeRef.current === 'source') {
-        insertInSource(sourceViewRef.current, '<Verse>\n\n</Verse>', '<Verse>\n'.length);
+        const view = sourceViewRef.current;
+        const { from, to } = view ? view.state.selection.main : { from: 0, to: 0 };
+        const selected = view && from < to ? view.state.doc.sliceString(from, to) : '';
+        insertInSource(
+          view,
+          `<Verse>\n${selected}\n</Verse>`,
+          '<Verse>\n'.length + selected.length,
+        );
       } else {
         editorRef.current?.action((ctx) => {
           const view = ctx.get(editorViewCtx);
@@ -393,6 +409,33 @@ export default function ArticleEditor({
             $from.parent.type === paragraphType
           ) {
             setBlockType(verseType)(state, view.dispatch);
+          } else if (
+            $from.depth === 1 &&
+            $to.depth === 1 &&
+            $from.index(0) < $to.index(0) &&
+            isParagraphRange(state.doc, $from.index(0), $to.index(0), paragraphType)
+          ) {
+            const doc = state.doc;
+            const startIndex = $from.index(0);
+            const endIndex = $to.index(0);
+            const fromPos = $from.before(1);
+            const toPos = $to.after(1);
+            const content = [];
+            for (let i = startIndex; i <= endIndex; i++) {
+              if (i > startIndex) {
+                content.push(state.schema.nodes.hardbreak.create());
+              }
+              doc.child(i).content.forEach((node) => content.push(node));
+            }
+            const verse = verseType.create(null, Fragment.fromArray(content));
+            const tr = state.tr.replaceWith(fromPos, toPos, verse);
+            const newFrom = $from.pos;
+            const newTo = $to.pos - (endIndex - startIndex);
+            const forward = state.selection.anchor <= state.selection.head;
+            tr.setSelection(
+              TextSelection.create(tr.doc, forward ? newFrom : newTo, forward ? newTo : newFrom),
+            );
+            view.dispatch(tr.scrollIntoView());
           } else {
             const pos = $to.depth >= 1 ? $to.after(1) : $to.pos;
             const tr = state.tr.insert(pos, verseType.create());

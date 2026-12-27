@@ -1448,6 +1448,121 @@ inline ![external](https://outside.example/inline.png)
       await act(async () => unmount());
     });
 
+    it('wraps selected source lines in a verse block from the shortcut and Verse button', async () => {
+      const { unmount } = await openEditor({ value: '# Title\n\nLine one\nLine two\n' });
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      const source = sourceView();
+      const selected = 'Line one\nLine two';
+      const input = `Intro\n\n${selected}\n\nAfter\n`;
+      const from = input.indexOf(selected);
+      const expected = `Intro\n\n<Verse>\n${selected}\n</Verse>\n\nAfter\n`;
+      const caret = from + '<Verse>\n'.length + selected.length;
+      const selectLines = async () => {
+        setSource(input);
+        await act(async () => {
+          source.dispatch({ selection: { anchor: from, head: from + selected.length } });
+        });
+      };
+      const expectWrapped = () => {
+        expect(source.state.doc.toString()).toBe(expected);
+        expect(source.state.selection.main.empty).toBe(true);
+        expect(source.state.selection.main.anchor).toBe(caret);
+        expect(source.state.doc.lineAt(caret).text).toBe('Line two');
+      };
+
+      await selectLines();
+      await act(async () => {
+        fireEvent.keyDown(source.contentDOM, {
+          key: 'v',
+          code: 'KeyV',
+          ctrlKey: true,
+          altKey: true,
+        });
+      });
+      expectWrapped();
+
+      await selectLines();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verse', exact: true }));
+      });
+      expectWrapped();
+      await act(async () => unmount());
+    });
+
+    it('converts selected paragraphs into one verse, preserves selection, and undoes/redoes', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount } = await openEditor({
+          value: 'First **line**\n\nSecond line\n\n<br>\n\nThird line\n',
+        });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        visual.focus();
+        await placeCursor(visual.querySelector('p').firstChild, 0);
+        const view = someProp.mock.contexts.findLast((context) => context.dom === visual);
+        const findPos = (text, offset = 0) => {
+          let found = -1;
+          view.state.doc.descendants((node, pos) => {
+            const index = node.isText ? node.text.indexOf(text) : -1;
+            if (found === -1 && index !== -1) found = pos + index + offset;
+            return found === -1;
+          });
+          return found;
+        };
+        await act(async () => {
+          view.dispatch(
+            view.state.tr.setSelection(
+              TextSelection.create(view.state.doc, findPos('Third line', 5), findPos('First', 2)),
+            ),
+          );
+        });
+        expect(view.state.selection.anchor).toBeGreaterThan(view.state.selection.head);
+
+        await act(async () => {
+          fireEvent.pointerDown(screen.getByTitle('Insert a verse block (Ctrl+Alt+V)'));
+        });
+        const verse = visual.querySelector('[data-article-verse]');
+        expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+        expect(verse).toHaveTextContent('First lineSecond lineThird line');
+        expect(verse.querySelector('strong')).toHaveTextContent('line');
+        expect(verse.querySelectorAll('br[data-type="hardbreak"]')).toHaveLength(3);
+        const selection = view.state.selection;
+        expect(selection.anchor).toBeGreaterThan(selection.head);
+        expect(selection.$anchor.parent.type.name).toBe('article_verse');
+        expect(selection.$head.parent.type.name).toBe('article_verse');
+        expect(view.state.doc.textBetween(selection.from, selection.to)).toBe(
+          'rst line\nSecond line\n\nThird',
+        );
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true });
+        });
+        expect(visual.querySelector('[data-article-verse]')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'First line',
+          'Second line',
+          '',
+          'Third line',
+        ]);
+        await act(async () => {
+          fireEvent.keyDown(visual, {
+            key: 'z',
+            code: 'KeyZ',
+            ctrlKey: true,
+            shiftKey: true,
+          });
+        });
+        expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+        expect(visual.querySelector('[data-article-verse] strong')).toHaveTextContent('line');
+        fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+        expect(sourceView().state.doc.toString()).toBe(
+          '<Verse>\nFirst **line**\nSecond line\n\nThird line\n</Verse>\n',
+        );
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
     it('moves ArrowUp off blank lines between stanzas and extends selection with Shift+ArrowUp', async () => {
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       try {

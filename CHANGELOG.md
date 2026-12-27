@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The source mode toolbar in the article editor now stays pinned to the top of
   the viewport while scrolling, like the visual mode toolbar.
+- Applying the Verse toolbar button or `Ctrl+Alt+V` in the visual article editor
+  to a selection of multiple paragraphs now converts them into a single verse
+  block instead of inserting an empty verse block after the selection; in
+  source mode it now wraps the selected text in a verse block instead of
+  replacing it with an empty one.
 - `Ctrl+Alt+7` and `Ctrl+Alt+8` in the visual article editor now toggle ordered
   and bulleted lists for the selection instead of wrapping all selected
   paragraphs into a single list item.
