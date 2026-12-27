@@ -123,8 +123,9 @@ function handleVerseArrowUp(view, event) {
   return true;
 }
 
-function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
+function MediaBlock({ source, references, controls, onChange, onRemoveImage, onRemoveNode }) {
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(null);
   const onReorderGallery = useCallback(
     (from, order) => onChange(reorderGallery(source, from, order), true),
     [source, onChange],
@@ -142,7 +143,14 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
           <button
             type="button"
             className="btn btn-default btn-xs"
-            onClick={() => setEditing(!editing)}
+            onClick={() => {
+              if (editing && !(draft ?? source).trim()) {
+                onRemoveNode();
+              } else {
+                setDraft(null);
+                setEditing(!editing);
+              }
+            }}
           >
             {editing ? 'Hide Markdown' : 'Edit Markdown'}
           </button>
@@ -150,9 +158,17 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
             <textarea
               className={`form-control ${styles.mediaSource}`}
               aria-label="Media Markdown"
-              value={source}
-              rows={Math.max(3, source.split('\n').length)}
-              onChange={(event) => onChange(event.target.value)}
+              value={draft ?? source}
+              rows={Math.max(3, (draft ?? source).split('\n').length)}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next.trim()) {
+                  setDraft(null);
+                  onChange(next);
+                } else {
+                  setDraft(next);
+                }
+              }}
             />
           )}
         </>,
@@ -202,13 +218,24 @@ function mediaView(store) {
               if (node.type.name === 'article_image') {
                 transaction.delete(position, position + node.nodeSize);
               } else if (node.type.name === 'article_gallery') {
-                transaction.setNodeMarkup(position, undefined, {
-                  ...node.attrs,
-                  source: removeGalleryImage(node.attrs.source, from),
-                });
+                const source = removeGalleryImage(node.attrs.source, from);
+                if (!source.trim()) {
+                  transaction.delete(position, position + node.nodeSize);
+                } else {
+                  transaction.setNodeMarkup(position, undefined, { ...node.attrs, source });
+                }
               } else {
                 return;
               }
+              view.dispatch(closeHistory(transaction).scrollIntoView());
+              view.focus();
+            }}
+            onRemoveNode={() => {
+              const position = getPos();
+              if (typeof position !== 'number') {
+                return;
+              }
+              const transaction = view.state.tr.delete(position, position + node.nodeSize);
               view.dispatch(closeHistory(transaction).scrollIntoView());
               view.focus();
             }}

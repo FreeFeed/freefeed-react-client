@@ -7,14 +7,25 @@ import attachmentStyles from '../post/attachments/visual/visual.module.scss';
 export function removeGalleryImage(source, imageFrom) {
   const objects = parseArticleObjects(source);
   const image = objects.find(({ type, from }) => type === 'image' && from === imageFrom);
-  if (
-    !image ||
-    !objects.some(
+  const gallery =
+    image &&
+    objects.find(
       ({ type, contentFrom, contentTo }) =>
         type === 'gallery' && image.from >= contentFrom && image.to <= contentTo,
-    )
-  ) {
+    );
+  if (!image || !gallery) {
     return source;
+  }
+  const hasOtherImage = objects.some(
+    ({ type, from, to }) =>
+      type === 'image' &&
+      from !== image.from &&
+      from >= gallery.contentFrom &&
+      to <= gallery.contentTo,
+  );
+  if (!hasOtherImage) {
+    const end = gallery.caption?.to ?? gallery.to;
+    return source.slice(0, gallery.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));
   }
   const end = image.caption?.to ?? image.to;
   return source.slice(0, image.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));

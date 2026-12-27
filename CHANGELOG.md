@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pressing `Ctrl+Alt+C` or the Code Block toolbar button in the visual article
   editor while the cursor is inside a code block now converts it back to
   paragraphs instead of leaving it as a code block.
+- Removing the last image from a gallery, or clearing a media block's Markdown,
+  in the visual article editor now removes the empty gallery or media block
+  instead of leaving it behind.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed

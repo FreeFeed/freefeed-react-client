@@ -368,19 +368,46 @@ describe('Article editor', { timeout: 20000 }, () => {
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Remove image: First' })),
     );
-    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(0));
+    await waitFor(() => expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Gallery caption' })).toBeNull();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: First' });
+    expect(visual.querySelector('[data-article-media="gallery"]')).not.toBeNull();
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
       'Common caption',
     );
-    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
-    await screen.findByRole('button', { name: 'Remove image: First' });
-    expect(visual.querySelectorAll('img')).toHaveLength(1);
     await act(async () => fireEvent.click(screen.getByText('Source')));
     const source = sourceView().state.doc.toString();
     expect(source).toContain(first);
     expect(source).not.toContain(second);
     expect(source).toContain('</Gallery>\nCommon **caption**');
     expect(source).toContain('After');
+    await act(async () => unmount());
+  });
+
+  it('removes a media block whose Markdown is cleared and restores it with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`Before\n\n![Photo](${url})\nPhoto **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await screen.findByRole('button', { name: 'Remove image: Photo' });
+    await act(async () => fireEvent.click(screen.getByText('Edit Markdown')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Media Markdown' }), {
+      target: { value: '' },
+    });
+    await act(async () => fireEvent.click(screen.getByText('Hide Markdown')));
+    expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await waitFor(() =>
+      expect(visual.querySelector('[data-article-media="image"]')).not.toBeNull(),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+      'Photo caption',
+    );
     await act(async () => unmount());
   });
 
