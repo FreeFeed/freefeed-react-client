@@ -115,6 +115,96 @@ function findLinkAtPos($pos, markType) {
   };
 }
 
+// Converts the code blocks touched by the selection into paragraphs (one per line).
+// Returns false when the selection is not entirely inside code blocks.
+function replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType) {
+  const { state } = view;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  let blocks;
+  let nodeSelection = false;
+  if (selection.node?.type === codeBlockType) {
+    nodeSelection = true;
+    blocks = [{ pos: selection.from, node: selection.node }];
+  } else if (selection.empty) {
+    if ($from.parent.type !== codeBlockType) {
+      return false;
+    }
+    blocks = [{ pos: $from.before(), node: $from.parent }];
+  } else {
+    const end = $to.parentOffset === 0 ? Math.max(selection.from, selection.to - 1) : selection.to;
+    blocks = [];
+    let valid = true;
+    state.doc.nodesBetween(selection.from, end, (node, pos) => {
+      if (!node.isTextblock) {
+        return;
+      }
+      if (node.type !== codeBlockType) {
+        valid = false;
+        return;
+      }
+      blocks.push({ pos, node });
+    });
+    if (!valid || blocks.length === 0) {
+      return false;
+    }
+  }
+
+  const ranges = [];
+  let delta = 0;
+  for (const block of blocks) {
+    const lines = block.node.textContent.split('\n');
+    const nodes = lines.map((line) =>
+      paragraphType.create(null, line ? state.schema.text(line) : null),
+    );
+    const newSize = nodes.reduce((size, node) => size + node.nodeSize, 0);
+    ranges.push({
+      oldStart: block.pos,
+      oldEnd: block.pos + block.node.nodeSize,
+      newStart: block.pos + delta,
+      newSize,
+      lines,
+      nodes,
+      contentSize: block.node.content.size,
+    });
+    delta += newSize - block.node.nodeSize;
+  }
+
+  const mapPos = (pos) => {
+    let shift = 0;
+    for (const range of ranges) {
+      if (pos <= range.oldStart) {
+        return pos + shift;
+      }
+      if (pos >= range.oldEnd) {
+        shift += range.newSize - (range.oldEnd - range.oldStart);
+        continue;
+      }
+      let offset = Math.min(Math.max(0, pos - range.oldStart - 1), range.contentSize);
+      let mapped = range.newStart;
+      for (let i = 0; i < range.lines.length - 1 && offset > range.lines[i].length; i++) {
+        offset -= range.lines[i].length + 1;
+        mapped += range.nodes[i].nodeSize;
+      }
+      return mapped + 1 + offset;
+    }
+    return pos + shift;
+  };
+
+  const anchor = nodeSelection ? selection.from + 1 : mapPos(selection.anchor);
+  const head = nodeSelection ? anchor : mapPos(selection.head);
+
+  const tr = state.tr;
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    tr.replaceWith(ranges[i].oldStart, ranges[i].oldEnd, ranges[i].nodes);
+  }
+  tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+  return true;
+}
+
 // Placeholders of the article title and text. An empty document shows both (the
 // 'article-empty' class), and the text typed into it becomes the title.
 const articlePlaceholder = $prose(
@@ -212,33 +302,11 @@ export function addArticleFeatures(crepe, openMediaForm) {
           const defaultRun = codeBlockItem.onRun;
           codeBlockItem.onRun = (ctx) => {
             const view = ctx.get(editorViewCtx);
-            const { state } = view;
-            const { $from, $to } = state.selection;
-            if (!$from.sameParent($to) || $from.parent.type !== codeBlockSchema.type(ctx)) {
-              defaultRun(ctx);
-              return;
-            }
+            const codeBlockType = codeBlockSchema.type(ctx);
             const paragraphType = paragraphSchema.type(ctx);
-            const lines = $from.parent.textContent.split('\n');
-            const nodes = lines.map((line) =>
-              paragraphType.create(null, line ? state.schema.text(line) : null),
-            );
-            const blockStart = $from.before();
-            const mapPos = (pos) => {
-              let offset = pos - $from.start();
-              let mapped = blockStart;
-              for (let i = 0; i < lines.length - 1 && offset > lines[i].length; i++) {
-                offset -= lines[i].length + 1;
-                mapped += nodes[i].nodeSize;
-              }
-              return mapped + 1 + offset;
-            };
-            const anchor = mapPos(state.selection.anchor);
-            const head = mapPos(state.selection.head);
-            const tr = state.tr.replaceWith(blockStart, $from.after(), nodes);
-            tr.setSelection(TextSelection.create(tr.doc, anchor, head));
-            view.dispatch(tr.scrollIntoView());
-            view.focus();
+            if (!replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType)) {
+              defaultRun(ctx);
+            }
           };
         }
         // Crepe's top bar does not provide accessible names or tooltips for its buttons.

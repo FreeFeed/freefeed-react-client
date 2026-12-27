@@ -2097,5 +2097,41 @@ inline ![external](https://outside.example/inline.png)
         someProp.mockRestore();
       }
     });
+
+    it('toggles code blocks back to paragraphs from the top bar across blocks and partial selections', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const clickCodeBlock = () =>
+        act(async () =>
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'code block', exact: true })),
+        );
+      const paragraphs = (visual) => [...visual.querySelectorAll('p')].map((p) => p.textContent);
+      try {
+        const first = await openVisual('First\n\nSecond\n\nAfter\n', someProp);
+        await setSel(
+          first.view,
+          findPos(first.view.state.doc, 'First'),
+          findPos(first.view.state.doc, 'Second', 6),
+        );
+        await clickCodeBlock();
+        expect(first.visual.querySelectorAll('pre')).toHaveLength(2);
+        await clickCodeBlock();
+        expect(first.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(first.visual)).toEqual(['First', 'Second', 'After']);
+        await act(async () => first.unmount());
+
+        const second = await openVisual('```\nabc\n```\n\nAfter\n', someProp);
+        await setSel(
+          second.view,
+          findPos(second.view.state.doc, 'abc'),
+          findPos(second.view.state.doc, 'After'),
+        );
+        await clickCodeBlock();
+        expect(second.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(second.visual)).toEqual(['abc', 'After']);
+        await act(async () => second.unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
   });
 });
