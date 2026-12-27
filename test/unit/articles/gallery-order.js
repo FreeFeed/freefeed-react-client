@@ -48,6 +48,13 @@ describe('Gallery image order', () => {
     expect(removeGalleryImage(oneImage, oneImage.indexOf(first))).toBe('');
   });
 
+  it('keeps the gallery and its common caption when non-image content remains', () => {
+    const gallery = `<Gallery>\n${first}\n\nKeep me\n</Gallery>\nCommon **caption**`;
+    expect(removeGalleryImage(gallery, gallery.indexOf(first))).toBe(
+      '<Gallery>\n\nKeep me\n</Gallery>\nCommon **caption**',
+    );
+  });
+
   it('removes only the gallery whose last image was removed', () => {
     const oneImage = `<Gallery>\n${first}\n</Gallery>\nCommon **caption**`;
     const other = `<Gallery>\n${second}\n\n${third}\n</Gallery>\nOther **caption**`;

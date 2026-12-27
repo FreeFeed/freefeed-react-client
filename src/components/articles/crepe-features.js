@@ -16,6 +16,7 @@ import {
   listItemKeymap,
   paragraphSchema,
 } from '@milkdown/kit/preset/commonmark';
+import { getMarkRange } from '@milkdown/kit/prose';
 import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
@@ -80,42 +81,6 @@ export const MEDIA_ITEMS = [
 const isEmpty = (node, type) => node?.type.name === type && node.content.size === 0;
 const isEmptyDoc = (doc) => doc.childCount === 1 && isEmpty(doc.firstChild, 'paragraph');
 
-// Finds the whole contiguous link span around a collapsed caret, including links
-// split across several inline nodes by formatting marks.
-function findLinkAtPos($pos, markType) {
-  const { parent, parentOffset: caret } = $pos;
-  if (!parent.inlineContent) {
-    return null;
-  }
-  const children = [];
-  let offset = 0;
-  parent.forEach((node) => children.push({ node, start: offset, end: (offset += node.nodeSize) }));
-  const linkAt = (node) => node?.marks.find((mark) => mark.type === markType);
-  // Prefer the node starting at the caret, then the one ending there.
-  let index = children.findIndex(({ start, end }) => start <= caret && caret < end);
-  let mark = linkAt(children[index]?.node);
-  if (!mark) {
-    index = children.findIndex(({ end }) => end === caret);
-    mark = linkAt(children[index]?.node);
-    if (!mark) {
-      return null;
-    }
-  }
-  let first = index;
-  let last = index;
-  while (first > 0 && linkAt(children[first - 1].node)?.eq(mark)) {
-    first -= 1;
-  }
-  while (last < children.length - 1 && linkAt(children[last + 1].node)?.eq(mark)) {
-    last += 1;
-  }
-  return {
-    mark,
-    from: $pos.start() + children[first].start,
-    to: $pos.start() + children[last].end,
-  };
-}
-
 // Converts the code blocks touched by the selection into paragraphs (one per line).
 // Returns false when the selection is not entirely inside code blocks.
 function replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType) {
@@ -134,7 +99,10 @@ function replaceCodeBlocksWithParagraphs(view, codeBlockType, paragraphType) {
     }
     blocks = [{ pos: $from.before(), node: $from.parent }];
   } else {
-    const end = $to.parentOffset === 0 ? Math.max(selection.from, selection.to - 1) : selection.to;
+    const end =
+      $to.parentOffset === 0 && $to.parent.type !== codeBlockType
+        ? Math.max(selection.from, selection.to - 1)
+        : selection.to;
     blocks = [];
     let valid = true;
     state.doc.nodesBetween(selection.from, end, (node, pos) => {
@@ -287,9 +255,9 @@ export function addArticleFeatures(crepe, openMediaForm) {
           linkItem.onRun = (ctx) => {
             const { state } = ctx.get(editorViewCtx);
             if (state.selection.empty) {
-              const link = findLinkAtPos(state.selection.$from, linkSchema.type(ctx));
-              if (link) {
-                ctx.get(linkTooltipAPI.key).editLink(link.mark, link.from, link.to);
+              const range = getMarkRange(state.selection.$from, linkSchema.type(ctx));
+              if (range) {
+                ctx.get(linkTooltipAPI.key).editLink(range.mark, range.from, range.to);
                 return;
               }
             }

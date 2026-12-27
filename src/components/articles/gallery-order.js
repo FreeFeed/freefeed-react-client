@@ -16,19 +16,18 @@ export function removeGalleryImage(source, imageFrom) {
   if (!image || !gallery) {
     return source;
   }
-  const hasOtherImage = objects.some(
-    ({ type, from, to }) =>
-      type === 'image' &&
-      from !== image.from &&
-      from >= gallery.contentFrom &&
-      to <= gallery.contentTo,
-  );
-  if (!hasOtherImage) {
-    const end = gallery.caption?.to ?? gallery.to;
-    return source.slice(0, gallery.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));
-  }
   const end = image.caption?.to ?? image.to;
-  return source.slice(0, image.from) + source.slice(end + (source[end] === '\n' ? 1 : 0));
+  const cutEnd = end + (source[end] === '\n' ? 1 : 0);
+  const removed = source.slice(0, image.from) + source.slice(cutEnd);
+  const remaining = removed.slice(gallery.contentFrom, gallery.contentTo - (cutEnd - image.from));
+  if (!remaining.trim()) {
+    const galleryEnd = gallery.caption?.to ?? gallery.to;
+    return (
+      source.slice(0, gallery.from) +
+      source.slice(galleryEnd + (source[galleryEnd] === '\n' ? 1 : 0))
+    );
+  }
+  return removed;
 }
 
 export function reorderGallery(source, galleryFrom, order) {

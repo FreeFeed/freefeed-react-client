@@ -123,9 +123,21 @@ function handleVerseArrowUp(view, event) {
   return true;
 }
 
-function MediaBlock({ source, references, controls, onChange, onRemoveImage, onRemoveNode }) {
+function MediaBlock({
+  source,
+  references,
+  controls,
+  onChange,
+  onRemoveImage,
+  onRemoveNode,
+  onDraftBlankChange,
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
+  useEffect(() => {
+    setDraft(null);
+    onDraftBlankChange?.(false);
+  }, [source, onDraftBlankChange]);
   const onReorderGallery = useCallback(
     (from, order) => onChange(reorderGallery(source, from, order), true),
     [source, onChange],
@@ -133,7 +145,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage, onR
   return (
     <>
       <ArticleBody
-        source={`${source}\n\n${references}`}
+        source={`${draft ?? source}\n\n${references}`}
         onReorderGallery={onReorderGallery}
         onRemoveImage={onRemoveImage}
         maxImageHeight={400}
@@ -148,6 +160,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage, onR
                 onRemoveNode();
               } else {
                 setDraft(null);
+                onDraftBlankChange?.(false);
                 setEditing(!editing);
               }
             }}
@@ -164,9 +177,11 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage, onR
                 const next = event.target.value;
                 if (next.trim()) {
                   setDraft(null);
+                  onDraftBlankChange?.(false);
                   onChange(next);
                 } else {
                   setDraft(next);
+                  onDraftBlankChange?.(true);
                 }
               }}
             />
@@ -178,7 +193,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage, onR
   );
 }
 
-function mediaView(store) {
+function mediaView(store, pendingRemovals) {
   return (node, view, getPos) => {
     const dom = document.createElement('figure');
     dom.className = styles.media;
@@ -202,6 +217,16 @@ function mediaView(store) {
     controls.className = styles.mediaControls;
     dom.append(preview, contentDOM, controls);
     const root = createRoot(preview);
+    const removeNode = () => {
+      pendingRemovals.delete(removeNode);
+      const position = getPos();
+      if (typeof position === 'number') {
+        const transaction = view.state.tr.delete(position, position + node.nodeSize);
+        view.dispatch(closeHistory(transaction).scrollIntoView());
+      }
+    };
+    const onDraftBlankChange = (blank) =>
+      blank ? pendingRemovals.add(removeNode) : pendingRemovals.delete(removeNode);
     const render = () =>
       root.render(
         <Provider store={store}>
@@ -231,14 +256,10 @@ function mediaView(store) {
               view.focus();
             }}
             onRemoveNode={() => {
-              const position = getPos();
-              if (typeof position !== 'number') {
-                return;
-              }
-              const transaction = view.state.tr.delete(position, position + node.nodeSize);
-              view.dispatch(closeHistory(transaction).scrollIntoView());
+              removeNode();
               view.focus();
             }}
+            onDraftBlankChange={onDraftBlankChange}
             onChange={(source, isolateHistory = false) => {
               const position = getPos();
               if (typeof position === 'number') {
@@ -301,7 +322,10 @@ function mediaView(store) {
       },
       ignoreMutation: (mutation) =>
         mutation.type !== 'selection' && !contentDOM.contains(mutation.target),
-      destroy: () => queueMicrotask(() => root.unmount()),
+      destroy: () => {
+        pendingRemovals.delete(removeNode);
+        queueMicrotask(() => root.unmount());
+      },
     };
   };
 }
@@ -380,6 +404,7 @@ export default function ArticleEditor({
   onChangeRef.current = onChange;
   const ref = useRef(null);
   const editorRef = useRef(null);
+  const pendingMediaRemovalsRef = useRef(new Set());
   const sourceViewRef = useRef(null);
   const sourceBarRef = useRef(null);
   const [target, setTarget] = useState(null);
@@ -399,16 +424,23 @@ export default function ArticleEditor({
   const { uploader, uploadImages, uploadImagesMarkdown, isUploading, uploadProgressProps } =
     useMilkdownUpload();
 
+  const flushPendingMediaRemovals = useCallback(() => {
+    for (const removeNode of [...pendingMediaRemovalsRef.current]) {
+      removeNode();
+    }
+  }, []);
+
   useImperativeHandle(
     handleRef,
     () => ({
       flush: () => {
         if (modeRef.current === 'visual' && editorRef.current?.status === 'Created') {
+          flushPendingMediaRemovals();
           editorRef.current.action((ctx) => ctx.get(listenerCtx).flush());
         }
       },
     }),
-    [],
+    [flushPendingMediaRemovals],
   );
 
   const openMediaForm = useCallback((type) => {
@@ -742,7 +774,7 @@ export default function ArticleEditor({
       .use(
         mediaNodes
           .filter((node) => node.id !== 'article_reference')
-          .map((node) => $view(node, () => mediaView(store))),
+          .map((node) => $view(node, () => mediaView(store, pendingMediaRemovalsRef.current))),
       )
       .use(
         imageSchema.extendSchema((previous) => (ctx) => ({
@@ -848,6 +880,7 @@ export default function ArticleEditor({
     }
     try {
       if (nextMode === 'source') {
+        flushPendingMediaRemovals();
         const next = editorRef.current.action((ctx) => {
           ctx.get(listenerCtx).flush();
           const markdown = getMarkdown()(ctx);

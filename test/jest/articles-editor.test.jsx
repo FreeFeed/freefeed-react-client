@@ -411,6 +411,29 @@ describe('Article editor', { timeout: 20000 }, () => {
     await act(async () => unmount());
   });
 
+  it('clears the image preview immediately and omits it from Source', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`Before\n\n![Photo](${url})\nPhoto **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await screen.findByRole('button', { name: 'Remove image: Photo' });
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
+    await act(async () => fireEvent.click(screen.getByText('Edit Markdown')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Media Markdown' }), {
+      target: { value: '' },
+    });
+    await waitFor(() => expect(visual.querySelector('img')).toBeNull());
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const source = sourceView().state.doc.toString();
+    expect(source).toContain('Before');
+    expect(source).toContain('After');
+    expect(source).not.toContain(url);
+    expect(source).not.toContain('Photo');
+    await act(async () => unmount());
+  });
+
   it('reorders gallery images with their captions, supports undo and leaves other galleries alone', async () => {
     const { unmount } = await openEditor();
     await act(async () => fireEvent.click(screen.getByText('Source')));
@@ -2151,6 +2174,19 @@ inline ![external](https://outside.example/inline.png)
         );
       const paragraphs = (visual) => [...visual.querySelectorAll('p')].map((p) => p.textContent);
       try {
+        const roundTrip = await openVisual('First\n\nSecond\n\nAfter\n', someProp);
+        await setSel(
+          roundTrip.view,
+          findPos(roundTrip.view.state.doc, 'First'),
+          findPos(roundTrip.view.state.doc, 'Second'),
+        );
+        await clickCodeBlock();
+        expect(roundTrip.visual.querySelectorAll('pre')).toHaveLength(2);
+        await clickCodeBlock();
+        expect(roundTrip.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(roundTrip.visual)).toEqual(['First', 'Second', 'After']);
+        await act(async () => roundTrip.unmount());
+
         const first = await openVisual('First\n\nSecond\n\nAfter\n', someProp);
         await setSel(
           first.view,
