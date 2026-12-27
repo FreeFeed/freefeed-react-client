@@ -2133,5 +2133,47 @@ inline ![external](https://outside.example/inline.png)
         someProp.mockRestore();
       }
     });
+
+    it('keeps the caret below a pinned top bar when moving the selection', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      let coords;
+      let barRect;
+      let unmount;
+      try {
+        const opened = await openVisual('Alpha\n\nBeta\n\nGamma\n', someProp);
+        ({ unmount } = opened);
+        const { view } = opened;
+        const topBar = document.querySelector('.milkdown-top-bar');
+        expect(topBar).not.toBeNull();
+        barRect = vi
+          .spyOn(topBar, 'getBoundingClientRect')
+          .mockReturnValue(new DOMRect(0, 0, 0, 72));
+        coords = vi
+          .spyOn(view, 'coordsAtPos')
+          .mockReturnValue({ top: 40, bottom: 56, left: 0, right: 0 });
+
+        await setSel(view, findPos(view.state.doc, 'Beta'));
+        expect(scrollBy).toHaveBeenCalledWith(0, -40);
+
+        scrollBy.mockClear();
+        coords.mockReturnValue({ top: 120, bottom: 136, left: 0, right: 0 });
+        await setSel(view, findPos(view.state.doc, 'Gamma'));
+        expect(scrollBy).not.toHaveBeenCalled();
+
+        barRect.mockReturnValue(new DOMRect(0, 60, 0, 72));
+        coords.mockReturnValue({ top: 40, bottom: 56, left: 0, right: 0 });
+        await setSel(view, findPos(view.state.doc, 'Alpha'));
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        coords?.mockRestore();
+        barRect?.mockRestore();
+        scrollBy.mockRestore();
+        if (unmount) {
+          await act(async () => unmount());
+        }
+        someProp.mockRestore();
+      }
+    });
   });
 });

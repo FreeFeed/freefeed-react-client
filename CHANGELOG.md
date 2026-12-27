@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removing the last image from a gallery, or clearing a media block's Markdown,
   in the visual article editor now removes the empty gallery or media block
   instead of leaving it behind.
+- In the visual article editor, keyboard navigation no longer scrolls the caret
+  behind the sticky top bar, hiding the first lines of the article.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed

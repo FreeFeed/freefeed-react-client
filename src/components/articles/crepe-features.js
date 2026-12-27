@@ -6,7 +6,7 @@ import { table } from '@milkdown/crepe/feature/table';
 import { toolbar } from '@milkdown/crepe/feature/toolbar';
 import { topBar } from '@milkdown/crepe/feature/top-bar';
 import { linkTooltipAPI } from '@milkdown/kit/component/link-tooltip';
-import { editorStateOptionsCtx, editorViewCtx } from '@milkdown/kit/core';
+import { editorStateOptionsCtx, editorViewCtx, rootCtx } from '@milkdown/kit/core';
 import { blockConfig } from '@milkdown/kit/plugin/block';
 import {
   codeBlockSchema,
@@ -366,12 +366,38 @@ export function addArticleFeatures(crepe, openMediaForm) {
         },
       },
     });
+    // Keeps the caret from hiding behind the sticky top bar when keyboard navigation scrolls it into view.
+    const stickyToolbarScrollPlugin = new Plugin({
+      key: new PluginKey('ARTICLE_STICKY_TOOLBAR_SCROLL'),
+      view: () => ({
+        update: (nextView, prevState) => {
+          if (nextView.state.selection.eq(prevState.selection) || !nextView.hasFocus()) {
+            return;
+          }
+          const topBar = ctx.get(rootCtx)?.querySelector('.milkdown-top-bar');
+          const barRect = topBar?.getBoundingClientRect();
+          if (!barRect || barRect.height <= 0 || barRect.top > 1) {
+            return;
+          }
+          let caretRect;
+          try {
+            caretRect = nextView.coordsAtPos(nextView.state.selection.head);
+          } catch {
+            return;
+          }
+          const minTop = barRect.bottom + 8;
+          if (caretRect.top < minTop) {
+            window.scrollBy(0, caretRect.top - minTop);
+          }
+        },
+      }),
+    });
     // Prepend before Milkdown's keymap plugin so article shortcuts run first, matching toolbar commands.
     ctx.update(editorStateOptionsCtx, (override) => (options) => {
       const next = override(options);
       return {
         ...next,
-        plugins: [shortcutPlugin, ...(next.plugins ?? [])],
+        plugins: [shortcutPlugin, stickyToolbarScrollPlugin, ...(next.plugins ?? [])],
       };
     });
   });
