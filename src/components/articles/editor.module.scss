@@ -68,6 +68,9 @@
   flex-wrap: wrap;
   gap: mixins.rem(4px);
   padding: mixins.rem(4px) mixins.rem(6px);
+  position: sticky;
+  top: 0;
+  z-index: 10;
 
   :global(.dark-theme) & {
     background: dark-vars.$bg-color;

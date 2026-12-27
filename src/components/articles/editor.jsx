@@ -289,7 +289,7 @@ function insertInSource(view, snippet, cursorOffset = null) {
   view.focus();
 }
 
-function SourceEditor({ value, onChange, viewRef, initialPos }) {
+function SourceEditor({ value, onChange, viewRef, initialPos, barRef }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -304,6 +304,7 @@ function SourceEditor({ value, onChange, viewRef, initialPos }) {
         EditorView.editorAttributes.of({ class: 'cm-source-mode' }),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown source' }),
+        EditorView.scrollMargins.of(() => ({ top: barRef.current?.offsetHeight ?? 0 })),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChange(update.state.doc.toString());
@@ -344,6 +345,7 @@ export default function ArticleEditor({
   const ref = useRef(null);
   const editorRef = useRef(null);
   const sourceViewRef = useRef(null);
+  const sourceBarRef = useRef(null);
   const [target, setTarget] = useState(null);
   const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
   const [initialValue] = useState(value);
@@ -979,7 +981,7 @@ export default function ArticleEditor({
         <UploadProgress {...uploadProgressProps} allowRetry={false} />
         {mode === 'source' && (
           <div className={styles.source}>
-            <div className={styles.sourceBar}>
+            <div className={styles.sourceBar} ref={sourceBarRef}>
               <span className={styles.sourceBarLabel}>Insert:</span>
               {MEDIA_ITEMS.map(([type, text, icon]) => (
                 <button
@@ -1019,6 +1021,7 @@ export default function ArticleEditor({
               value={source}
               onChange={onSourceChange}
               viewRef={sourceViewRef}
+              barRef={sourceBarRef}
               initialPos={target?.mode === 'source' ? target.pos : null}
             />
           </div>

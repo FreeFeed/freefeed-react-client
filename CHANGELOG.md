@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.150.0] - Not released
+### Fixed
+- The source mode toolbar in the article editor now stays pinned to the top of
+  the viewport while scrolling, like the visual mode toolbar.
 
 ## [1.149.3] - 2026-12-25
 ### Fixed
