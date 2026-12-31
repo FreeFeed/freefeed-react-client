@@ -27,13 +27,19 @@ export const HeaderSearchForm = function HeaderSearchForm({ closeSearchForm }) {
   const input = useRef(null);
   useEffect(() => void setQuery(initialQuery), [initialQuery]);
 
-  const { navigate } = useNouter();
+  const { location, navigate } = useNouter();
+  const keepChronologicalSort =
+    location.pathname === '/search' && location.query.sort === 'created';
 
   const onSubmit = useEvent((e) => {
     e.preventDefault();
     const q = query.trim();
     if (q !== '') {
-      navigate({ pathname: '/search', query: { q } });
+      const nextQuery = { q };
+      if (keepChronologicalSort) {
+        nextQuery.sort = 'created';
+      }
+      navigate({ pathname: '/search', query: nextQuery });
       input.current.blur();
     }
   });
@@ -102,7 +108,9 @@ export const HeaderSearchForm = function HeaderSearchForm({ closeSearchForm }) {
           <div className={styles.autocompleteBox}>
             <Link
               className={styles.advancedSearch}
-              to={`/search?q=${encodeURIComponent(query.trim())}&advanced`}
+              to={`/search?q=${encodeURIComponent(query.trim())}&advanced${
+                keepChronologicalSort ? '&sort=created' : ''
+              }`}
               onClick={advancedSearchClick}
             >
               <Icon icon={faSlidersH} className={styles.advancedSearchIcon} />

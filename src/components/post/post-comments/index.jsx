@@ -271,7 +271,6 @@ export default class PostComments extends Component {
         authorHighlightHandlers={this.authorHighlightHandlers}
         arrowsHighlightHandlers={this.arrowsHighlightHandlers}
         readMoreStyle={props.readMoreStyle}
-        highlightTerms={props.highlightTerms}
         currentUser={props.post.user}
         forceAbsTimestamps={props.forceAbsTimestamps}
         highlighted={
@@ -326,7 +325,11 @@ export default class PostComments extends Component {
       this.setState({ folded: false, addedToTail: 0 });
     }
     if (post.omittedComments > 0) {
-      showMoreComments(this.props.post.id);
+      if (this.props.searchQuery) {
+        showMoreComments(this.props.post.id, this.props.searchQuery);
+      } else {
+        showMoreComments(this.props.post.id);
+      }
     }
   };
 
@@ -374,6 +377,8 @@ export default class PostComments extends Component {
       commentsAfterFold,
       minFoldedComments,
       minToCollapse,
+      commentHighlights,
+      omittedMatchedComments,
     } = this.props;
 
     /**
@@ -438,6 +443,9 @@ export default class PostComments extends Component {
           const foldedCommentLikes = comments
             .slice(1, firstAfterFoldIdx)
             .reduce((a, c) => a + c.likes, 0);
+          const omittedMatched = commentHighlights
+            ? comments.slice(1, firstAfterFoldIdx).filter((c) => c.id in commentHighlights).length
+            : 0;
           expandControl = (
             <ExpandComments
               key="expand-comments"
@@ -445,6 +453,7 @@ export default class PostComments extends Component {
               entryUrl={entryUrl}
               omittedComments={foldedCount}
               omittedCommentLikes={foldedCommentLikes}
+              omittedMatched={omittedMatched || undefined}
             />
           );
           if (totalAfterFold >= minToCollapse) {
@@ -479,14 +488,24 @@ export default class PostComments extends Component {
         comments
           .slice(post.omittedCommentsOffset, firstAfterFoldIdx)
           .reduce((a, c) => a + c.likes, 0);
+      const totalOmitted = post.omittedComments + firstAfterFoldIdx - post.omittedCommentsOffset;
+      const localFoldedMatched = commentHighlights
+        ? comments
+            .slice(post.omittedCommentsOffset, firstAfterFoldIdx)
+            .filter((c) => c.id in commentHighlights).length
+        : 0;
+      // shortcut: realtime deletion of an omitted comment cannot tell whether it matched, so clamp to post.omittedComments
+      const omittedMatched =
+        localFoldedMatched + Math.min(omittedMatchedComments || 0, post.omittedComments);
 
       expandControl = (
         <ExpandComments
           key="expand-comments"
           onExpand={this.expandComments}
           entryUrl={entryUrl}
-          omittedComments={post.omittedComments + firstAfterFoldIdx - post.omittedCommentsOffset}
+          omittedComments={totalOmitted}
           omittedCommentLikes={foldedCommentLikes}
+          omittedMatched={omittedMatched || undefined}
           isLoading={post.isLoadingComments}
         />
       );

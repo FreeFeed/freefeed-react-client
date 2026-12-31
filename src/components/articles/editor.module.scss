@@ -291,14 +291,14 @@
     user-select: none;
   }
 
-  :global(.milkdown-top-bar .article-mode-slot),
-  :global(.milkdown-top-bar .article-help-slot) {
+  :global(.milkdown-top-bar .article-right-slot) {
     align-items: center;
     display: inline-flex;
+    gap: mixins.rem(8px);
     margin-left: auto;
   }
 
-  :global(.milkdown-top-bar .article-mode-slot .top-bar-item) {
+  :global(.milkdown-top-bar .article-right-slot .top-bar-item) {
     gap: mixins.rem(6px);
     padding: mixins.rem(2px) mixins.rem(8px);
 

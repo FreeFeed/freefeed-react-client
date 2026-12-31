@@ -24,7 +24,7 @@ import styles from './feed-options-switch.module.scss';
 import { useDropDown, BOTTOM_LEFT } from './hooks/drop-down';
 import { ButtonLink } from './button-link';
 
-export default function FeedOptionsSwitch({ editHomeList }) {
+export default function FeedOptionsSwitch({ editHomeList, syncSortInUrl = false }) {
   const { pivotRef, menuRef, opened, toggle } = useDropDown({ position: BOTTOM_LEFT });
 
   const dispatch = useDispatch();
@@ -40,10 +40,19 @@ export default function FeedOptionsSwitch({ editHomeList }) {
       if (feedViewOptions.sort !== sort) {
         dispatch(toggleFeedSort());
         // TODO: remove history magic, depend on feedViewOptions.sort in feeds
-        navigate(route || '/');
+        const query = { ...location.query };
+        delete query.offset;
+        if (syncSortInUrl) {
+          if (sort === FeedOptions.CHRONOLOGIC) {
+            query.sort = 'created';
+          } else {
+            delete query.sort;
+          }
+        }
+        navigate({ pathname: route || '/', query });
       }
     },
-    [dispatch, feedViewOptions.sort, navigate, route],
+    [dispatch, feedViewOptions.sort, location.query, navigate, route, syncSortInUrl],
   );
 
   const toggleRealtimeFlag = useCallback(() => {

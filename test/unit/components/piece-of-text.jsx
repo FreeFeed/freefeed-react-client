@@ -95,4 +95,92 @@ describe('<PieceOfText>', () => {
     const { container } = render(<Linkify>{text}</Linkify>);
     expect(container).toMatchSnapshot();
   });
+
+  it('should highlight ranges across hashtag, mention, URL, inline code, code block, and spoiler', () => {
+    const rangeOf = (str, sub, from = 0) => {
+      const idx = str.indexOf(sub, from);
+      return [idx, idx + sub.length];
+    };
+
+    const text = [
+      '#кото_кафе @alice https://example.com/some/path `foo bar`',
+      '```\nalpha beta\n```',
+      '<spoiler>secret word</spoiler>',
+    ].join('\n');
+
+    const ranges = [
+      rangeOf(text, 'кото'),
+      rangeOf(text, 'alice'),
+      rangeOf(text, 'path'),
+      rangeOf(text, 'bar'),
+      rangeOf(text, 'beta'),
+      rangeOf(text, 'secret'),
+    ];
+
+    const { container } = render(
+      <StateProvider
+        state={{
+          showHDRImages: false,
+          user: { username: 'me', frontendPreferences: { displayNames: {} } },
+        }}
+      >
+        <Linkify highlightRanges={ranges}>{text}</Linkify>
+      </StateProvider>,
+    );
+
+    const marks = [...container.querySelectorAll('.search-highlight')];
+    expect(marks.map((m) => m.textContent)).toEqual([
+      'кото',
+      'alice',
+      'example.com/some/path',
+      'bar',
+      'beta',
+      'secret',
+    ]);
+    for (const mark of marks) {
+      expect(mark).toHaveAttribute('role', 'mark');
+    }
+    expect(container.querySelector('.inline-code .code--backticks .search-highlight')).toBeNull();
+    expect(container.querySelector('pre .code--backticks .search-highlight')).toBeNull();
+    expect(container.querySelector('pre .search-highlight').textContent).toBe('beta');
+  });
+
+  it('should remap highlights for collapsed text with leading whitespace and newlines', () => {
+    const text = '\n\n\n\n  First   word \n\n\n Second line \n third \n fourth \n\n';
+    const secondIdx = text.indexOf('Second');
+    const fourthEnd = text.indexOf('fourth') + 'fourth'.length;
+    const ranges = [
+      [text.indexOf('First'), text.indexOf('First') + 'First'.length],
+      [secondIdx, secondIdx + 'Second'.length],
+      // Include trailing whitespace after the last word before Expand
+      [fourthEnd - 6, fourthEnd + 2],
+    ];
+
+    const { container } = render(<PieceOfText text={text} highlightRanges={ranges} />);
+    const marks = [...container.querySelectorAll('.search-highlight')];
+    expect(marks.map((m) => m.textContent)).toEqual(['First', 'Second', 'fourth']);
+
+    const button = screen.getByRole('button', { name: 'Expand' });
+    expect(button.closest('.search-highlight')).toBeNull();
+    expect(button.previousSibling.textContent).toBe(' ');
+  });
+
+  it('should not highlight truncation suffix or Read more space in collapsed long text', () => {
+    const prefix = '  ';
+    const body = 'word '.repeat(200).trim();
+    const text = prefix + body;
+    // cutIndex for 'word ' repeated is 594 ('word' occupies 590..594, followed by ' ')
+    const ranges = [[prefix.length + 590, prefix.length + 605]];
+
+    const { container } = render(<PieceOfText text={text} highlightRanges={ranges} />);
+    const marks = [...container.querySelectorAll('.search-highlight')];
+    expect(marks.map((m) => m.textContent)).toEqual(['word']);
+    expect(container.querySelector('.Linkify').textContent.endsWith('word... Read more')).toBe(
+      true,
+    );
+
+    const button = screen.getByRole('button', { name: 'Read more' });
+    expect(button.closest('.search-highlight')).toBeNull();
+    expect(button.previousSibling.textContent).toBe(' ');
+  });
 });

@@ -13,6 +13,7 @@ export default function ExpandComments({
   entryUrl,
   omittedComments,
   omittedCommentLikes,
+  omittedMatched = 0,
   minToSteppedFold = foldConf.minToSteppedFold,
   foldStep = foldConf.foldStep,
   isLoading = false,
@@ -40,6 +41,16 @@ export default function ExpandComments({
         </span>
         <ButtonLink className="more-comments-link" href={entryUrl} onClick={showAll}>
           {text}
+          {omittedMatched > 0 && (
+            <>
+              {' '}
+              (
+              <span className="search-highlight" role="mark">
+                {omittedMatched} matching
+              </span>
+              )
+            </>
+          )}
         </ButtonLink>
         {stepped && (
           <>

@@ -408,7 +408,7 @@ export default function ArticleEditor({
   const sourceViewRef = useRef(null);
   const sourceBarRef = useRef(null);
   const [target, setTarget] = useState(null);
-  const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
+  const [topBarRightSlot, setTopBarRightSlot] = useState(null);
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
@@ -519,14 +519,6 @@ export default function ArticleEditor({
     let cancelled = false;
     const mount = document.createElement('div');
     ref.current.appendChild(mount);
-    // Crepe's top bar handles pointerdown only; native keyboard activation emits click.
-    mount.addEventListener('click', (event) => {
-      if (event.detail === 0 && !event.target.closest('.article-mode-slot')) {
-        event.target
-          .closest('.milkdown-top-bar button')
-          ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-      }
-    });
     mount.addEventListener('pointerdown', (event) => {
       if (event.target.closest('.top-bar-heading-button')) {
         queueMicrotask(() => {
@@ -541,6 +533,8 @@ export default function ArticleEditor({
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
+    // Register before features: the cursor feature's drop indicator otherwise consumes file drops first.
+    crepe.editor.use(uploadPlugin);
     addArticleFeatures(crepe, openMediaForm);
     const editor = crepe.editor
       .config((ctx) => {
@@ -799,9 +793,12 @@ export default function ArticleEditor({
           void editor.destroy();
         } else {
           // Crepe's top bar renders plain <button>s without title attributes or row wrappers;
-          // copy tooltips from our markers and mark the media divider so it breaks onto a second row.
-          for (const marker of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-title]')) {
-            marker.closest('button')?.setAttribute('title', marker.dataset.topBarTitle);
+          // apply tooltips by item key and mark the media divider so it breaks onto a second row.
+          for (const button of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-item]')) {
+            const title = TOP_BAR_TOOLTIPS[button.dataset.topBarItem];
+            if (title) {
+              button.setAttribute('title', title);
+            }
           }
           mount
             .querySelector('.milkdown-top-bar .top-bar-heading-button')
@@ -812,17 +809,14 @@ export default function ArticleEditor({
           if (firstMediaButton) {
             const mediaBreak = firstMediaButton.previousElementSibling;
             mediaBreak?.classList.add('article-media-break');
-            const modeSlot = document.createElement('span');
-            modeSlot.className = 'article-mode-slot';
-            mediaBreak?.before(modeSlot);
             const labelEl = document.createElement('span');
             labelEl.className = 'article-media-label';
             labelEl.textContent = 'Insert:';
             firstMediaButton.before(labelEl);
-            const helpSlot = document.createElement('span');
-            helpSlot.className = 'article-help-slot';
-            firstMediaButton.parentElement?.append(helpSlot);
-            setTopBarSlots({ mode: modeSlot, help: helpSlot });
+            const rightSlot = document.createElement('span');
+            rightSlot.className = 'article-right-slot';
+            firstMediaButton.parentElement?.append(rightSlot);
+            setTopBarRightSlot(rightSlot);
           }
           editorRef.current = editor;
           setReady(true);
@@ -838,7 +832,7 @@ export default function ArticleEditor({
     return () => {
       cancelled = true;
       editorRef.current = null;
-      setTopBarSlots({ mode: null, help: null });
+      setTopBarRightSlot(null);
       if (editor.status === 'Created') {
         void editor.destroy();
       }
@@ -1053,33 +1047,30 @@ export default function ArticleEditor({
           className={`${styles.visual} ${bodyStyles.body}`}
         />
         {mode === 'visual' &&
-          topBarSlots.mode &&
+          topBarRightSlot &&
           createPortal(
-            <button
-              type="button"
-              className={`top-bar-item ${styles.modeButton}`}
-              disabled={isUploading}
-              title={shortcutTitle('Switch to Markdown source', 'mode')}
-              onClick={() => selectMode('source')}
-            >
-              <Icon icon={faCode} /> Source
-            </button>,
-            topBarSlots.mode,
-          )}
-        {mode === 'visual' &&
-          topBarSlots.help &&
-          createPortal(
-            /* A new tab keeps the unsaved article */
-            <a
-              className={styles.help}
-              href="/articles/help"
-              target="_blank"
-              rel="noopener"
-              title={shortcutTitle('Syntax help', 'help')}
-            >
-              Syntax help
-            </a>,
-            topBarSlots.help,
+            <>
+              {/* A new tab keeps the unsaved article */}
+              <a
+                className={styles.help}
+                href="/articles/help"
+                target="_blank"
+                rel="noopener"
+                title={shortcutTitle('Syntax help', 'help')}
+              >
+                Syntax help
+              </a>
+              <button
+                type="button"
+                className={`top-bar-item ${styles.modeButton}`}
+                disabled={isUploading}
+                title={shortcutTitle('Switch to Markdown source', 'mode')}
+                onClick={() => selectMode('source')}
+              >
+                <Icon icon={faCode} /> Source
+              </button>
+            </>,
+            topBarRightSlot,
           )}
         <UploadProgress {...uploadProgressProps} allowRetry={false} />
         {mode === 'source' && (

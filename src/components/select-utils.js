@@ -192,7 +192,7 @@ export const joinPostData = (state) => (postId) => {
 
 export function postActions(dispatch) {
   return {
-    showMoreComments: (postId) => dispatch(showMoreComments(postId)),
+    showMoreComments: (postId, qs) => dispatch(showMoreComments(postId, qs)),
     showMoreLikes: (postId) => dispatch(showMoreLikes(postId)),
     toggleEditingPost: (postId) => dispatch(toggleEditingPost(postId)),
     cancelEditingPost: (postId) => dispatch(cancelEditingPost(postId)),

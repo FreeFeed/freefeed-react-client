@@ -154,9 +154,10 @@ export function getLikesOnly({ postId, commentsExpanded }) {
   });
 }
 
-export function getPost({ postId, maxComments = '', maxLikes = '' }) {
+export function getPost({ postId, maxComments = '', maxLikes = '', qs = '' }) {
+  const qsParam = qs ? `&qs=${encodeURIComponent(qs)}` : '';
   return fetch(
-    `${apiPrefix}/posts/${postId}?maxComments=${maxComments}&maxLikes=${maxLikes}`,
+    `${apiPrefix}/posts/${postId}?maxComments=${maxComments}&maxLikes=${maxLikes}${qsParam}`,
     getRequestOptions(),
   );
 }
@@ -522,9 +523,11 @@ export function getUserSummary({ username, days }) {
   return fetch(`${apiPrefix}/summary/${username}/${days}`, getRequestOptions());
 }
 
-export function getSearch({ search = '', offset = 0 }) {
+export function getSearch({ search = '', offset = 0, sortChronologically = false }) {
   return fetch(
-    `${apiPrefix}/search?qs=${encodeURIComponent(search)}&offset=${offset}`,
+    `${apiPrefix}/search?qs=${encodeURIComponent(search)}&offset=${offset}${
+      sortChronologically ? '&sort=created' : ''
+    }`,
     getRequestOptions(),
   );
 }

@@ -13,6 +13,7 @@ import { ButtonLink } from './button-link';
 import { Icon } from './fontawesome-icons';
 import { SignInLink } from './sign-in-link';
 import { SearchAccountsResults } from './search-acconts-results';
+import FeedOptionsSwitch from './feed-options-switch';
 
 const AdvancedSearchForm = lazyComponent(
   () =>
@@ -62,6 +63,11 @@ function FeedHandler(props) {
   return (
     <div className="box">
       <div className="box-header-timeline" role="heading">
+        {queryString && (
+          <div className="pull-right">
+            <FeedOptionsSwitch syncSortInUrl />
+          </div>
+        )}
         {props.boxHeader}
       </div>
       <div className="box-body" style={{ marginTop: '1em' }}>
@@ -103,10 +109,10 @@ function FeedHandler(props) {
 }
 
 function selectState(state) {
-  const { authenticated, boxHeader, highlightTerms, timelines, user } = state;
+  const { authenticated, boxHeader, timelines, user } = state;
   const entries = state.feedViewState.entries.map(joinPostData(state));
 
-  return { user, authenticated, entries, timelines, boxHeader, highlightTerms };
+  return { user, authenticated, entries, timelines, boxHeader };
 }
 
 function selectActions(dispatch) {

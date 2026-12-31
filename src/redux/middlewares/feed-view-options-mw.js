@@ -10,11 +10,15 @@ export const feedViewOptionsMiddleware = (store) => (next) => (action) => {
     const { sort: currentFeedSort, currentFeed } = state.feedViewOptions;
     const { homeFeedSort, homeFeedMode } = state.user.frontendPreferences;
     if (currentFeed === getFeedName(action)) {
-      action.payload.sortChronologically = currentFeedSort === CHRONOLOGIC;
+      if (action.payload.sortChronologically === undefined) {
+        action.payload.sortChronologically = currentFeedSort === CHRONOLOGIC;
+      }
     } else {
       //use home feed setting if we get back to home feed
       //this change isn't yet in reducer, and we don't get it there before real feed request fires
-      action.payload.sortChronologically = action.type === HOME && homeFeedSort === CHRONOLOGIC;
+      if (action.payload.sortChronologically === undefined) {
+        action.payload.sortChronologically = action.type === HOME && homeFeedSort === CHRONOLOGIC;
+      }
     }
     if (action.type === HOME) {
       action.payload.homeFeedMode = homeFeedMode;

@@ -253,12 +253,12 @@ export function getNotifications(offset = 0, filter = '') {
   };
 }
 
-export function showMoreComments(postId) {
+export function showMoreComments(postId, qs = '') {
   return {
     type: ActionTypes.SHOW_MORE_COMMENTS,
     apiRequest: Api.getPost,
     nonAuthRequest: true,
-    payload: { postId, maxComments: 'all' },
+    payload: { postId, maxComments: 'all', ...(qs ? { qs } : {}) },
   };
 }
 
@@ -920,11 +920,16 @@ export function getUserSummary(username, days = 7) {
   };
 }
 
-export function getSearch(search, offset) {
+export function getSearch(search, offset, sortChronologically, feedName) {
   return {
     type: ActionTypes.GET_SEARCH,
     apiRequest: Api.getSearch,
-    payload: { search, offset },
+    payload: {
+      search,
+      offset,
+      ...(sortChronologically !== undefined && { sortChronologically }),
+      ...(feedName && { feedName }),
+    },
   };
 }
 

@@ -151,7 +151,7 @@ describe('article realtime handlers', () => {
     handlers['article:destroy']({ meta: { articleId: 'a1' } });
     expect(dispatched, 'to equal', [
       { type: REALTIME_ARTICLE_NEW, article },
-      { type: REALTIME_ARTICLE_UPDATE, article },
+      { type: REALTIME_ARTICLE_UPDATE, article, textChanged: true },
       { type: REALTIME_ARTICLE_RESTORE, article },
       { type: REALTIME_ARTICLE_DESTROY, articleId: 'a1' },
     ]);

@@ -2,7 +2,7 @@ import cn from 'classnames';
 import { faNewspaper } from '@fortawesome/free-regular-svg-icons';
 import { Link } from '../services/nouter';
 import { articleURI } from '../utils/canonical-uri';
-import { highlightString } from '../utils/search-highlighter';
+import { highlightRanges, shiftAndClampRanges } from '../utils/search-highlighter';
 import { Icon } from './fontawesome-icons';
 import styles from './article-card.module.scss';
 
@@ -16,25 +16,25 @@ const LEADING_EMOJI_RE =
 
 /**
  * If `title` starts with an emoji followed by non-empty text, splits it into
- * `{ emoji, title }` so cards can render the emoji in place of the default icon.
- * Leaves titles that are only an emoji untouched.
+ * `{ emoji, title, titleOffset }` so cards can render the emoji in place of the
+ * default icon. Leaves titles that are only an emoji untouched.
  */
 export function splitTitleEmoji(title) {
   const trimmed = title?.trimStart() || '';
   if (!trimmed) {
-    return { emoji: null, title: title || '' };
+    return { emoji: null, title: title || '', titleOffset: 0 };
   }
   const first = graphemeSegmenter
     ? graphemeSegmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment
     : [...trimmed][0];
   if (!first || !LEADING_EMOJI_RE.test(first)) {
-    return { emoji: null, title };
+    return { emoji: null, title, titleOffset: 0 };
   }
   const rest = trimmed.slice(first.length).trimStart();
   if (!rest) {
-    return { emoji: null, title };
+    return { emoji: null, title, titleOffset: 0 };
   }
-  return { emoji: first, title: rest };
+  return { emoji: first, title: rest, titleOffset: title.length - rest.length };
 }
 
 /**
@@ -49,7 +49,8 @@ export function splitTitleEmoji(title) {
  *   placeholder?: import('react').ReactNode,
  *   actions?: import('react').ReactNode,
  *   className?: string,
- *   highlightTerms?: RegExp[],
+ *   titleHighlights?: [number, number][],
+ *   digestHighlights?: [number, number][],
  *   'aria-label'?: string,
  * }} props
  *
@@ -68,10 +69,14 @@ export function ArticleCard({
   placeholder = null,
   actions = null,
   className,
-  highlightTerms = [],
+  titleHighlights = [],
+  digestHighlights = [],
   'aria-label': ariaLabel,
 }) {
-  const { emoji, title } = article ? splitTitleEmoji(article.title) : { emoji: null, title: '' };
+  const { emoji, title, titleOffset } = article
+    ? splitTitleEmoji(article.title)
+    : { emoji: null, title: '', titleOffset: 0 };
+  const effectiveTitleHighlights = shiftAndClampRanges(titleHighlights, titleOffset, title.length);
 
   const icon = emoji ? (
     <span className={styles.emojiIcon} aria-hidden="true">
@@ -96,14 +101,10 @@ export function ArticleCard({
         >
           {icon}
           <div className={styles.body}>
-            <div className={styles.title}>
-              {highlightTerms.length > 0 ? highlightString(title, highlightTerms) : title}
-            </div>
+            <div className={styles.title}>{highlightRanges(title, effectiveTitleHighlights)}</div>
             {article.digest && (
               <div className={styles.digest}>
-                {highlightTerms.length > 0
-                  ? highlightString(article.digest, highlightTerms)
-                  : article.digest}
+                {highlightRanges(article.digest, digestHighlights)}
               </div>
             )}
           </div>

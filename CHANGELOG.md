@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.150.0] - Not released
+### Added
+- Search results can now be sorted by post date or by recent comments/likes,
+  and the chosen sort order is reflected in the URL.
+
+### Changed
+- The username and display name fields in the sign up, "Create a group", user
+  profile and group settings forms now look and work the same: they show the
+  length limits, highlight a name that is too long or has wrong characters as
+  soon as it is typed, and show a character counter once a name reaches 75% of
+  the limit. A name that is too long is not cut, so it can be edited in place.
+- The "Create a group" form checks the username and the display name while the
+  user types, as the other forms do, instead of waiting for the server error.
+
+### Fixed
+- Display names with emoji or combining characters were limited to fewer than
+  25 characters in the sign up and settings forms. The length is now counted
+  the same way as on the server.
+- The "Reserved username" message in the Russian sign up form is now shown in
+  Russian.
+- Sorting by post date on a user's "All media" page now actually reorders the
+  results.
+
 ## [1.149.4] - 2026-12-27
 ### Fixed
 - The source mode toolbar in the article editor now stays pinned to the top of
@@ -92,6 +115,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Author article lists (`/:userName/articles`) with separate draft sections,
   global and per-topic browsing (`/articles`, `?tag=...`), sidebar links, and
   article counts in user profile stats.
+
+### Changed
+- Search result highlighting is now computed on the server, covering posts,
+  comments (including whole-comment matches and counts of folded matching
+  comments), and linked articles.
 
 ## [1.148.9] - 2026-12-04
 ### Changed
