@@ -504,7 +504,7 @@ class Post extends Component {
                       <PieceOfText
                         text={props.body}
                         readMoreStyle={props.readMoreStyle}
-                        highlightTerms={props.highlightTerms}
+                        highlightRanges={props.postHighlights?.body}
                       />
                       <TranslatedText type="post" id={props.id} />
                     </div>
@@ -514,13 +514,7 @@ class Post extends Component {
             </Expandable>
             {!props.isEditing && (
               <>
-                {props.articleId && (
-                  <PostArticle
-                    articleId={props.articleId}
-                    wrapInPostBody
-                    highlightTerms={props.highlightTerms}
-                  />
-                )}
+                {props.articleId && <PostArticle articleId={props.articleId} wrapInPostBody />}
 
                 {this.props.attachments.length > 0 && (
                   <div className="post-body" role="region" aria-label="Post attachments">
@@ -586,7 +580,9 @@ class Post extends Component {
                 commentEdit={props.commentEdit}
                 readMoreStyle={props.readMoreStyle}
                 entryUrl={canonicalPostURI}
-                highlightTerms={props.highlightTerms}
+                omittedMatchedComments={props.postHighlights?.omittedMatchedComments || 0}
+                commentHighlights={props.commentHighlights}
+                searchQuery={props.searchQuery}
                 isSinglePost={props.isSinglePost}
                 forceAbsTimestamps={this.state.forceAbsTimestamps}
                 user={props.user}
@@ -613,6 +609,9 @@ function selectState(state, ownProps) {
     translateStatus: state.translationStates[`post:${ownProps.id}`] || initialAsyncState,
     submitMode: state.submitMode,
     noVisualAttachments,
+    postHighlights: state.searchHighlights?.posts?.[ownProps.id],
+    commentHighlights: state.searchHighlights?.comments,
+    searchQuery: state.searchHighlights?.query || '',
   };
 }
 

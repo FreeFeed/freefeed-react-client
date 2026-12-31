@@ -133,9 +133,13 @@ function useAccountsMap({ context }) {
     if (context !== 'comment' || !post) {
       return;
     }
-    const postState = store.getState().postsViewState[post?.id];
+    const state = store.getState();
+    const postState = state.postsViewState[post?.id];
     if (post?.omittedComments > 0 && !postState?.loadingComments) {
-      store.dispatch(showMoreComments(post.id));
+      const searchQuery = state.searchHighlights?.query || '';
+      store.dispatch(
+        searchQuery ? showMoreComments(post.id, searchQuery) : showMoreComments(post.id),
+      );
     }
   }, [context, post, store]);
 

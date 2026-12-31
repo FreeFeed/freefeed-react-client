@@ -90,7 +90,7 @@ const defaultState = {
 const renderPostComments = (props = {}, options = {}) => {
   const { Provider } = reactRedux;
   const dummyReducer = (state) => state;
-  const store = createStore(dummyReducer, defaultState);
+  const store = createStore(dummyReducer, { ...defaultState, ...options.state });
 
   const defaultProps = {
     user: VIEWER,
@@ -204,5 +204,35 @@ describe('PostComments', () => {
       }
       expect(highlightedCount).toBe(1);
     }
+  });
+
+  it('Applies search-matched for body range matches and whole-comment matches', () => {
+    renderPostComments(
+      { post: { ...POST, isCommenting: false } },
+      {
+        state: {
+          searchHighlights: {
+            query: 'comment',
+            comments: {
+              [COMMENT1.id]: { body: [[0, 7]] },
+              [COMMENT2.id]: {},
+            },
+          },
+        },
+      },
+    );
+
+    const comments = document.querySelectorAll('.comment[role="comment listitem"]');
+    expect(comments).toHaveLength(3);
+
+    expect(comments[0]).toHaveClass('search-matched');
+    const marks = comments[0].querySelectorAll('span.search-highlight[role="mark"]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveTextContent('Comment');
+
+    expect(comments[1]).toHaveClass('search-matched');
+    expect(comments[1].querySelectorAll('.search-highlight')).toHaveLength(0);
+
+    expect(comments[2]).not.toHaveClass('search-matched');
   });
 });

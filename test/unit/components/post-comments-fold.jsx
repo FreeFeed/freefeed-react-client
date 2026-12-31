@@ -1,6 +1,6 @@
 /* global CONFIG */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
 import PostComments from '../../../src/components/post/post-comments';
 
 const commentsAfterFold = 2;
@@ -407,6 +407,119 @@ describe('<PostComments>', () => {
         expect(expandSpy).toHaveBeenCalledWith(post.id);
         expect(screen.queryAllByTestId('post-comment')).toHaveLength(1 + commentsAfterFold);
       });
+
+      it('should pass searchQuery to showMoreComments when expanding', () => {
+        const comments = genComments(1 + commentsAfterFold);
+        const expandSpy = vi.fn();
+        render(
+          <PostComments
+            comments={comments}
+            post={post}
+            commentsAfterFold={commentsAfterFold}
+            minFoldedComments={minFoldedComments}
+            showMoreComments={expandSpy}
+            searchQuery="cats"
+          />,
+        );
+
+        const expandButton = screen.queryByRole('button', { name: /more comments/ });
+        act(() => void expandButton.click());
+
+        expect(expandSpy).toHaveBeenCalledWith(post.id, 'cats');
+      });
+    });
+  });
+
+  describe('Search match counts in ExpandComments', () => {
+    it('should display local folded matching count when there are no omitted comments', () => {
+      const comments = genComments(1 + minFoldedComments + commentsAfterFold);
+      render(
+        <PostComments
+          comments={comments}
+          post={{ ...defaultPostData }}
+          commentsAfterFold={commentsAfterFold}
+          minFoldedComments={minFoldedComments}
+          commentHighlights={{
+            comm0: {}, // visible before fold
+            comm1: { body: [[0, 3]] }, // folded
+            comm3: {}, // folded
+            comm5: {}, // visible after fold
+          }}
+        />,
+      );
+
+      const expandButton = screen.getByRole('button', { name: /more comments/ });
+      expect(expandButton).toHaveTextContent('3 more comments (2 matching)');
+      const mark = within(expandButton).getByRole('mark');
+      expect(mark).toHaveTextContent('2 matching');
+      expect(mark).toHaveClass('search-highlight');
+    });
+
+    it('should combine server omittedMatchedComments with local folded matches', () => {
+      const post = { ...defaultPostData, omittedCommentsOffset: 1, omittedComments: 3 };
+      const comments = genComments(1 + 2 + commentsAfterFold);
+      render(
+        <PostComments
+          comments={comments}
+          post={post}
+          commentsAfterFold={commentsAfterFold}
+          minFoldedComments={minFoldedComments}
+          omittedMatchedComments={2}
+          commentHighlights={{
+            comm1: { body: [[0, 2]] }, // locally folded
+            comm4: {}, // visible after fold
+          }}
+        />,
+      );
+
+      const expandButton = screen.getByRole('button', { name: /more comments/ });
+      expect(expandButton).toHaveTextContent('5 more comments (3 matching)');
+      const mark = within(expandButton).getByRole('mark');
+      expect(mark).toHaveTextContent('3 matching');
+      expect(mark).toHaveClass('search-highlight');
+    });
+
+    it('should clamp server omittedMatchedComments to post.omittedComments before adding local folded matches', () => {
+      const post = { ...defaultPostData, omittedCommentsOffset: 1, omittedComments: 2 };
+      const comments = genComments(1 + 2 + commentsAfterFold);
+      render(
+        <PostComments
+          comments={comments}
+          post={post}
+          commentsAfterFold={commentsAfterFold}
+          minFoldedComments={minFoldedComments}
+          omittedMatchedComments={5}
+          commentHighlights={{
+            comm1: {}, // locally folded match; comm2 is locally folded non-match
+          }}
+        />,
+      );
+
+      const expandButton = screen.getByRole('button', { name: /more comments/ });
+      expect(expandButton).toHaveTextContent('4 more comments (3 matching)');
+      const mark = within(expandButton).getByRole('mark');
+      expect(mark).toHaveTextContent('3 matching');
+      expect(mark).toHaveClass('search-highlight');
+    });
+
+    it('should not render a mark when there are no matching omitted comments', () => {
+      const comments = genComments(1 + minFoldedComments + commentsAfterFold);
+      render(
+        <PostComments
+          comments={comments}
+          post={{ ...defaultPostData }}
+          commentsAfterFold={commentsAfterFold}
+          minFoldedComments={minFoldedComments}
+          commentHighlights={{
+            comm0: {}, // visible before fold
+            comm5: {}, // visible after fold
+          }}
+        />,
+      );
+
+      const expandButton = screen.getByRole('button', { name: /more comments/ });
+      expect(expandButton).toHaveTextContent('3 more comments');
+      expect(within(expandButton).queryByRole('mark')).not.toBeInTheDocument();
     });
   });
 

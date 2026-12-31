@@ -253,12 +253,12 @@ export function getNotifications(offset = 0, filter = '') {
   };
 }
 
-export function showMoreComments(postId) {
+export function showMoreComments(postId, qs = '') {
   return {
     type: ActionTypes.SHOW_MORE_COMMENTS,
     apiRequest: Api.getPost,
     nonAuthRequest: true,
-    payload: { postId, maxComments: 'all' },
+    payload: { postId, maxComments: 'all', ...(qs ? { qs } : {}) },
   };
 }
 

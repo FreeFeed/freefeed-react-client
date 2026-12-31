@@ -4,6 +4,10 @@ import {
   READMORE_STYLE_COMFORT,
   READMORE_STYLE_COMPACT,
 } from '../utils/frontend-preferences-options';
+import {
+  remapRangesAfterWhitespaceCollapse,
+  shiftAndClampRanges,
+} from '../utils/search-highlighter';
 
 import Linkify from './linkify';
 import { ButtonLink } from './button-link';
@@ -18,12 +22,8 @@ const thresholdTextLines = 5;
 // Suffix to add to the shortened text
 const suffix = '...';
 
-// Shorten text without cutting words
-const shortenText = (text, maxLength) => {
-  if (text.length <= maxLength) {
-    return text;
-  }
-
+// Compute cut index for shortening text without cutting words
+const getShortenCutIndex = (text, maxLength) => {
   // Calculate max length taking into account the suffix
   const maxTextLength = maxLength - suffix.length;
 
@@ -31,50 +31,66 @@ const shortenText = (text, maxLength) => {
   const lastSpacePosition = text.lastIndexOf(' ', maxTextLength + 1);
 
   // Handle the case with a very long first word (i.e., no spaces before maxTextLength)
-  const cutIndex = lastSpacePosition > -1 ? lastSpacePosition : maxTextLength;
-
-  const newText = text.slice(0, Math.max(0, cutIndex));
-  return newText + suffix;
+  return Math.max(0, lastSpacePosition > -1 ? lastSpacePosition : maxTextLength);
 };
 
-const getCollapsedText = (text, expandText) => {
+const getTextData = (text, highlightRanges, isExpanded, expandText) => {
+  const trimOffset = text.length - text.trimStart().length;
   const trimmedText = text.trim();
+  const baseRanges = shiftAndClampRanges(highlightRanges, trimOffset, trimmedText.length);
+
+  if (isExpanded) {
+    return { content: trimmedText, tail: null, ranges: baseRanges };
+  }
+
   const normalizedText = trimmedText.replace(/\s+/g, ' ');
 
-  if (normalizedText.length <= thresholdTextLength) {
-    if (text.split(/\n/).length < thresholdTextLines) {
-      // The text is short and has less than threshold newlines
-      return getExpandedText(text);
-    }
+  if (
+    normalizedText.length <= thresholdTextLength &&
+    text.split(/\n/).length < thresholdTextLines
+  ) {
+    // The text is short and has less than threshold newlines
+    return { content: trimmedText, tail: null, ranges: baseRanges };
+  }
 
+  const collapsedRanges = remapRangesAfterWhitespaceCollapse(trimmedText, baseRanges);
+
+  if (normalizedText.length <= thresholdTextLength) {
     // The text is short but has some newlines
-    return [
-      <span key="text" dir="auto">
-        {normalizedText}
-      </span>,
-      ' ',
-      <ButtonLink key="read-more" className="read-more" onClick={expandText}>
-        Expand
-      </ButtonLink>,
-    ];
+    return {
+      content: (
+        <span key="text" dir="auto">
+          {normalizedText}
+        </span>
+      ),
+      tail: [
+        ' ',
+        <ButtonLink key="read-more" className="read-more" onClick={expandText}>
+          Expand
+        </ButtonLink>,
+      ],
+      ranges: collapsedRanges,
+    };
   }
 
   // The text is long
-  const shortenedText = shortenText(normalizedText, shortenedTextLength);
+  const cutIndex = getShortenCutIndex(normalizedText, shortenedTextLength);
+  const shortenedText = normalizedText.slice(0, cutIndex) + suffix;
 
-  return [
-    <span key="text" dir="auto">
-      {shortenedText}
-    </span>,
-    ' ',
-    <ButtonLink key="read-more" className="read-more" onClick={expandText}>
-      Read more
-    </ButtonLink>,
-  ];
-};
-
-const getExpandedText = (text) => {
-  return text.trim();
+  return {
+    content: (
+      <span key="text" dir="auto">
+        {shortenedText}
+      </span>
+    ),
+    tail: [
+      ' ',
+      <ButtonLink key="read-more" className="read-more" onClick={expandText}>
+        Read more
+      </ButtonLink>,
+    ],
+    ranges: shiftAndClampRanges(collapsedRanges, 0, cutIndex),
+  };
 };
 
 export default function PieceOfText({
@@ -84,7 +100,7 @@ export default function PieceOfText({
   userHover,
   arrowHover,
   arrowClick,
-  highlightTerms,
+  highlightRanges,
 }) {
   const [isExpanded, setIsExpanded] = useState(
     () => passedIsExpanded || readMoreStyle === READMORE_STYLE_COMFORT,
@@ -92,16 +108,16 @@ export default function PieceOfText({
 
   const expandText = useCallback(() => setIsExpanded(true), []);
 
-  const textToRender = useMemo(
-    () => (isExpanded ? getExpandedText(text) : getCollapsedText(text, expandText)),
-    [expandText, isExpanded, text],
+  const { content, tail, ranges } = useMemo(
+    () => getTextData(text, highlightRanges, isExpanded, expandText),
+    [expandText, highlightRanges, isExpanded, text],
   );
 
   const noBreaks =
     readMoreStyle === READMORE_STYLE_COMPACT &&
-    // If textToRender is not a string, it includes an Expand button, so we
+    // If tail is present, it includes an Expand/Read more button, so we
     // shouldn't show line breaks.
-    typeof textToRender !== 'string';
+    tail !== null;
 
   return (
     <Linkify
@@ -109,9 +125,10 @@ export default function PieceOfText({
       userHover={userHover}
       arrowHover={arrowHover}
       arrowClick={arrowClick}
-      highlightTerms={highlightTerms}
+      highlightRanges={ranges}
+      tail={tail}
     >
-      {textToRender}
+      {content}
     </Linkify>
   );
 }

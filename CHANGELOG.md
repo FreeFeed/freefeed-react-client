@@ -110,6 +110,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   global and per-topic browsing (`/articles`, `?tag=...`), sidebar links, and
   article counts in user profile stats.
 
+### Changed
+- Search result highlighting is now computed on the server, covering posts,
+  comments (including whole-comment matches and counts of folded matching
+  comments), and linked articles.
+
 ## [1.148.9] - 2026-12-04
 ### Changed
 - The supported Node.js versions are now 24 and 26. The primary version is 24,

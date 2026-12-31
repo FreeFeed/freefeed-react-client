@@ -6,11 +6,12 @@ import styles from './post-article.module.scss';
  * The card of the article linked to the post. Renders nothing if the article
  * summary is not in the store.
  *
- * @param {{ articleId: string, wrapInPostBody?: boolean, highlightTerms?: RegExp[] }} props
+ * @param {{ articleId: string, wrapInPostBody?: boolean }} props
  */
-export function PostArticle({ articleId, wrapInPostBody = false, highlightTerms }) {
+export function PostArticle({ articleId, wrapInPostBody = false }) {
   const article = useSelector((state) => state.articles[articleId]);
   const username = useSelector((state) => state.users[article?.authorId]?.username);
+  const highlights = useSelector((state) => state.searchHighlights?.articles?.[articleId]);
   if (!article) {
     return null;
   }
@@ -20,7 +21,8 @@ export function PostArticle({ articleId, wrapInPostBody = false, highlightTerms 
       aria-label="Post article"
       article={article}
       username={username}
-      highlightTerms={highlightTerms}
+      titleHighlights={highlights?.title}
+      digestHighlights={highlights?.digest}
     />
   );
   return wrapInPostBody ? <div className="post-body">{card}</div> : card;
