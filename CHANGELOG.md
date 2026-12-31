@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.150.0] - Not released
+## [1.150.0] - 2026-12-31
 ### Added
 - Search results can now be sorted by post date or by recent comments/likes,
   and the chosen sort order is reflected in the URL.
