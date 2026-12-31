@@ -17,6 +17,7 @@ import menuStyles from '../dropdown-menu.module.scss';
 import { shortcutTitle } from './editor-shortcuts';
 import styles from './view.module.scss';
 import likesStyles from './article-likes.module.scss';
+import UserName from '../user-name';
 import { UserPicture } from '../user-picture';
 
 /**
@@ -104,16 +105,15 @@ export function ArticleHeader({
             <div className={styles.metaInfo}>
               {author && (
                 <>
-                  <Link to={`/${author.username}/articles`} className={styles.authorLink}>
+                  <span className={styles.author}>
                     <UserPicture
                       user={author}
                       size={28}
-                      withLink={false}
-                      aria-hidden="true"
+                      to={`/${author.username}/articles`}
                       className={likesStyles.picture}
                     />
-                    {author.screenName || author.username}
-                  </Link>
+                    <UserName user={author} to={`/${author.username}/articles`} />
+                  </span>
                   <span aria-hidden="true">·</span>
                 </>
               )}

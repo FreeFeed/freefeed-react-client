@@ -3,9 +3,14 @@ import { Link, useNouter } from '../services/nouter';
 
 import { joinPostData, postActions } from './select-utils';
 import Feed from './feed';
+import { SignInRequired } from './sign-in-required';
 
 function Summary(props) {
   const { params } = useNouter();
+  if (!props.authenticated) {
+    return <SignInRequired />;
+  }
+
   const days = params.days ? parseInt(params.days) : 7;
 
   return (

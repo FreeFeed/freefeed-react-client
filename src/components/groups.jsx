@@ -8,6 +8,7 @@ import { pluralForm } from '../utils';
 import { acceptGroupRequest, rejectGroupRequest } from '../redux/action-creators';
 import { tileUserListFactory, WITH_REQUEST_HANDLES, PLAIN } from './tile-user-list';
 import ErrorBoundary from './error-boundary';
+import { SignInRequired } from './sign-in-required';
 
 const TileListWithAcceptAndReject = tileUserListFactory({
   type: WITH_REQUEST_HANDLES,
@@ -45,6 +46,10 @@ class RequestsToGroup extends PureComponent {
 }
 
 const GroupsHandler = (props) => {
+  if (!props.authenticated) {
+    return <SignInRequired />;
+  }
+
   const groupRequests = props.groupRequests.map((groupRequest) => {
     return (
       <RequestsToGroup
@@ -84,6 +89,10 @@ const GroupsHandler = (props) => {
 };
 
 function selectState(state) {
+  if (!state.authenticated) {
+    return { authenticated: false };
+  }
+
   const mySubscriptions = state.user.subscriptions;
   const groupRequests = state.managedGroups.filter((group) => group.requests.length) || [];
 
@@ -104,7 +113,7 @@ function selectState(state) {
     users: _.sortBy(regularGroups, sortingRule),
   };
 
-  return { groupRequests, myGroups, groupsIAmIn };
+  return { authenticated: state.authenticated, groupRequests, myGroups, groupsIAmIn };
 }
 
 function selectActions(dispatch) {

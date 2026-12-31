@@ -24,7 +24,6 @@ const vendorChunks = [
   ['date-fns', 'libs'],
   ['socket.io-client', 'libs'],
   // analytics
-  ['autotrack', 'analytics'],
   ['@sentry/react', 'analytics'],
 ];
 

@@ -1,5 +1,5 @@
 /* global CONFIG */
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import * as _ from 'lodash-es';
 
@@ -9,6 +9,7 @@ import { updateGroupPicture } from '../redux/action-creators';
 import { initialAsyncState } from '../redux/async-helpers';
 import { PictureEditForm } from './settings/forms/profile-picture';
 import GroupSettingsForm from './group-settings-form';
+import { SignInRequired } from './sign-in-required';
 import settingsStyles from './settings/settings.module.scss';
 
 export default function GroupSettings() {
@@ -16,6 +17,7 @@ export default function GroupSettings() {
     params: { userName: username },
   } = useNouter();
   const dispatch = useDispatch();
+  const authenticated = useSelector((state) => state.authenticated);
   const userId = useSelector((state) => state.user.id);
   const group = useSelector((state) => _.find(state.users, { username }));
   const loadStatus = useSelector(
@@ -28,8 +30,9 @@ export default function GroupSettings() {
     (file) => dispatch(updateGroupPicture(username, file)),
     [dispatch, username],
   );
-  const amIAdmin = useMemo(() => group && group.administrators.includes(userId), [group, userId]);
-
+  if (!authenticated) {
+    return <SignInRequired />;
+  }
   if (!group && loadStatus.loading) {
     return (
       <Layout username={username}>
@@ -44,6 +47,7 @@ export default function GroupSettings() {
       </Layout>
     );
   }
+  const amIAdmin = Boolean(group?.administrators?.includes(userId));
   if (!amIAdmin) {
     return (
       <Layout username={username}>

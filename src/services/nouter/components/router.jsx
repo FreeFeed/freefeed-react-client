@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { createBrowserHistory } from 'history';
 import { NouterProvider, RegisterResolvedRouteProvider } from '../hooks';
-import { createLocationSource, isShallowEqual, withoutQuery, withQuery } from '../utils';
+import {
+  createLocationSource,
+  isShallowEqual,
+  navigate as navigateHistory,
+  withQuery,
+} from '../utils';
 
 /**
  * @param {{
@@ -37,7 +42,7 @@ export function Router({ history = createBrowserHistory(), children }) {
   );
 
   const navigate = useCallback(
-    (to, { replace = false } = {}) => history[replace ? 'replace' : 'push'](withoutQuery(to)),
+    (to, { replace = false } = {}) => navigateHistory(history, to, replace),
     [history],
   );
 

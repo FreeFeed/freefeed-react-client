@@ -6,10 +6,12 @@ import isEmail from 'validator/lib/isEmail';
 
 import { Throbber } from '../../throbber';
 import { updateUser } from '../../../redux/action-creators';
+import { screenNameProblem } from '../../../utils/name-length';
 import { PreventPageLeaving } from '../../prevent-page-leaving';
 import { shouldBe, errorMessage, groupErrClass } from '../../form-utils';
 import { useServerInfo } from '../../hooks/server-info';
 import { EmailVerificationSubform } from '../../email-verification-subform';
+import { NameInput, ScreenNameHint, nameGroupClass } from '../../name-fields';
 import styles from './forms.module.scss';
 
 export default function ProfileForm() {
@@ -40,16 +42,16 @@ export default function ProfileForm() {
     <form onSubmit={form.handleSubmit}>
       <PreventPageLeaving prevent={form.dirty} />
 
-      <div className={groupErrClass(screenName)}>
+      <div className={nameGroupClass(screenName)}>
         <label htmlFor="screenname-input">Display name</label>
-        <input
+        <NameInput
+          field={screenName}
           id="screenname-input"
           className="form-control narrow-input"
-          type="text"
           autoComplete="name"
-          {...screenName.input}
+          aria-describedby="screenname-hint"
         />
-        {errorMessage(screenName)}
+        <ScreenNameHint field={screenName} id="screenname-hint" />
       </div>
 
       <div className={groupErrClass(email)}>
@@ -113,13 +115,7 @@ function initialValues(userData) {
 function validate({ emailVerificationEnabled = false, initialEmail } = {}) {
   return (values) => {
     const errors = {};
-    errors.screenName = shouldBe(
-      /^.{3,25}$/i.test(values.screenName.trim()),
-      <>
-        {values.screenName.trim()} is not a valid display name.
-        <br /> The length should be from 3 to 25 characters.
-      </>,
-    );
+    errors.screenName = screenNameProblem(values.screenName);
     errors.email = shouldBe(
       values.email.trim() === '' || isEmail(values.email.trim()),
       'Invalid email',

@@ -19,6 +19,7 @@ export default function UserName({
    * @type {'general' | 'none' | 'sidebar-group'}
    */
   userCardMode = 'general',
+  to = `/${username}`,
 }) {
   const myUsername = useSelector((state) => state.user.username);
   const prefs = useSelector((state) => state.user.frontendPreferences.displayNames);
@@ -104,7 +105,7 @@ export default function UserName({
         onMouseEnter={onEnter}
         onMouseLeave={onLeave}
       >
-        <Link to={`/${username}`} className={linkCn} onClick={onClick} onTouchEnd={onTouchEnd}>
+        <Link to={to} className={linkCn} onClick={onClick} onTouchEnd={onTouchEnd}>
           {children ? (
             <span dir="ltr">{children}</span>
           ) : (

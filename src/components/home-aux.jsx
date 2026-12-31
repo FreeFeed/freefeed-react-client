@@ -17,7 +17,7 @@ import { SubscriptionRequestsAlert } from './susbscription-requests-alert';
 import { lazyComponent } from './lazy-component';
 import { useBool } from './hooks/bool';
 import { ButtonLink } from './button-link';
-import { SignInLink } from './sign-in-link';
+import { SignInRequired } from './sign-in-required';
 
 const ListEditor = lazyComponent(
   () => import('./friends-page/list-editor').then((m) => ({ default: m.ListEditor })),
@@ -76,18 +76,7 @@ export function HomeAux() {
 
   // Render
   if (!authenticated) {
-    return (
-      <div className="box">
-        <div className="box-header-timeline" role="heading">
-          Sign in required
-        </div>
-        <div className="box-body">
-          <p>
-            Please <SignInLink>sign in</SignInLink> to view this page.
-          </p>
-        </div>
-      </div>
-    );
+    return <SignInRequired />;
   } else if (allHomeFeedsStatus.error) {
     return (
       <div className="box">

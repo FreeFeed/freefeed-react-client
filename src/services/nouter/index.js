@@ -72,7 +72,10 @@ export { Link } from './components/link';
  *   - query: the parsed `search` string
  * - navigate: the helper to navigate: (to, {replace = false} = {}) => void. It
  *   is a wrapper around the `history.push`/`history.replace` functions that
- *   also accepts a `to` objects with `query` object property.
+ *   accepts local paths (relative strings are resolved against
+ *   `history.location`), same-origin HTTP(S) URLs, and `to` objects with a
+ *   `query` object property. Invalid, off-origin, and non-HTTP(S) destinations
+ *   are ignored without updating history (and warn in development).
  * - history: the history object that used by the router (can be used to
  *   advanced navigation)
  * - id: the current route internal id

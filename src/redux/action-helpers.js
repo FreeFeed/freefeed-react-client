@@ -123,6 +123,13 @@ export function getFeedName(action) {
     return `${baseType(action.type)}_${action.payload.feedId}`;
   }
 
+  if (
+    (action.type === request(GET_SEARCH) || action.type === GET_SEARCH) &&
+    action.payload.feedName
+  ) {
+    return `${baseType(action.type)}_${action.payload.feedName}`;
+  }
+
   return baseType(action.type);
 }
 

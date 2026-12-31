@@ -55,7 +55,8 @@ export const routeActions = {
   saves: (next) => saves(getOffset(next)),
   direct: (next) => direct(getOffset(next)),
   summary: (next) => getSummary(next.params.days),
-  search: (next) => getSearch(getSearchQueryParam(next), getOffset(next)),
+  search: (next) =>
+    getSearch(getSearchQueryParam(next), getOffset(next), next.location.query.sort === 'created'),
   best_of: (next) => getBestOf(getOffset(next)),
   everything: (next) => getEverything(getOffset(next)),
   getUserInfo: (next) => getUserInfo(getUserName(next)),
@@ -64,7 +65,12 @@ export const routeActions = {
     getUserStats(next.params.userName),
   ],
   userMedia: (next) => [
-    getSearch(`in:${next.params.userName} has:image,video`, getOffset(next)),
+    getSearch(
+      `in:${next.params.userName} has:image,video`,
+      getOffset(next),
+      undefined,
+      `userMedia_${next.params.userName}`,
+    ),
     getUserStats(next.params.userName),
   ],
   userComments: (next) => getUserComments(next.params.userName, getOffset(next)),

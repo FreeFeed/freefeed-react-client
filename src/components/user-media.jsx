@@ -4,6 +4,7 @@ import { hashtags } from 'social-text-tokenizer';
 import Breadcrumbs from './breadcrumbs';
 import FeedOptionsSwitch from './feed-options-switch';
 import UserProfile from './user-profile';
+import { SignInRequired } from './sign-in-required';
 import { useNouter } from '../services/nouter';
 import PaginatedView from './paginated-view';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,6 +24,12 @@ const PAGE_SIZE = 30;
 let nsfwToggleState = { username: null, showNSFW: false };
 
 export default function UserMedia() {
+  // This page uses the search API, which is not available to anonymous users
+  const authenticated = useSelector((state) => state.authenticated);
+  return authenticated ? <UserMediaContent /> : <SignInRequired />;
+}
+
+function UserMediaContent() {
   const { params } = useNouter();
   const username = params.userName.toLowerCase();
   const foundUser = useSelector((state) =>

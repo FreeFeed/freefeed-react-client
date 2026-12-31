@@ -5,6 +5,76 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.150.0] - 2026-12-31
+### Added
+- Search results can now be sorted by post date or by recent comments/likes,
+  and the chosen sort order is reflected in the URL.
+
+### Changed
+- The username and display name fields in the sign up, "Create a group", user
+  profile and group settings forms now look and work the same: they show the
+  length limits, highlight a name that is too long or has wrong characters as
+  soon as it is typed, and show a character counter once a name reaches 75% of
+  the limit. A name that is too long is not cut, so it can be edited in place.
+- The "Create a group" form checks the username and the display name while the
+  user types, as the other forms do, instead of waiting for the server error.
+
+### Fixed
+- Display names with emoji or combining characters were limited to fewer than
+  25 characters in the sign up and settings forms. The length is now counted
+  the same way as on the server.
+- The "Reserved username" message in the Russian sign up form is now shown in
+  Russian.
+- Sorting by post date on a user's "All media" page now actually reorders the
+  results.
+
+## [1.149.4] - 2026-12-27
+### Fixed
+- The source mode toolbar in the article editor now stays pinned to the top of
+  the viewport while scrolling, like the visual mode toolbar.
+- Applying the Verse toolbar button or `Ctrl+Alt+V` in the visual article editor
+  to a selection of multiple paragraphs now converts them into a single verse
+  block instead of inserting an empty verse block after the selection; in
+  source mode it now wraps the selected text in a verse block instead of
+  replacing it with an empty one.
+- `Ctrl+Alt+7` and `Ctrl+Alt+8` in the visual article editor now toggle ordered
+  and bulleted lists for the selection instead of wrapping all selected
+  paragraphs into a single list item.
+- `Ctrl+K` and the Link toolbar button in the visual article editor now open the
+  link editor when the cursor is inside a link, instead of clearing the link
+  format at the cursor.
+- Pressing `Ctrl+Alt+C` or the Code Block toolbar button in the visual article
+  editor while the cursor is inside a code block now converts it back to
+  paragraphs instead of leaving it as a code block.
+- Removing the last image from a gallery, or clearing a media block's Markdown,
+  in the visual article editor now removes the empty gallery or media block
+  instead of leaving it behind.
+- In the visual article editor, keyboard navigation no longer scrolls the caret
+  behind the sticky top bar, hiding the first lines of the article.
+- `Ctrl+Shift+B` in the visual article editor now toggles a blockquote on and off
+  like the Quote toolbar button instead of wrapping the paragraph in nested
+  blockquotes.
+
+## [1.149.3] - 2026-12-25
+### Fixed
+- After signing in, the user can only be redirected to pages of the same site.
+- In-app navigation (router `navigate`, `Link`, and history actions) now only
+  navigates to same-site HTTP(S) destinations and ignores invalid, off-origin,
+  or non-HTTP(S) ones; external scheme-relative links (`//...`) are now left
+  to the browser.
+- The app no longer fails to start in development mode when an ad blocker blocks
+  the 'autotrack' module. This module is now loaded only when Google Analytics
+  is configured.
+- Signed-out visitors are now asked to sign in on pages that require it, instead
+  of seeing an error or an empty feed.
+- Signed-out visitors can now see subscribers and subscriptions of public accounts,
+  and references to public posts.
+- The "All groups" page now links to its last page.
+- Author names on article pages and in article lists now follow the display name
+  settings and show the user card on hover.
+- Calendar pages showed the previous day, month or year in the header, in its
+  navigation links and in the page title for users in time zones west of UTC.
+
 ## [1.149.2] - 2026-12-24
 ### Added
 - Keyboard shortcuts in the article editor for formatting, inserting blocks and
@@ -45,6 +115,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Author article lists (`/:userName/articles`) with separate draft sections,
   global and per-topic browsing (`/articles`, `?tag=...`), sidebar links, and
   article counts in user profile stats.
+
+### Changed
+- Search result highlighting is now computed on the server, covering posts,
+  comments (including whole-comment matches and counts of folded matching
+  comments), and linked articles.
 
 ## [1.148.9] - 2026-12-04
 ### Changed

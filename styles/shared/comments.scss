@@ -10,12 +10,18 @@
 }
 
 .comment {
+  --search-matched-color: #fffbe6;
   --highlight-color: #d9ebff;
   --url-highlight-color: #ffffbb;
 
   .dark-theme & {
+    --search-matched-color: #{color.mix(dark-vars.$bg-color, dark-vars.$accent-color, 90%)};
     --highlight-color: #{dark-vars.$bg-color-lightest};
     --url-highlight-color: #{dark-vars.$bg-color-lightest};
+  }
+
+  &.search-matched {
+    --bg-color: var(--search-matched-color);
   }
 
   &.highlighted {

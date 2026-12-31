@@ -19,6 +19,7 @@ import {
   CODE_BLOCK,
 } from '../utils/parse-text';
 import { INITIAL_CHECKBOX, isChecked } from '../utils/initial-checkbox';
+import { highlightRanges, shiftAndClampRanges } from '../utils/search-highlighter';
 import UserName from './user-name';
 import { InitialCheckbox } from './initial-checkbox';
 import { Anchor, Link } from './linkify-links';
@@ -34,9 +35,10 @@ const MAX_URL_LENGTH = 50;
  * @param {string} key
  * @param {string} text
  * @param {any} params
+ * @param {Array<[number, number]>} [localRanges]
  * @returns {React.JSX.Element}
  */
-export function tokenToElement(token, key, text, params) {
+export function tokenToElement(token, key, text, params, localRanges = []) {
   switch (token.type) {
     case MENTION:
       return (
@@ -45,29 +47,30 @@ export function tokenToElement(token, key, text, params) {
           user={{ username: token.text.slice(1).toLowerCase() }}
           userHover={params.userHover}
         >
-          {token.text}
+          {highlightRanges(token.text, localRanges)}
         </UserName>
       );
 
     case EMAIL:
       return (
         <Anchor key={key} href={emailHref(token.text)}>
-          {prettyEmail(token.text)}
+          {wrapHighlight(prettyEmail(token.text), localRanges.length > 0)}
         </Anchor>
       );
 
     case HASHTAG: {
+      const content = highlightRanges(token.text, localRanges);
       if (searchEngine) {
         return (
           <Anchor key={key} href={searchEngine + encodeURIComponent(token.text)}>
-            {token.text}
+            {content}
           </Anchor>
         );
       }
 
       return (
         <Link key={key} to={{ pathname: '/search', query: { q: token.text } }}>
-          <bdi>{token.text}</bdi>
+          <bdi>{content}</bdi>
         </Link>
       );
     }
@@ -85,25 +88,25 @@ export function tokenToElement(token, key, text, params) {
           onMouseLeave={params.arrowHover.leave}
           onClick={params.arrowClick}
         >
-          {token.text}
+          {highlightRanges(token.text, localRanges)}
         </span>
       );
     }
 
     case LINK:
-      return renderLink(token, key, text);
+      return renderLink(token, key, text, localRanges.length > 0);
 
     case SHORT_LINK:
       return (
         <Link key={key} to={token.text}>
-          {token.text}
+          {highlightRanges(token.text, localRanges)}
         </Link>
       );
 
     case REDDIT_LINK:
       return (
         <Anchor key={key} href={redditLinkHref(token.text)}>
-          {token.text}
+          {highlightRanges(token.text, localRanges)}
         </Anchor>
       );
 
@@ -117,7 +120,7 @@ export function tokenToElement(token, key, text, params) {
       const url = srv.linkTpl.replace(/{}/g, username);
       return (
         <Anchor key={key} href={url} title={`${srv.title} link`}>
-          {token.text}
+          {highlightRanges(token.text, localRanges)}
         </Anchor>
       );
     }
@@ -145,22 +148,23 @@ export function tokenToElement(token, key, text, params) {
     case CODE_INLINE: {
       const ticks = token.text.match(/^`+/)[0];
       const body = token.text.slice(ticks.length, -ticks.length);
+      const bodyRanges = shiftAndClampRanges(localRanges, ticks.length, body.length);
       return (
         <code key={key} className="inline-code">
           <span className="code--backticks">{ticks}</span>
-          {body}
+          {highlightRanges(body, bodyRanges)}
           <span className="code--backticks">{ticks}</span>
         </code>
       );
     }
 
     case CODE_BLOCK:
-      return <CodeBlock key={key} text={token.text} />;
+      return <CodeBlock key={key} text={token.text} highlightRanges={localRanges} />;
   }
-  return token.text;
+  return highlightRanges(token.text, localRanges);
 }
 
-function renderLink(token, key, text) {
+function renderLink(token, key, text, hasHighlight) {
   const href = linkHref(token.text);
   const isBareLink = text.charAt(token.offset - 1) === '!';
   const attId = freefeedAttachmentId(token.text);
@@ -170,7 +174,7 @@ function renderLink(token, key, text) {
   if (isBareLink) {
     return (
       <Anchor key={key} href={href}>
-        {displayText}
+        {wrapHighlight(displayText, hasHighlight)}
       </Anchor>
     );
   }
@@ -188,7 +192,7 @@ function renderLink(token, key, text) {
     }
     return (
       <Link key={key} to={localPart}>
-        {linkText}
+        {wrapHighlight(linkText, hasHighlight)}
       </Link>
     );
   }
@@ -196,14 +200,24 @@ function renderLink(token, key, text) {
   if (FRIENDFEED_POST.test(href)) {
     return (
       <Link key={key} to={{ pathname: '/archivePost', query: { url: href } }}>
-        {displayText}
+        {wrapHighlight(displayText, hasHighlight)}
       </Link>
     );
   }
 
   return (
     <MediaLink key={key} href={href}>
-      {displayText}
+      {wrapHighlight(displayText, hasHighlight)}
     </MediaLink>
+  );
+}
+
+function wrapHighlight(label, hasHighlight) {
+  return hasHighlight ? (
+    <span className="search-highlight" role="mark">
+      {label}
+    </span>
+  ) : (
+    label
   );
 }

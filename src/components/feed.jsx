@@ -168,7 +168,6 @@ function FeedEntry({ post, section, ...props }) {
         disableComments={props.disableComments}
         enableComments={props.enableComments}
         commentEdit={props.commentEdit}
-        highlightTerms={props.highlightTerms}
         setFinalHideLinkOffset={onPostUnmount}
         hideEnabled={props.separateHiddenEntries}
         currentFeedOwnerId={props.currentFeedOwnerId}

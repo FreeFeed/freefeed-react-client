@@ -1,4 +1,5 @@
 @use '../../../styles/helvetica/dark-vars.scss';
+@use '../../../styles/shared/mixins';
 
 .likes {
   align-items: center;
@@ -12,7 +13,7 @@
   align-items: center;
   color: inherit;
   display: inline-flex;
-  gap: 8px;
+  gap: mixins.rem(8px);
 }
 
 // Round pictures overlapping each other, the left ones on top (z-index is set
@@ -27,7 +28,7 @@
   position: relative;
 
   & + & {
-    margin-left: -8px;
+    margin-left: mixins.rem(-8px);
   }
 }
 

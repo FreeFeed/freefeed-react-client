@@ -1,5 +1,5 @@
 /* global vi, describe, it, expect, beforeEach, beforeAll, afterAll */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from 'codemirror';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { editorViewCtx } from '@milkdown/kit/core';
@@ -368,19 +368,69 @@ describe('Article editor', { timeout: 20000 }, () => {
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Remove image: First' })),
     );
-    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(0));
+    await waitFor(() => expect(visual.querySelector('[data-article-media="gallery"]')).toBeNull());
+    expect(screen.queryByRole('textbox', { name: 'Gallery caption' })).toBeNull();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await screen.findByRole('button', { name: 'Remove image: First' });
+    expect(visual.querySelector('[data-article-media="gallery"]')).not.toBeNull();
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Gallery caption' })).toHaveTextContent(
       'Common caption',
     );
-    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
-    await screen.findByRole('button', { name: 'Remove image: First' });
-    expect(visual.querySelectorAll('img')).toHaveLength(1);
     await act(async () => fireEvent.click(screen.getByText('Source')));
     const source = sourceView().state.doc.toString();
     expect(source).toContain(first);
     expect(source).not.toContain(second);
     expect(source).toContain('</Gallery>\nCommon **caption**');
     expect(source).toContain('After');
+    await act(async () => unmount());
+  });
+
+  it('removes a media block whose Markdown is cleared and restores it with undo', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`Before\n\n![Photo](${url})\nPhoto **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await screen.findByRole('button', { name: 'Remove image: Photo' });
+    await act(async () => fireEvent.click(screen.getByText('Edit Markdown')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Media Markdown' }), {
+      target: { value: '' },
+    });
+    await act(async () => fireEvent.click(screen.getByText('Hide Markdown')));
+    expect(visual.querySelector('[data-article-media="image"]')).toBeNull();
+    await act(async () => fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true }));
+    await waitFor(() =>
+      expect(visual.querySelector('[data-article-media="image"]')).not.toBeNull(),
+    );
+    await waitFor(() => expect(visual.querySelectorAll('img')).toHaveLength(1));
+    expect(screen.getByRole('textbox', { name: 'Image caption' })).toHaveTextContent(
+      'Photo caption',
+    );
+    await act(async () => unmount());
+  });
+
+  it('clears the image preview immediately and omits it from Source', async () => {
+    const { unmount } = await openEditor();
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const url = attachmentPreviewUrl('11111111-2222-3333-4444-555555555555', 'image');
+    setSource(`Before\n\n![Photo](${url})\nPhoto **caption**\n\nAfter`);
+    await act(async () => fireEvent.click(screen.getByText('Visual')));
+    const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+    await screen.findByRole('button', { name: 'Remove image: Photo' });
+    expect(visual.querySelectorAll('img')).toHaveLength(1);
+    await act(async () => fireEvent.click(screen.getByText('Edit Markdown')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Media Markdown' }), {
+      target: { value: '' },
+    });
+    await waitFor(() => expect(visual.querySelector('img')).toBeNull());
+    await act(async () => fireEvent.click(screen.getByText('Source')));
+    const source = sourceView().state.doc.toString();
+    expect(source).toContain('Before');
+    expect(source).toContain('After');
+    expect(source).not.toContain(url);
+    expect(source).not.toContain('Photo');
     await act(async () => unmount());
   });
 
@@ -905,43 +955,47 @@ inline ![external](https://outside.example/inline.png)
       window.getSelection().selectAllChildren(visual.querySelector('p'));
       fireEvent(document, new Event('selectionchange'));
     });
-    const boldButton = screen.getByRole('button', { name: 'bold', exact: true });
+    const topBar = within(document.querySelector('.milkdown-top-bar'));
+    const boldButton = topBar.getByRole('button', { name: 'Bold', exact: true });
     expect(boldButton).toHaveAttribute('title', 'Bold (Ctrl+B)');
-    expect(screen.getByRole('button', { name: 'bullet list', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Bullet list', exact: true })).toHaveAttribute(
       'title',
       'Bulleted list (Ctrl+Alt+8; Alt+Shift+↑/↓ to move)',
     );
-    expect(screen.getByRole('button', { name: 'ordered list', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Ordered list', exact: true })).toHaveAttribute(
       'title',
       'Numbered list (Ctrl+Alt+7; Alt+Shift+↑/↓ to move)',
     );
-    expect(screen.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
       'title',
       'Upload an image (Ctrl+Alt+P)',
     );
-    expect(screen.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
       'title',
       'Upload a gallery of images (Ctrl+Alt+G)',
     );
-    expect(screen.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
       'title',
       'Embed a YouTube video (Ctrl+Alt+Y)',
     );
-    expect(screen.getByRole('button', { name: 'Verse', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Verse', exact: true })).toHaveAttribute(
       'title',
       'Insert a verse block (Ctrl+Alt+V)',
     );
-    const sourceButton = screen.getByRole('button', { name: 'Source', exact: true });
+    expect(topBar.queryByRole('button', { name: 'Footnote', exact: true })).toBeNull();
+    const sourceButton = topBar.getByRole('button', { name: 'Source', exact: true });
     expect(sourceButton).toHaveAttribute('title', 'Switch to Markdown source (Ctrl+Alt+M)');
-    expect(sourceButton.closest('.milkdown-top-bar')).not.toBeNull();
-    const helpLink = screen.getByRole('link', { name: 'Syntax help' });
+    const helpLink = topBar.getByRole('link', { name: 'Syntax help' });
     expect(helpLink).toHaveAttribute('title', 'Syntax help (F1)');
-    expect(helpLink.closest('.milkdown-top-bar')).not.toBeNull();
-    const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
+    const imageButton = topBar.getByRole('button', { name: 'Image', exact: true });
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
-    expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
-      'article-media-break',
-    );
+    const mediaBreak = imageButton.previousElementSibling.previousElementSibling;
+    expect(mediaBreak).toHaveClass('article-media-break');
+    const rightSlot = helpLink.parentElement;
+    expect(rightSlot).toHaveClass('article-right-slot');
+    expect(sourceButton.parentElement).toBe(rightSlot);
+    expect(helpLink.nextElementSibling).toBe(sourceButton);
+    expect(mediaBreak.compareDocumentPosition(rightSlot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await act(async () => fireEvent.pointerDown(boldButton));
     expect(visual.querySelector('strong')).toHaveTextContent('Text');
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
@@ -954,7 +1008,7 @@ inline ![external](https://outside.example/inline.png)
     });
     const openDialog = () =>
       act(async () =>
-        fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+        fireEvent.click(topBar.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
       );
     await openDialog();
     const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
@@ -1448,6 +1502,121 @@ inline ![external](https://outside.example/inline.png)
       await act(async () => unmount());
     });
 
+    it('wraps selected source lines in a verse block from the shortcut and Verse button', async () => {
+      const { unmount } = await openEditor({ value: '# Title\n\nLine one\nLine two\n' });
+      fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+      const source = sourceView();
+      const selected = 'Line one\nLine two';
+      const input = `Intro\n\n${selected}\n\nAfter\n`;
+      const from = input.indexOf(selected);
+      const expected = `Intro\n\n<Verse>\n${selected}\n</Verse>\n\nAfter\n`;
+      const caret = from + '<Verse>\n'.length + selected.length;
+      const selectLines = async () => {
+        setSource(input);
+        await act(async () => {
+          source.dispatch({ selection: { anchor: from, head: from + selected.length } });
+        });
+      };
+      const expectWrapped = () => {
+        expect(source.state.doc.toString()).toBe(expected);
+        expect(source.state.selection.main.empty).toBe(true);
+        expect(source.state.selection.main.anchor).toBe(caret);
+        expect(source.state.doc.lineAt(caret).text).toBe('Line two');
+      };
+
+      await selectLines();
+      await act(async () => {
+        fireEvent.keyDown(source.contentDOM, {
+          key: 'v',
+          code: 'KeyV',
+          ctrlKey: true,
+          altKey: true,
+        });
+      });
+      expectWrapped();
+
+      await selectLines();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Verse', exact: true }));
+      });
+      expectWrapped();
+      await act(async () => unmount());
+    });
+
+    it('converts selected paragraphs into one verse, preserves selection, and undoes/redoes', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount } = await openEditor({
+          value: 'First **line**\n\nSecond line\n\n<br>\n\nThird line\n',
+        });
+        const visual = screen.getByRole('textbox', { name: 'Visual Markdown' });
+        visual.focus();
+        await placeCursor(visual.querySelector('p').firstChild, 0);
+        const view = someProp.mock.contexts.findLast((context) => context.dom === visual);
+        const findPos = (text, offset = 0) => {
+          let found = -1;
+          view.state.doc.descendants((node, pos) => {
+            const index = node.isText ? node.text.indexOf(text) : -1;
+            if (found === -1 && index !== -1) found = pos + index + offset;
+            return found === -1;
+          });
+          return found;
+        };
+        await act(async () => {
+          view.dispatch(
+            view.state.tr.setSelection(
+              TextSelection.create(view.state.doc, findPos('Third line', 5), findPos('First', 2)),
+            ),
+          );
+        });
+        expect(view.state.selection.anchor).toBeGreaterThan(view.state.selection.head);
+
+        await act(async () => {
+          fireEvent.pointerDown(screen.getByTitle('Insert a verse block (Ctrl+Alt+V)'));
+        });
+        const verse = visual.querySelector('[data-article-verse]');
+        expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+        expect(verse).toHaveTextContent('First lineSecond lineThird line');
+        expect(verse.querySelector('strong')).toHaveTextContent('line');
+        expect(verse.querySelectorAll('br[data-type="hardbreak"]')).toHaveLength(3);
+        const selection = view.state.selection;
+        expect(selection.anchor).toBeGreaterThan(selection.head);
+        expect(selection.$anchor.parent.type.name).toBe('article_verse');
+        expect(selection.$head.parent.type.name).toBe('article_verse');
+        expect(view.state.doc.textBetween(selection.from, selection.to)).toBe(
+          'rst line\nSecond line\n\nThird',
+        );
+
+        await act(async () => {
+          fireEvent.keyDown(visual, { key: 'z', code: 'KeyZ', ctrlKey: true });
+        });
+        expect(visual.querySelector('[data-article-verse]')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'First line',
+          'Second line',
+          '',
+          'Third line',
+        ]);
+        await act(async () => {
+          fireEvent.keyDown(visual, {
+            key: 'z',
+            code: 'KeyZ',
+            ctrlKey: true,
+            shiftKey: true,
+          });
+        });
+        expect(visual.querySelectorAll('[data-article-verse]')).toHaveLength(1);
+        expect(visual.querySelector('[data-article-verse] strong')).toHaveTextContent('line');
+        fireEvent.click(screen.getByRole('button', { name: 'Source', exact: true }));
+        expect(sourceView().state.doc.toString()).toBe(
+          '<Verse>\nFirst **line**\nSecond line\n\nThird line\n</Verse>\n',
+        );
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
     it('moves ArrowUp off blank lines between stanzas and extends selection with Shift+ArrowUp', async () => {
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       try {
@@ -1792,6 +1961,33 @@ inline ![external](https://outside.example/inline.png)
       }
     });
 
+    it('toggles lists across multiple selected paragraphs with Ctrl+Alt+7 and Ctrl+Alt+8', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n\nBeta\n\nGamma\n', someProp);
+        const paragraphs = () =>
+          [...visual.querySelectorAll('p')].map((p) => p.textContent).filter(Boolean);
+        const selectAll = () =>
+          setSel(view, findPos(view.state.doc, 'Alpha'), findPos(view.state.doc, 'Gamma', 5));
+
+        await selectAll();
+        await key(visual, '7', 'Digit7', ctrlAlt);
+        expect(texts(visual.querySelector('ol'))).toEqual(['Alpha', 'Beta', 'Gamma']);
+        expect(visual.querySelector('ul')).toBeNull();
+        await key(visual, '7', 'Digit7', ctrlAlt);
+        expect(visual.querySelector('ol')).toBeNull();
+        expect(paragraphs()).toEqual(['Alpha', 'Beta', 'Gamma']);
+
+        await selectAll();
+        await key(visual, '8', 'Digit8', ctrlAlt);
+        expect(texts(visual.querySelector('ul'))).toEqual(['Alpha', 'Beta', 'Gamma']);
+        expect(visual.querySelector('ol')).toBeNull();
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
     it('reorders ordered list items with Alt+Shift+ArrowDown and updates labels', async () => {
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       try {
@@ -1829,6 +2025,243 @@ inline ![external](https://outside.example/inline.png)
         ]).toEqual(['Two', 2]);
         await act(async () => unmount());
       } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('opens the link editor for a collapsed caret in a formatted link', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual(
+          '[one **two** three](https://example.com)\n',
+          someProp,
+        );
+        const linkEdit = () => document.querySelector('.milkdown-link-edit');
+        const linkInput = () => linkEdit().querySelector('input');
+        const linkHrefs = () => {
+          const hrefs = [];
+          view.state.doc.descendants((node) => {
+            const link = node.isText && node.marks.find((mark) => mark.type.name === 'link');
+            if (link) hrefs.push(link.attrs.href);
+          });
+          return hrefs;
+        };
+        const caretInLink = () => setSel(view, findPos(view.state.doc, 'two', 1));
+
+        await caretInLink();
+        await key(visual, 'k', 'KeyK', { ctrlKey: true });
+        expect(linkEdit()).toHaveAttribute('data-show', 'true');
+        await waitFor(() => expect(linkInput()).toHaveValue('https://example.com'));
+
+        const updated = 'https://updated.example';
+        await act(async () => {
+          fireEvent.input(linkInput(), { target: { value: updated } });
+          fireEvent.keyDown(linkInput(), { key: 'Enter' });
+        });
+        expect(linkHrefs()).toEqual([updated, updated, updated]);
+        expect(linkEdit()).toHaveAttribute('data-show', 'false');
+
+        await caretInLink();
+        await act(async () => {
+          fireEvent.pointerDown(
+            within(document.querySelector('.milkdown-top-bar')).getByRole('button', {
+              name: 'Link',
+              exact: true,
+            }),
+          );
+        });
+        expect(linkEdit()).toHaveAttribute('data-show', 'true');
+        await waitFor(() => expect(linkInput()).toHaveValue(updated));
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('toggles a blockquote with Ctrl+Shift+B without nesting', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const quoteKey = (el, k) =>
+        act(async () => {
+          const event = new KeyboardEvent('keydown', {
+            key: k,
+            code: 'KeyB',
+            ctrlKey: true,
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          });
+          Object.defineProperty(event, 'keyCode', { value: 66 });
+          el.dispatchEvent(event);
+        });
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n', someProp);
+        await setSel(view, findPos(view.state.doc, 'Alpha', 2));
+        await quoteKey(visual, 'B');
+        expect(visual.querySelectorAll('blockquote')).toHaveLength(1);
+        expect(visual.querySelector('blockquote')).toHaveTextContent('Alpha');
+        expect(visual.querySelector('blockquote blockquote')).toBeNull();
+
+        await quoteKey(visual, 'B');
+        expect(visual.querySelector('blockquote')).toBeNull();
+        expect(visual.querySelector('p')).toHaveTextContent('Alpha');
+
+        await quoteKey(visual, 'И');
+        expect(visual.querySelectorAll('blockquote')).toHaveLength(1);
+        await quoteKey(visual, 'И');
+        expect(visual.querySelector('blockquote')).toBeNull();
+        await act(async () => unmount());
+
+        const quoted = await openVisual('> Quoted\n', someProp);
+        await setSel(quoted.view, findPos(quoted.view.state.doc, 'Quoted', 2));
+        await quoteKey(quoted.visual, 'B');
+        expect(quoted.visual.querySelector('blockquote blockquote')).toBeNull();
+        expect(quoted.visual.querySelector('blockquote')).toBeNull();
+        expect(quoted.visual.querySelector('p')).toHaveTextContent('Quoted');
+        await act(async () => quoted.unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('toggles a paragraph to a code block and back with Ctrl+Alt+C', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual('Alpha\n\nAfter\n', someProp);
+        await setSel(view, findPos(view.state.doc, 'Alpha', 2));
+        await key(visual, 'c', 'KeyC', ctrlAlt);
+        expect(visual.querySelector('pre').textContent).toBe('Alpha');
+        await key(visual, 'c', 'KeyC', ctrlAlt);
+        expect(visual.querySelector('pre')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Alpha',
+          'After',
+        ]);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('toggles a code block back to paragraphs from the top bar and undoes', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      try {
+        const { unmount, visual, view } = await openVisual(
+          'Intro\n\n```\nabcdef\nx\n```\n\nOutro\n',
+          someProp,
+        );
+        await setSel(view, findPos(view.state.doc, 'x', 1), findPos(view.state.doc, 'abcdef', 5));
+        await act(async () =>
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'Code block', exact: true })),
+        );
+        expect(visual.querySelector('pre')).toBeNull();
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Intro',
+          'abcdef',
+          'x',
+          'Outro',
+        ]);
+        const { $anchor, $head } = view.state.selection;
+        expect([$anchor.parent.textContent, $anchor.parentOffset]).toEqual(['x', 1]);
+        expect([$head.parent.textContent, $head.parentOffset]).toEqual(['abcdef', 5]);
+        await key(visual, 'z', 'KeyZ', { ctrlKey: true });
+        expect(visual.querySelector('pre').textContent.trim()).toBe('abcdef\nx');
+        expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+          'Intro',
+          'Outro',
+        ]);
+        await act(async () => unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('toggles code blocks back to paragraphs from the top bar across blocks and partial selections', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const clickCodeBlock = () =>
+        act(async () =>
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'Code block', exact: true })),
+        );
+      const paragraphs = (visual) => [...visual.querySelectorAll('p')].map((p) => p.textContent);
+      try {
+        const roundTrip = await openVisual('First\n\nSecond\n\nAfter\n', someProp);
+        await setSel(
+          roundTrip.view,
+          findPos(roundTrip.view.state.doc, 'First'),
+          findPos(roundTrip.view.state.doc, 'Second'),
+        );
+        await clickCodeBlock();
+        expect(roundTrip.visual.querySelectorAll('pre')).toHaveLength(2);
+        await clickCodeBlock();
+        expect(roundTrip.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(roundTrip.visual)).toEqual(['First', 'Second', 'After']);
+        await act(async () => roundTrip.unmount());
+
+        const first = await openVisual('First\n\nSecond\n\nAfter\n', someProp);
+        await setSel(
+          first.view,
+          findPos(first.view.state.doc, 'First'),
+          findPos(first.view.state.doc, 'Second', 6),
+        );
+        await clickCodeBlock();
+        expect(first.visual.querySelectorAll('pre')).toHaveLength(2);
+        await clickCodeBlock();
+        expect(first.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(first.visual)).toEqual(['First', 'Second', 'After']);
+        await act(async () => first.unmount());
+
+        const second = await openVisual('```\nabc\n```\n\nAfter\n', someProp);
+        await setSel(
+          second.view,
+          findPos(second.view.state.doc, 'abc'),
+          findPos(second.view.state.doc, 'After'),
+        );
+        await clickCodeBlock();
+        expect(second.visual.querySelector('pre')).toBeNull();
+        expect(paragraphs(second.visual)).toEqual(['abc', 'After']);
+        await act(async () => second.unmount());
+      } finally {
+        someProp.mockRestore();
+      }
+    });
+
+    it('keeps the caret below a pinned top bar when moving the selection', async () => {
+      const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      let coords;
+      let barRect;
+      let unmount;
+      try {
+        const opened = await openVisual('Alpha\n\nBeta\n\nGamma\n', someProp);
+        ({ unmount } = opened);
+        const { view } = opened;
+        const topBar = document.querySelector('.milkdown-top-bar');
+        expect(topBar).not.toBeNull();
+        barRect = vi
+          .spyOn(topBar, 'getBoundingClientRect')
+          .mockReturnValue(new DOMRect(0, 0, 0, 72));
+        coords = vi
+          .spyOn(view, 'coordsAtPos')
+          .mockReturnValue({ top: 40, bottom: 56, left: 0, right: 0 });
+
+        await setSel(view, findPos(view.state.doc, 'Beta'));
+        expect(scrollBy).toHaveBeenCalledWith(0, -40);
+
+        scrollBy.mockClear();
+        coords.mockReturnValue({ top: 120, bottom: 136, left: 0, right: 0 });
+        await setSel(view, findPos(view.state.doc, 'Gamma'));
+        expect(scrollBy).not.toHaveBeenCalled();
+
+        barRect.mockReturnValue(new DOMRect(0, 60, 0, 72));
+        coords.mockReturnValue({ top: 40, bottom: 56, left: 0, right: 0 });
+        await setSel(view, findPos(view.state.doc, 'Alpha'));
+        expect(scrollBy).not.toHaveBeenCalled();
+      } finally {
+        coords?.mockRestore();
+        barRect?.mockRestore();
+        scrollBy.mockRestore();
+        if (unmount) {
+          await act(async () => unmount());
+        }
         someProp.mockRestore();
       }
     });

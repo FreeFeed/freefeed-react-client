@@ -1,16 +1,17 @@
 @use '../../../styles/helvetica/dark-vars.scss';
+@use '../../../styles/shared/mixins';
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: mixins.rem(20px);
 }
 
 .firstArticle {
   background: #f5f9fc;
   border-left: 3px solid #337ab7;
-  border-radius: 4px;
-  padding: 12px 14px;
+  border-radius: mixins.rem(4px);
+  padding: mixins.rem(12px) mixins.rem(14px);
 
   :global(.dark-theme) & {
     background: dark-vars.$bg-color-lighter;
@@ -20,7 +21,7 @@
 
 .firstArticleTitle {
   font-weight: bold;
-  margin: 0 0 4px;
+  margin: 0 0 mixins.rem(4px);
 }
 
 .firstArticleText {
@@ -31,14 +32,14 @@
   border-top: 1px solid rgb(127 127 127 / 0.25);
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 18px;
+  gap: mixins.rem(16px);
+  padding-top: mixins.rem(18px);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: mixins.rem(6px);
 
   label {
     margin: 0;
@@ -48,12 +49,12 @@
 .fieldHeader {
   align-items: baseline;
   display: flex;
-  gap: 8px;
+  gap: mixins.rem(8px);
 }
 
 .optional {
   color: #777;
-  font-size: 12px;
+  font-size: mixins.rem(12px);
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-darker;
@@ -69,7 +70,7 @@
 
 .hint {
   color: #777;
-  font-size: 12px;
+  font-size: mixins.rem(12px);
   margin: 0;
 
   :global(.dark-theme) & {
@@ -80,19 +81,19 @@
 .footer {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: mixins.rem(8px);
 }
 
 .actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: mixins.rem(8px);
 }
 
 .savedNotice {
   color: #3c763d;
-  font-size: 13px;
+  font-size: mixins.rem(13px);
 
   :global(.dark-theme) & {
     color: dark-vars.$text-color-lighter;

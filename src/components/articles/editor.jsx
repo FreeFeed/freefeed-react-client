@@ -85,6 +85,15 @@ function handleQuoteBackspace(view, event) {
   return lift(view.state, view.dispatch);
 }
 
+function isParagraphRange(doc, startIndex, endIndex, paragraphType) {
+  for (let i = startIndex; i <= endIndex; i++) {
+    if (doc.child(i).type !== paragraphType) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Chromium gets stuck moving ArrowUp off a blank line between consecutive <br>s.
 function handleVerseArrowUp(view, event) {
   if (!view.state.selection.empty && !event.shiftKey) {
@@ -114,8 +123,21 @@ function handleVerseArrowUp(view, event) {
   return true;
 }
 
-function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
+function MediaBlock({
+  source,
+  references,
+  controls,
+  onChange,
+  onRemoveImage,
+  onRemoveNode,
+  onDraftBlankChange,
+}) {
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(null);
+  useEffect(() => {
+    setDraft(null);
+    onDraftBlankChange?.(false);
+  }, [source, onDraftBlankChange]);
   const onReorderGallery = useCallback(
     (from, order) => onChange(reorderGallery(source, from, order), true),
     [source, onChange],
@@ -123,7 +145,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
   return (
     <>
       <ArticleBody
-        source={`${source}\n\n${references}`}
+        source={`${draft ?? source}\n\n${references}`}
         onReorderGallery={onReorderGallery}
         onRemoveImage={onRemoveImage}
         maxImageHeight={400}
@@ -133,7 +155,15 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
           <button
             type="button"
             className="btn btn-default btn-xs"
-            onClick={() => setEditing(!editing)}
+            onClick={() => {
+              if (editing && !(draft ?? source).trim()) {
+                onRemoveNode();
+              } else {
+                setDraft(null);
+                onDraftBlankChange?.(false);
+                setEditing(!editing);
+              }
+            }}
           >
             {editing ? 'Hide Markdown' : 'Edit Markdown'}
           </button>
@@ -141,9 +171,19 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
             <textarea
               className={`form-control ${styles.mediaSource}`}
               aria-label="Media Markdown"
-              value={source}
-              rows={Math.max(3, source.split('\n').length)}
-              onChange={(event) => onChange(event.target.value)}
+              value={draft ?? source}
+              rows={Math.max(3, (draft ?? source).split('\n').length)}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (next.trim()) {
+                  setDraft(null);
+                  onDraftBlankChange?.(false);
+                  onChange(next);
+                } else {
+                  setDraft(next);
+                  onDraftBlankChange?.(true);
+                }
+              }}
             />
           )}
         </>,
@@ -153,7 +193,7 @@ function MediaBlock({ source, references, controls, onChange, onRemoveImage }) {
   );
 }
 
-function mediaView(store) {
+function mediaView(store, pendingRemovals) {
   return (node, view, getPos) => {
     const dom = document.createElement('figure');
     dom.className = styles.media;
@@ -177,6 +217,16 @@ function mediaView(store) {
     controls.className = styles.mediaControls;
     dom.append(preview, contentDOM, controls);
     const root = createRoot(preview);
+    const removeNode = () => {
+      pendingRemovals.delete(removeNode);
+      const position = getPos();
+      if (typeof position === 'number') {
+        const transaction = view.state.tr.delete(position, position + node.nodeSize);
+        view.dispatch(closeHistory(transaction).scrollIntoView());
+      }
+    };
+    const onDraftBlankChange = (blank) =>
+      blank ? pendingRemovals.add(removeNode) : pendingRemovals.delete(removeNode);
     const render = () =>
       root.render(
         <Provider store={store}>
@@ -193,16 +243,23 @@ function mediaView(store) {
               if (node.type.name === 'article_image') {
                 transaction.delete(position, position + node.nodeSize);
               } else if (node.type.name === 'article_gallery') {
-                transaction.setNodeMarkup(position, undefined, {
-                  ...node.attrs,
-                  source: removeGalleryImage(node.attrs.source, from),
-                });
+                const source = removeGalleryImage(node.attrs.source, from);
+                if (!source.trim()) {
+                  transaction.delete(position, position + node.nodeSize);
+                } else {
+                  transaction.setNodeMarkup(position, undefined, { ...node.attrs, source });
+                }
               } else {
                 return;
               }
               view.dispatch(closeHistory(transaction).scrollIntoView());
               view.focus();
             }}
+            onRemoveNode={() => {
+              removeNode();
+              view.focus();
+            }}
+            onDraftBlankChange={onDraftBlankChange}
             onChange={(source, isolateHistory = false) => {
               const position = getPos();
               if (typeof position === 'number') {
@@ -265,7 +322,10 @@ function mediaView(store) {
       },
       ignoreMutation: (mutation) =>
         mutation.type !== 'selection' && !contentDOM.contains(mutation.target),
-      destroy: () => queueMicrotask(() => root.unmount()),
+      destroy: () => {
+        pendingRemovals.delete(removeNode);
+        queueMicrotask(() => root.unmount());
+      },
     };
   };
 }
@@ -289,7 +349,7 @@ function insertInSource(view, snippet, cursorOffset = null) {
   view.focus();
 }
 
-function SourceEditor({ value, onChange, viewRef, initialPos }) {
+function SourceEditor({ value, onChange, viewRef, initialPos, barRef }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -304,6 +364,7 @@ function SourceEditor({ value, onChange, viewRef, initialPos }) {
         EditorView.editorAttributes.of({ class: 'cm-source-mode' }),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown source' }),
+        EditorView.scrollMargins.of(() => ({ top: barRef.current?.offsetHeight ?? 0 })),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChange(update.state.doc.toString());
@@ -343,9 +404,11 @@ export default function ArticleEditor({
   onChangeRef.current = onChange;
   const ref = useRef(null);
   const editorRef = useRef(null);
+  const pendingMediaRemovalsRef = useRef(new Set());
   const sourceViewRef = useRef(null);
+  const sourceBarRef = useRef(null);
   const [target, setTarget] = useState(null);
-  const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
+  const [topBarRightSlot, setTopBarRightSlot] = useState(null);
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
@@ -361,22 +424,36 @@ export default function ArticleEditor({
   const { uploader, uploadImages, uploadImagesMarkdown, isUploading, uploadProgressProps } =
     useMilkdownUpload();
 
+  const flushPendingMediaRemovals = useCallback(() => {
+    for (const removeNode of [...pendingMediaRemovalsRef.current]) {
+      removeNode();
+    }
+  }, []);
+
   useImperativeHandle(
     handleRef,
     () => ({
       flush: () => {
         if (modeRef.current === 'visual' && editorRef.current?.status === 'Created') {
+          flushPendingMediaRemovals();
           editorRef.current.action((ctx) => ctx.get(listenerCtx).flush());
         }
       },
     }),
-    [],
+    [flushPendingMediaRemovals],
   );
 
   const openMediaForm = useCallback((type) => {
     if (type === 'verse') {
       if (modeRef.current === 'source') {
-        insertInSource(sourceViewRef.current, '<Verse>\n\n</Verse>', '<Verse>\n'.length);
+        const view = sourceViewRef.current;
+        const { from, to } = view ? view.state.selection.main : { from: 0, to: 0 };
+        const selected = view && from < to ? view.state.doc.sliceString(from, to) : '';
+        insertInSource(
+          view,
+          `<Verse>\n${selected}\n</Verse>`,
+          '<Verse>\n'.length + selected.length,
+        );
       } else {
         editorRef.current?.action((ctx) => {
           const view = ctx.get(editorViewCtx);
@@ -391,6 +468,33 @@ export default function ArticleEditor({
             $from.parent.type === paragraphType
           ) {
             setBlockType(verseType)(state, view.dispatch);
+          } else if (
+            $from.depth === 1 &&
+            $to.depth === 1 &&
+            $from.index(0) < $to.index(0) &&
+            isParagraphRange(state.doc, $from.index(0), $to.index(0), paragraphType)
+          ) {
+            const doc = state.doc;
+            const startIndex = $from.index(0);
+            const endIndex = $to.index(0);
+            const fromPos = $from.before(1);
+            const toPos = $to.after(1);
+            const content = [];
+            for (let i = startIndex; i <= endIndex; i++) {
+              if (i > startIndex) {
+                content.push(state.schema.nodes.hardbreak.create());
+              }
+              doc.child(i).content.forEach((node) => content.push(node));
+            }
+            const verse = verseType.create(null, Fragment.fromArray(content));
+            const tr = state.tr.replaceWith(fromPos, toPos, verse);
+            const newFrom = $from.pos;
+            const newTo = $to.pos - (endIndex - startIndex);
+            const forward = state.selection.anchor <= state.selection.head;
+            tr.setSelection(
+              TextSelection.create(tr.doc, forward ? newFrom : newTo, forward ? newTo : newFrom),
+            );
+            view.dispatch(tr.scrollIntoView());
           } else {
             const pos = $to.depth >= 1 ? $to.after(1) : $to.pos;
             const tr = state.tr.insert(pos, verseType.create());
@@ -415,14 +519,6 @@ export default function ArticleEditor({
     let cancelled = false;
     const mount = document.createElement('div');
     ref.current.appendChild(mount);
-    // Crepe's top bar handles pointerdown only; native keyboard activation emits click.
-    mount.addEventListener('click', (event) => {
-      if (event.detail === 0 && !event.target.closest('.article-mode-slot')) {
-        event.target
-          .closest('.milkdown-top-bar button')
-          ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-      }
-    });
     mount.addEventListener('pointerdown', (event) => {
       if (event.target.closest('.top-bar-heading-button')) {
         queueMicrotask(() => {
@@ -437,6 +533,8 @@ export default function ArticleEditor({
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
+    // Register before features: the cursor feature's drop indicator otherwise consumes file drops first.
+    crepe.editor.use(uploadPlugin);
     addArticleFeatures(crepe, openMediaForm);
     const editor = crepe.editor
       .config((ctx) => {
@@ -670,7 +768,7 @@ export default function ArticleEditor({
       .use(
         mediaNodes
           .filter((node) => node.id !== 'article_reference')
-          .map((node) => $view(node, () => mediaView(store))),
+          .map((node) => $view(node, () => mediaView(store, pendingMediaRemovalsRef.current))),
       )
       .use(
         imageSchema.extendSchema((previous) => (ctx) => ({
@@ -695,9 +793,12 @@ export default function ArticleEditor({
           void editor.destroy();
         } else {
           // Crepe's top bar renders plain <button>s without title attributes or row wrappers;
-          // copy tooltips from our markers and mark the media divider so it breaks onto a second row.
-          for (const marker of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-title]')) {
-            marker.closest('button')?.setAttribute('title', marker.dataset.topBarTitle);
+          // apply tooltips by item key and mark the media divider so it breaks onto a second row.
+          for (const button of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-item]')) {
+            const title = TOP_BAR_TOOLTIPS[button.dataset.topBarItem];
+            if (title) {
+              button.setAttribute('title', title);
+            }
           }
           mount
             .querySelector('.milkdown-top-bar .top-bar-heading-button')
@@ -708,17 +809,14 @@ export default function ArticleEditor({
           if (firstMediaButton) {
             const mediaBreak = firstMediaButton.previousElementSibling;
             mediaBreak?.classList.add('article-media-break');
-            const modeSlot = document.createElement('span');
-            modeSlot.className = 'article-mode-slot';
-            mediaBreak?.before(modeSlot);
             const labelEl = document.createElement('span');
             labelEl.className = 'article-media-label';
             labelEl.textContent = 'Insert:';
             firstMediaButton.before(labelEl);
-            const helpSlot = document.createElement('span');
-            helpSlot.className = 'article-help-slot';
-            firstMediaButton.parentElement?.append(helpSlot);
-            setTopBarSlots({ mode: modeSlot, help: helpSlot });
+            const rightSlot = document.createElement('span');
+            rightSlot.className = 'article-right-slot';
+            firstMediaButton.parentElement?.append(rightSlot);
+            setTopBarRightSlot(rightSlot);
           }
           editorRef.current = editor;
           setReady(true);
@@ -734,7 +832,7 @@ export default function ArticleEditor({
     return () => {
       cancelled = true;
       editorRef.current = null;
-      setTopBarSlots({ mode: null, help: null });
+      setTopBarRightSlot(null);
       if (editor.status === 'Created') {
         void editor.destroy();
       }
@@ -776,6 +874,7 @@ export default function ArticleEditor({
     }
     try {
       if (nextMode === 'source') {
+        flushPendingMediaRemovals();
         const next = editorRef.current.action((ctx) => {
           ctx.get(listenerCtx).flush();
           const markdown = getMarkdown()(ctx);
@@ -948,38 +1047,35 @@ export default function ArticleEditor({
           className={`${styles.visual} ${bodyStyles.body}`}
         />
         {mode === 'visual' &&
-          topBarSlots.mode &&
+          topBarRightSlot &&
           createPortal(
-            <button
-              type="button"
-              className={`top-bar-item ${styles.modeButton}`}
-              disabled={isUploading}
-              title={shortcutTitle('Switch to Markdown source', 'mode')}
-              onClick={() => selectMode('source')}
-            >
-              <Icon icon={faCode} /> Source
-            </button>,
-            topBarSlots.mode,
-          )}
-        {mode === 'visual' &&
-          topBarSlots.help &&
-          createPortal(
-            /* A new tab keeps the unsaved article */
-            <a
-              className={styles.help}
-              href="/articles/help"
-              target="_blank"
-              rel="noopener"
-              title={shortcutTitle('Syntax help', 'help')}
-            >
-              Syntax help
-            </a>,
-            topBarSlots.help,
+            <>
+              {/* A new tab keeps the unsaved article */}
+              <a
+                className={styles.help}
+                href="/articles/help"
+                target="_blank"
+                rel="noopener"
+                title={shortcutTitle('Syntax help', 'help')}
+              >
+                Syntax help
+              </a>
+              <button
+                type="button"
+                className={`top-bar-item ${styles.modeButton}`}
+                disabled={isUploading}
+                title={shortcutTitle('Switch to Markdown source', 'mode')}
+                onClick={() => selectMode('source')}
+              >
+                <Icon icon={faCode} /> Source
+              </button>
+            </>,
+            topBarRightSlot,
           )}
         <UploadProgress {...uploadProgressProps} allowRetry={false} />
         {mode === 'source' && (
           <div className={styles.source}>
-            <div className={styles.sourceBar}>
+            <div className={styles.sourceBar} ref={sourceBarRef}>
               <span className={styles.sourceBarLabel}>Insert:</span>
               {MEDIA_ITEMS.map(([type, text, icon]) => (
                 <button
@@ -1019,6 +1115,7 @@ export default function ArticleEditor({
               value={source}
               onChange={onSourceChange}
               viewRef={sourceViewRef}
+              barRef={sourceBarRef}
               initialPos={target?.mode === 'source' ? target.pos : null}
             />
           </div>

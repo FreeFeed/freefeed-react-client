@@ -14,6 +14,7 @@ import { splitTitleEmoji } from '../article-card';
 import { Icon } from '../fontawesome-icons';
 import { DraftIndicator } from '../post/draft-indicator';
 import { SignInLink } from '../sign-in-link';
+import UserName from '../user-name';
 import { UserPicture } from '../user-picture';
 import { ArticleDates } from './article-header';
 import styles from './list.module.scss';
@@ -266,16 +267,10 @@ function ArticleListCard({ article, author, userName }) {
         <div className={styles.cardMeta}>
           {!userName && author && (
             <>
-              <Link className={styles.cardAuthor} to={`/${author.username}`}>
-                <UserPicture
-                  user={author}
-                  size={18}
-                  withLink={false}
-                  aria-hidden="true"
-                  className={styles.cardAuthorAvatar}
-                />
-                {author.screenName || author.username}
-              </Link>
+              <span className={styles.cardAuthor}>
+                <UserPicture user={author} size={18} className={styles.cardAuthorAvatar} />
+                <UserName user={author} />
+              </span>
               <span aria-hidden="true">·</span>
             </>
           )}

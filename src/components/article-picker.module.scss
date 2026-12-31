@@ -3,7 +3,7 @@
 
 .picker {
   width: 22em;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw - mixins.rem(16px));
   max-height: 60vh;
   overflow-y: auto;
 }

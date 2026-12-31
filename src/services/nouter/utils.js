@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react';
+import { createPath } from 'history';
+import { resolveLocalPath } from '../../utils/local-path';
 
 /**
  * Add query parameters to the location object
@@ -82,3 +84,50 @@ export function createLocationSource(history) {
 
 export const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+function warnInvalidDestination(to) {
+  if (process.env.NODE_ENV === 'development') {
+    // eslint-disable-next-line no-console
+    console.warn('Ignored invalid navigation destination:', to);
+  }
+}
+
+/**
+ * Validate and normalize a local destination, then navigate via `history`.
+ * Rejects invalid, off-origin, and non-HTTP(S) destinations without mutating
+ * history.
+ *
+ * @param {import('history').History} history
+ * @param {string|{pathname?: string, search?: string, hash?: string, query?: Record<string, string|string[]>}} to
+ * @param {boolean|'auto'} [replace=false]
+ */
+export function navigate(history, to, replace = false) {
+  let raw;
+  if (typeof to === 'string') {
+    raw = to;
+  } else if (typeof to === 'object' && to !== null && !Array.isArray(to)) {
+    const { pathname, search, hash } = withoutQuery(to);
+    raw = createPath({
+      pathname: pathname || history.location.pathname,
+      search,
+      hash,
+    });
+  } else {
+    warnInvalidDestination(to);
+    return;
+  }
+
+  const base = new URL(window.location.origin);
+  base.pathname = history.location.pathname;
+  base.search = history.location.search;
+  base.hash = history.location.hash;
+
+  const target = resolveLocalPath(raw, base);
+  if (target === null) {
+    warnInvalidDestination(to);
+    return;
+  }
+
+  const shouldReplace = replace === 'auto' ? target === createPath(history.location) : replace;
+  history[shouldReplace ? 'replace' : 'push'](target);
+}
