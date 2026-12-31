@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.150.0] - Not released
+### Added
+- Search results can now be sorted by post date or by recent comments/likes,
+  and the chosen sort order is reflected in the URL.
+
 ### Changed
 - The username and display name fields in the sign up, "Create a group", user
   profile and group settings forms now look and work the same: they show the
@@ -21,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same way as on the server.
 - The "Reserved username" message in the Russian sign up form is now shown in
   Russian.
+- Sorting by post date on a user's "All media" page now actually reorders the
+  results.
 
 ## [1.149.4] - 2026-12-27
 ### Fixed

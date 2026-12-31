@@ -74,9 +74,15 @@ export function AdvancedSearchForm() {
       .join(' ');
   }, [inPosts, inComments, query, filters]);
 
-  const { navigate } = useNouter();
+  const { location, navigate } = useNouter();
 
-  const onSearch = useEvent(() => navigate(`/search?q=${encodeURIComponent(resultingQuery)}`));
+  const onSearch = useEvent(() => {
+    const query = { q: resultingQuery };
+    if (location.query.sort === 'created') {
+      query.sort = 'created';
+    }
+    navigate({ pathname: '/search', query });
+  });
 
   const onKeyDown = useEvent((e) => {
     if (

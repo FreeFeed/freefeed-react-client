@@ -40,46 +40,46 @@ The source editor shows the article as plain Markdown text. Use it for things th
 
 ### Shortcuts in both modes
 
-| Action                           | Shortcut                                                          |
-| -------------------------------- | ----------------------------------------------------------------- |
-| Save                             | `Mod+S`                                                           |
-| Switch between Visual and Source | `Mod+Alt+M`                                                       |
-| Open this help                   | `F1`                                                              |
-| Upload an image                  | `Mod+Alt+P`                                                       |
-| Upload a gallery                 | `Mod+Alt+G`                                                       |
-| Embed a YouTube video            | `Mod+Alt+Y`                                                       |
-| Verse block                      | `Mod+Alt+V`                                                       |
-| Undo                             | `Mod+Z`                                                           |
+| Action                           | Shortcut                                                            |
+| -------------------------------- | ------------------------------------------------------------------- |
+| Save                             | `Mod+S`                                                             |
+| Switch between Visual and Source | `Mod+Alt+M`                                                         |
+| Open this help                   | `F1`                                                                |
+| Upload an image                  | `Mod+Alt+P`                                                         |
+| Upload a gallery                 | `Mod+Alt+G`                                                         |
+| Embed a YouTube video            | `Mod+Alt+Y`                                                         |
+| Verse block                      | `Mod+Alt+V`                                                         |
+| Undo                             | `Mod+Z`                                                             |
 | Redo                             | `Mod+Shift+Z` (Visual, macOS, Linux) or `Mod+Y` (Visual, Win/Linux) |
 
 In Source mode, `Tab` and `Shift+Tab` indent and outdent lines.
 
 ### Text and blocks in Visual mode
 
-| Action                                 | Shortcut                     |
-| -------------------------------------- | ---------------------------- |
-| Bold                                   | `Mod+B`                      |
-| Italic                                 | `Mod+I`                      |
-| Strikethrough                          | `Mod+Alt+X`                  |
-| Inline code                            | `Mod+E`                      |
-| Link                                   | `Mod+K`                      |
-| Paragraph                              | `Mod+Alt+0`                  |
-| Heading of level 1–6                   | `Mod+Alt+1` … `Mod+Alt+6`    |
-| Numbered list                          | `Mod+Alt+7`                  |
-| Bulleted list                          | `Mod+Alt+8`                  |
-| Quote                                  | `Mod+Shift+B`                |
-| Code block                             | `Mod+Alt+C`                  |
-| Table                                  | `Mod+Alt+J`                  |
-| Horizontal rule                        | `Mod+Alt+R`                  |
-| Line break                             | `Shift+Enter`                |
-| Leave a code block, table or verse     | `Mod+Enter`                  |
+| Action                             | Shortcut                  |
+| ---------------------------------- | ------------------------- |
+| Bold                               | `Mod+B`                   |
+| Italic                             | `Mod+I`                   |
+| Strikethrough                      | `Mod+Alt+X`               |
+| Inline code                        | `Mod+E`                   |
+| Link                               | `Mod+K`                   |
+| Paragraph                          | `Mod+Alt+0`               |
+| Heading of level 1–6               | `Mod+Alt+1` … `Mod+Alt+6` |
+| Numbered list                      | `Mod+Alt+7`               |
+| Bulleted list                      | `Mod+Alt+8`               |
+| Quote                              | `Mod+Shift+B`             |
+| Code block                         | `Mod+Alt+C`               |
+| Table                              | `Mod+Alt+J`               |
+| Horizontal rule                    | `Mod+Alt+R`               |
+| Line break                         | `Shift+Enter`             |
+| Leave a code block, table or verse | `Mod+Enter`               |
 
 ### Lists and tables in Visual mode
 
-| Action                                      | Shortcut                           |
-| ------------------------------------------- | ---------------------------------- |
-| Nest a list item                            | `Tab` or `Mod+]`                   |
-| Raise a list item one level                 | `Shift+Tab` or `Mod+[`             |
+| Action                                       | Shortcut                         |
+| -------------------------------------------- | -------------------------------- |
+| Nest a list item                             | `Tab` or `Mod+]`                 |
+| Raise a list item one level                  | `Shift+Tab` or `Mod+[`           |
 | Move a list item up or down within its level | `Alt+Shift+Up`, `Alt+Shift+Down` |
 | Next table cell                              | `Tab` or `Mod+]`                 |
 | Previous table cell                          | `Shift+Tab` or `Mod+[`           |

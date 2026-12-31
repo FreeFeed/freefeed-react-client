@@ -920,11 +920,16 @@ export function getUserSummary(username, days = 7) {
   };
 }
 
-export function getSearch(search, offset) {
+export function getSearch(search, offset, sortChronologically, feedName) {
   return {
     type: ActionTypes.GET_SEARCH,
     apiRequest: Api.getSearch,
-    payload: { search, offset },
+    payload: {
+      search,
+      offset,
+      ...(sortChronologically !== undefined && { sortChronologically }),
+      ...(feedName && { feedName }),
+    },
   };
 }
 

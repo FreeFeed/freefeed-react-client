@@ -1959,12 +1959,20 @@ export function feedViewOptions(state = getInitialFeedViewOptions(), action) {
   }
   if (ActionHelpers.isFeedRequest(action)) {
     let { sort } = state;
-    if (state.currentFeed !== ActionHelpers.getFeedName(action)) {
+    let { currentFeedType } = state;
+    const feedChanged = state.currentFeed !== ActionHelpers.getFeedName(action);
+    if (feedChanged) {
+      currentFeedType = null;
+    }
+    if (typeof action.payload?.sortChronologically === 'boolean') {
+      sort = action.payload.sortChronologically ? FeedOptions.CHRONOLOGIC : FeedOptions.ACTIVITY;
+    } else if (feedChanged) {
       sort = action.type === request(ActionTypes.HOME) ? state.homeFeedSort : FeedOptions.ACTIVITY;
     }
     return {
       ...state,
       currentFeed: ActionHelpers.getFeedName(action),
+      currentFeedType,
       sort,
     };
   }
