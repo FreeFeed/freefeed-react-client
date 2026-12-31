@@ -238,7 +238,7 @@ export function addArticleFeatures(crepe, openMediaForm) {
         const media = builder.addGroup('media', 'Media');
         for (const [type, label, icon] of MEDIA_ITEMS) {
           media.addItem(type, {
-            icon: `<span class="article-media-btn" data-top-bar-title="${TOP_BAR_TOOLTIPS[type]}">${iconSvg(icon)}<span>${label}</span></span>`,
+            icon: `<span class="article-media-btn">${iconSvg(icon)}<span>${label}</span></span>`,
             active:
               type === 'verse'
                 ? (ctx) => {
@@ -278,7 +278,7 @@ export function addArticleFeatures(crepe, openMediaForm) {
             }
           };
         }
-        // Crepe's top bar does not provide accessible names or tooltips for its buttons.
+        // Collect top-bar actions for keyboard shortcuts.
         for (const group of builder.build()) {
           for (const item of group.items) {
             if (item.selector) {
@@ -288,13 +288,8 @@ export function addArticleFeatures(crepe, openMediaForm) {
                   topBarActions.set(key, option.onSelect);
                 }
               }
-            } else if (group.key !== 'media') {
-              const label = item.key.replaceAll('-', ' ');
-              const title = TOP_BAR_TOOLTIPS[item.key] || label;
-              item.icon = `<span class="sr-only" data-top-bar-title="${title}">${label}</span>${item.icon}`;
-              if (item.onRun && SHORTCUTS[item.key]) {
-                topBarActions.set(item.key, item.onRun);
-              }
+            } else if (group.key !== 'media' && item.onRun && SHORTCUTS[item.key]) {
+              topBarActions.set(item.key, item.onRun);
             }
           }
         }

@@ -1,5 +1,5 @@
 /* global vi, describe, it, expect, beforeEach, beforeAll, afterAll */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EditorView } from 'codemirror';
 import { CrepeBuilder } from '@milkdown/crepe/builder';
 import { editorViewCtx } from '@milkdown/kit/core';
@@ -955,39 +955,38 @@ inline ![external](https://outside.example/inline.png)
       window.getSelection().selectAllChildren(visual.querySelector('p'));
       fireEvent(document, new Event('selectionchange'));
     });
-    const boldButton = screen.getByRole('button', { name: 'bold', exact: true });
+    const topBar = within(document.querySelector('.milkdown-top-bar'));
+    const boldButton = topBar.getByRole('button', { name: 'Bold', exact: true });
     expect(boldButton).toHaveAttribute('title', 'Bold (Ctrl+B)');
-    expect(screen.getByRole('button', { name: 'bullet list', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Bullet list', exact: true })).toHaveAttribute(
       'title',
       'Bulleted list (Ctrl+Alt+8; Alt+Shift+↑/↓ to move)',
     );
-    expect(screen.getByRole('button', { name: 'ordered list', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Ordered list', exact: true })).toHaveAttribute(
       'title',
       'Numbered list (Ctrl+Alt+7; Alt+Shift+↑/↓ to move)',
     );
-    expect(screen.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Image', exact: true })).toHaveAttribute(
       'title',
       'Upload an image (Ctrl+Alt+P)',
     );
-    expect(screen.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Gallery', exact: true })).toHaveAttribute(
       'title',
       'Upload a gallery of images (Ctrl+Alt+G)',
     );
-    expect(screen.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Embed', exact: true })).toHaveAttribute(
       'title',
       'Embed a YouTube video (Ctrl+Alt+Y)',
     );
-    expect(screen.getByRole('button', { name: 'Verse', exact: true })).toHaveAttribute(
+    expect(topBar.getByRole('button', { name: 'Verse', exact: true })).toHaveAttribute(
       'title',
       'Insert a verse block (Ctrl+Alt+V)',
     );
-    const sourceButton = screen.getByRole('button', { name: 'Source', exact: true });
+    const sourceButton = topBar.getByRole('button', { name: 'Source', exact: true });
     expect(sourceButton).toHaveAttribute('title', 'Switch to Markdown source (Ctrl+Alt+M)');
-    expect(sourceButton.closest('.milkdown-top-bar')).not.toBeNull();
-    const helpLink = screen.getByRole('link', { name: 'Syntax help' });
+    const helpLink = topBar.getByRole('link', { name: 'Syntax help' });
     expect(helpLink).toHaveAttribute('title', 'Syntax help (F1)');
-    expect(helpLink.closest('.milkdown-top-bar')).not.toBeNull();
-    const imageButton = screen.getByRole('button', { name: 'Image', exact: true });
+    const imageButton = topBar.getByRole('button', { name: 'Image', exact: true });
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
     expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
       'article-media-break',
@@ -1004,7 +1003,7 @@ inline ![external](https://outside.example/inline.png)
     });
     const openDialog = () =>
       act(async () =>
-        fireEvent.click(screen.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
+        fireEvent.click(topBar.getByRole('button', { name: 'Embed', exact: true }), { detail: 0 }),
       );
     await openDialog();
     const dialog = screen.getByRole('dialog', { name: 'Embed a YouTube video' });
@@ -2059,7 +2058,12 @@ inline ![external](https://outside.example/inline.png)
 
         await caretInLink();
         await act(async () => {
-          fireEvent.pointerDown(screen.getByRole('button', { name: 'link', exact: true }));
+          fireEvent.pointerDown(
+            within(document.querySelector('.milkdown-top-bar')).getByRole('button', {
+              name: 'Link',
+              exact: true,
+            }),
+          );
         });
         expect(linkEdit()).toHaveAttribute('data-show', 'true');
         await waitFor(() => expect(linkInput()).toHaveValue(updated));
@@ -2142,7 +2146,7 @@ inline ![external](https://outside.example/inline.png)
         );
         await setSel(view, findPos(view.state.doc, 'x', 1), findPos(view.state.doc, 'abcdef', 5));
         await act(async () =>
-          fireEvent.pointerDown(screen.getByRole('button', { name: 'code block', exact: true })),
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'Code block', exact: true })),
         );
         expect(visual.querySelector('pre')).toBeNull();
         expect([...visual.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
@@ -2170,7 +2174,7 @@ inline ![external](https://outside.example/inline.png)
       const someProp = vi.spyOn(ProseMirrorView.prototype, 'someProp');
       const clickCodeBlock = () =>
         act(async () =>
-          fireEvent.pointerDown(screen.getByRole('button', { name: 'code block', exact: true })),
+          fireEvent.pointerDown(screen.getByRole('button', { name: 'Code block', exact: true })),
         );
       const paragraphs = (visual) => [...visual.querySelectorAll('p')].map((p) => p.textContent);
       try {

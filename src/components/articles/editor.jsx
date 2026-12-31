@@ -519,14 +519,6 @@ export default function ArticleEditor({
     let cancelled = false;
     const mount = document.createElement('div');
     ref.current.appendChild(mount);
-    // Crepe's top bar handles pointerdown only; native keyboard activation emits click.
-    mount.addEventListener('click', (event) => {
-      if (event.detail === 0 && !event.target.closest('.article-mode-slot')) {
-        event.target
-          .closest('.milkdown-top-bar button')
-          ?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
-      }
-    });
     mount.addEventListener('pointerdown', (event) => {
       if (event.target.closest('.top-bar-heading-button')) {
         queueMicrotask(() => {
@@ -541,6 +533,8 @@ export default function ArticleEditor({
       }
     });
     const crepe = new CrepeBuilder({ root: mount, defaultValue: initialValue });
+    // Register before features: the cursor feature's drop indicator otherwise consumes file drops first.
+    crepe.editor.use(uploadPlugin);
     addArticleFeatures(crepe, openMediaForm);
     const editor = crepe.editor
       .config((ctx) => {
@@ -799,9 +793,12 @@ export default function ArticleEditor({
           void editor.destroy();
         } else {
           // Crepe's top bar renders plain <button>s without title attributes or row wrappers;
-          // copy tooltips from our markers and mark the media divider so it breaks onto a second row.
-          for (const marker of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-title]')) {
-            marker.closest('button')?.setAttribute('title', marker.dataset.topBarTitle);
+          // apply tooltips by item key and mark the media divider so it breaks onto a second row.
+          for (const button of mount.querySelectorAll('.milkdown-top-bar [data-top-bar-item]')) {
+            const title = TOP_BAR_TOOLTIPS[button.dataset.topBarItem];
+            if (title) {
+              button.setAttribute('title', title);
+            }
           }
           mount
             .querySelector('.milkdown-top-bar .top-bar-heading-button')
