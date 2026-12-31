@@ -982,15 +982,20 @@ inline ![external](https://outside.example/inline.png)
       'title',
       'Insert a verse block (Ctrl+Alt+V)',
     );
+    expect(topBar.queryByRole('button', { name: 'Footnote', exact: true })).toBeNull();
     const sourceButton = topBar.getByRole('button', { name: 'Source', exact: true });
     expect(sourceButton).toHaveAttribute('title', 'Switch to Markdown source (Ctrl+Alt+M)');
     const helpLink = topBar.getByRole('link', { name: 'Syntax help' });
     expect(helpLink).toHaveAttribute('title', 'Syntax help (F1)');
     const imageButton = topBar.getByRole('button', { name: 'Image', exact: true });
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');
-    expect(imageButton.previousElementSibling.previousElementSibling).toHaveClass(
-      'article-media-break',
-    );
+    const mediaBreak = imageButton.previousElementSibling.previousElementSibling;
+    expect(mediaBreak).toHaveClass('article-media-break');
+    const rightSlot = helpLink.parentElement;
+    expect(rightSlot).toHaveClass('article-right-slot');
+    expect(sourceButton.parentElement).toBe(rightSlot);
+    expect(helpLink.nextElementSibling).toBe(sourceButton);
+    expect(mediaBreak.compareDocumentPosition(rightSlot)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await act(async () => fireEvent.pointerDown(boldButton));
     expect(visual.querySelector('strong')).toHaveTextContent('Text');
     expect(imageButton.previousElementSibling).toHaveTextContent('Insert:');

@@ -249,7 +249,9 @@ export function addArticleFeatures(crepe, openMediaForm) {
             onRun: () => openMediaForm(type),
           });
         }
-        const linkItem = builder.getGroup('insert').group.items.find(({ key }) => key === 'link');
+        const insert = builder.getGroup('insert').group;
+        insert.items = insert.items.filter(({ key }) => key !== 'footnote');
+        const linkItem = insert.items.find(({ key }) => key === 'link');
         if (linkItem) {
           const defaultRun = linkItem.onRun;
           linkItem.onRun = (ctx) => {

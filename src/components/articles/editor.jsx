@@ -408,7 +408,7 @@ export default function ArticleEditor({
   const sourceViewRef = useRef(null);
   const sourceBarRef = useRef(null);
   const [target, setTarget] = useState(null);
-  const [topBarSlots, setTopBarSlots] = useState({ mode: null, help: null });
+  const [topBarRightSlot, setTopBarRightSlot] = useState(null);
   const [initialValue] = useState(value);
   const [source, setSource] = useState(value);
   const [mode, setMode] = useState('visual');
@@ -809,17 +809,14 @@ export default function ArticleEditor({
           if (firstMediaButton) {
             const mediaBreak = firstMediaButton.previousElementSibling;
             mediaBreak?.classList.add('article-media-break');
-            const modeSlot = document.createElement('span');
-            modeSlot.className = 'article-mode-slot';
-            mediaBreak?.before(modeSlot);
             const labelEl = document.createElement('span');
             labelEl.className = 'article-media-label';
             labelEl.textContent = 'Insert:';
             firstMediaButton.before(labelEl);
-            const helpSlot = document.createElement('span');
-            helpSlot.className = 'article-help-slot';
-            firstMediaButton.parentElement?.append(helpSlot);
-            setTopBarSlots({ mode: modeSlot, help: helpSlot });
+            const rightSlot = document.createElement('span');
+            rightSlot.className = 'article-right-slot';
+            firstMediaButton.parentElement?.append(rightSlot);
+            setTopBarRightSlot(rightSlot);
           }
           editorRef.current = editor;
           setReady(true);
@@ -835,7 +832,7 @@ export default function ArticleEditor({
     return () => {
       cancelled = true;
       editorRef.current = null;
-      setTopBarSlots({ mode: null, help: null });
+      setTopBarRightSlot(null);
       if (editor.status === 'Created') {
         void editor.destroy();
       }
@@ -1050,33 +1047,30 @@ export default function ArticleEditor({
           className={`${styles.visual} ${bodyStyles.body}`}
         />
         {mode === 'visual' &&
-          topBarSlots.mode &&
+          topBarRightSlot &&
           createPortal(
-            <button
-              type="button"
-              className={`top-bar-item ${styles.modeButton}`}
-              disabled={isUploading}
-              title={shortcutTitle('Switch to Markdown source', 'mode')}
-              onClick={() => selectMode('source')}
-            >
-              <Icon icon={faCode} /> Source
-            </button>,
-            topBarSlots.mode,
-          )}
-        {mode === 'visual' &&
-          topBarSlots.help &&
-          createPortal(
-            /* A new tab keeps the unsaved article */
-            <a
-              className={styles.help}
-              href="/articles/help"
-              target="_blank"
-              rel="noopener"
-              title={shortcutTitle('Syntax help', 'help')}
-            >
-              Syntax help
-            </a>,
-            topBarSlots.help,
+            <>
+              {/* A new tab keeps the unsaved article */}
+              <a
+                className={styles.help}
+                href="/articles/help"
+                target="_blank"
+                rel="noopener"
+                title={shortcutTitle('Syntax help', 'help')}
+              >
+                Syntax help
+              </a>
+              <button
+                type="button"
+                className={`top-bar-item ${styles.modeButton}`}
+                disabled={isUploading}
+                title={shortcutTitle('Switch to Markdown source', 'mode')}
+                onClick={() => selectMode('source')}
+              >
+                <Icon icon={faCode} /> Source
+              </button>
+            </>,
+            topBarRightSlot,
           )}
         <UploadProgress {...uploadProgressProps} allowRetry={false} />
         {mode === 'source' && (
